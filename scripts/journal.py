@@ -15,8 +15,23 @@ import tomllib
 MODES = ("working", "blocked", "reserved", "turnaround", "off")
 
 
-def load_events(path):
+def load_record(path):
+    """A run record: its events in order, and what the record says of itself where it says it: the minute it was cut
+    at (until), its final status (state.status: "drained", "locked" or "pending") and the input it was played from.
+    Each is None in a record that does not say it, such as a bare list of events."""
     doc = json.load(open(path))
+    own = doc if isinstance(doc, dict) else {}
+    state = own.get("state") if isinstance(own.get("state"), dict) else {}
+    until = own.get("until")
+    return dict(events=events_of(doc, path), until=until if type(until) is int else None,
+                status=state.get("status"), input=own.get("input"))
+
+
+def load_events(path):
+    return load_record(path)["events"]
+
+
+def events_of(doc, path):
     if isinstance(doc, dict):
         for key in ("events", "journal", "history"):
             if isinstance(doc.get(key), list):

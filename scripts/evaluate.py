@@ -14,7 +14,9 @@ Checks
                      every simulated row of its casualty is planned (scripts/journal.py, judge)
   E2  pins           a pinned case still yields exactly the pinned rows, and where the pin holds one, exactly the
                      pinned record of events (behaviour held identical)
-  E3  closed         every holding opened in a record is closed by its end
+  E3  closed         every holding opened in a record is closed by its end. A case that states expect_status =
+                     "locked" or "drained" passes instead when the record's final status is the one stated, and fails
+                     otherwise (a drained record must still close every holding): so a run meant to lock can be kept
   E4  repeat         the same case run twice gives the same record
   E5  size           Python lines in the engine are under the ceiling in kit.toml
   E6  modularity     scripts/gates.py passes (only once the owner has recorded ratchet.json)
@@ -94,11 +96,12 @@ def run(case_path, only="", setting=""):
     status, _, err = call(cmd, shell=True)
     if status != 0:
         raise RuntimeError("engine command failed: %s\n%s" % (cmd, (err.strip() or "exit status %s" % status)[-400:]))
-    events = J.load_events(out)
+    written = J.load_record(out)
+    events = written["events"]
     rows, still_open = J.intervals(events)
     os.unlink(out)
     record = hashlib.sha256(json.dumps(events, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:16]
-    return dict(events=events, rows=rows, still_open=still_open, record=record)
+    return dict(events=events, rows=rows, still_open=still_open, record=record, status=written["status"])
 
 
 def blocks(case):
@@ -141,12 +144,23 @@ def check_run(name, path, case, key, members, pins):
         if pinned:
             same = all(p == got[field] for p in pinned)
             say("PASS" if same else "FAIL", "E2", "%s: %s %s the pin" % (label, what, "matches" if same else "DIFFERS from"))
-    still_open = got["still_open"]
-    say("FAIL" if still_open else "PASS", "E3", "%s: %s" % (
-        label, "holdings never released: %s" % still_open if still_open else "every holding closed"))
+    closed(label, got, case.get("expect_status"))
     twice = got["rows"] == again["rows"] and got["record"] == again["record"]
     say("PASS" if twice else "FAIL", "E4", "%s: second run %s" % (label, "identical" if twice else "differs"))
     return got
+
+
+def closed(label, got, want):
+    """E3 for one run: every holding closed; or, where the case states expect_status, the record's final status is
+    the one stated, and a drained record closes every holding."""
+    still_open, status = got["still_open"], got["status"]
+    if want is None:
+        return say("FAIL" if still_open else "PASS", "E3", "%s: %s" % (
+            label, "holdings never released: %s" % still_open if still_open else "every holding closed"))
+    ok = want in ("locked", "drained") and status == want and not (want == "drained" and still_open)
+    say("PASS" if ok else "FAIL", "E3", "%s: the record's final status is %s%s" % (label, status, "" if ok else (
+        ", not %s as the case expects" % want if status != want else ", with holdings never released: %s" % still_open)
+        if want in ("locked", "drained") else '; expect_status must be "locked" or "drained", not %r' % (want,)))
 
 
 def unwritten(name, case, pins, pinning):

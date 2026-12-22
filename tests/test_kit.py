@@ -244,6 +244,31 @@ def test_a_casualty_with_no_rows_of_its_own_is_waiting(tmp_path):
     assert len(mine) == 1 and mine[0].startswith("WAITING")
 
 
+def test_e3_holds_a_case_to_the_status_it_expects(tmp_path):
+    """A case may state expect_status: E3 then passes when the record's final status is the one stated and fails
+    otherwise. Without the field a run that locks fails E3, as before. Case 01 with two ITU bays and its one nurse
+    locks; here it is kept as a regression pin."""
+    kit = copy_kit(tmp_path)
+    path = os.path.join(kit, "cases", "zz_lock.toml")
+    base = open(os.path.join(kit, "cases", "01_110.toml")).read().split("[[expected]]")[0]
+    base = base.replace('name = "01_110"\n', 'name = "zz_lock"\n').replace("places = 1\nventilators", "places = 2\nventilators")
+
+    def e3(status):
+        stated = 'expect_status = "%s"\n' % status if status else ""
+        open(path, "w").write(base.replace('name = "zz_lock"\n', 'name = "zz_lock"\n' + stated) + "[[expected]]\nrows = []\n")
+        done = run("scripts/evaluate.py", "--cases", "zz_lock", cwd=kit)
+        return [line for line in done.stdout.splitlines() if "  E3  zz_lock" in line]
+
+    e3(None)
+    run("scripts/evaluate.py", "--pin", "zz_lock", "--cases", "zz_lock", cwd=kit)  # the owner keeps it as a test
+    unstated = e3(None)
+    assert len(unstated) == 1 and unstated[0].startswith("FAIL") and "never released" in unstated[0]
+    locked = e3("locked")
+    assert len(locked) == 1 and locked[0].startswith("PASS")
+    drained = e3("drained")
+    assert len(drained) == 1 and drained[0].startswith("FAIL")
+
+
 def test_two_blocked_in_a_row_write_halt(tmp_path):
     kit = copy_kit(tmp_path)
     for t in ("T01", "T02"):
