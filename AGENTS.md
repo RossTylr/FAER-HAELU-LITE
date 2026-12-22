@@ -89,6 +89,37 @@ One mechanism, or one thing moved from code into data. Two rules:
    `engine/laws.py` only in N06 and N07. A diff that touches either in any other turn fails TAMPER.
 5. Input files do not change. Every case file that runs today runs unchanged after each of these turns.
 
+## The owner's rulings of 22 December (R3 to R7)
+
+R3 (answers N04's U1). `ventilated` in `data/pools.toml` is a patient state, not a table field. It stands for now and
+   is NOT signed. It is recorded as debt (below), to be replaced when patient state is built by a general lookup of
+   what a patient in a given state needs. Until then no further patient-state, patient-type or intervention name may
+   be added as a field of any data table. The other eight names N04 added are signed as table structure: `pool`,
+   `name`, `module`, `field`, `counts`, `least`, `scale`, `drawn`.
+R4 (answers N04's U2). A mutation that no existing case or data file can tell apart IS an untested rule. It is the
+   owner's to close, with a case or a data variant. The reviewer reports it as a U-line beginning "For the owner:"
+   and saying which two things would have to differ. It is never an F-line and never causes a revision round.
+R5. No code is added under `engine/` to answer a reviewer finding about what the cases fail to test. Checks on the
+   engine live under `scripts/` and are run by the evaluator. The engine plays a case and writes its record.
+R6. A turn whose rule is `identical` may not end with more engine code lines than it began with, unless its report
+   names the general capability the extra lines buy and the count. The reviewer checks this (SIZE).
+R7. `line_ceiling` stays at 1,300. The owner is not raising it.
+
+### Debt
+
+- `ventilated` (`data/pools.toml`, on the `vent` and `doctor` rows): a patient state written as a field of a data
+  table (R3). It says which pools must give at least one unit before a casualty ventilated after surgery is taken.
+  Not signed. It goes when patient state is built as a general lookup of what a patient in a given state needs.
+- Four refusals of the facility's form that no case and no row of `data/refusals.toml` holds (N05's F1, the owner's
+  under R4): `contract.py:147` (a module or the platform written with a field not listed), `:150` (a field that must
+  hold exactly the keys listed), `:179` (a staff ratio that does not divide its pool's scale) and `:183` (a staff
+  figure over its pool's scale). Open. A row of `data/refusals.toml` closes each. On 01_110,
+  `put.facility.module = { staff = 5 }` is refused `Expected theatre.staff = {...}` (`:150`);
+  `put.facility.module = { patients_per = { nurse_not_ventilated = 7 } }` is refused
+  `Non-integral points for nurse_not_ventilated` (`:179`); and `put.facility.policy = { ward_nurse_points = 90 }` is
+  refused `Unsupported staff ratio` (`:183`). For `:147`, the row puts a platform list whose one table has a field
+  the platform does not list.
+
 ## Layout
 
 ```

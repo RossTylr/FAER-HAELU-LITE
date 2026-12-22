@@ -44,5 +44,9 @@ Rules:
 - Staff are assumed present unless the facility file gives real numbers. Do not build a rule that lets a staff shortage
   block a patient: that is a known unsolved problem and is not in any turn.
 - No function over 40 lines. Records are plain data; behaviour is plain functions. No new dependency.
+- Never add code under the engine directory to answer a reviewer finding about what the cases fail to test (the owner's
+  ruling R5): checks on the engine live in `scripts/`, which are the owner's. Say so in the report instead.
+- Rule `identical`: end the turn with no more engine code lines than it began with, counted as E5 counts them, unless
+  the report names the general capability the extra lines buy and the count (the owner's ruling R6).
 - British English in comments and messages.
 - When sent findings: fix each one, change nothing else, evaluate again, report the evaluator's output verbatim.
