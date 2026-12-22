@@ -48,7 +48,6 @@ import io
 import json
 import os
 import resource
-import shlex
 import subprocess
 import sys
 import re
@@ -95,9 +94,7 @@ def call(cmd, shell=False):
 
 def run(case_path, only="", setting=""):
     out = tempfile.NamedTemporaryFile(suffix=".json", delete=False).name
-    cmd = KIT["engine"]["run"].format(case=shlex.quote(case_path), out=shlex.quote(out),
-                                      only=("--only " + shlex.quote(only)) if only else "",
-                                      setting=("--setting " + shlex.quote(setting)) if setting else "")
+    cmd = gates.command(KIT["engine"]["run"], case_path, out, only, setting)
     status, _, err = call(cmd, shell=True)
     if status != 0:
         raise RuntimeError("engine command failed: %s\n%s" % (cmd, (err.strip() or "exit status %s" % status)[-400:]))

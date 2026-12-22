@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -337,6 +338,53 @@ def test_e9_fails_a_new_or_longer_long_function(tmp_path):
     open(p, "w").write(text.replace('    number(until, "cutoff", 0)\n', '    number(until, "cutoff", 0)\n    until = until\n'))
     grown = e9(kit)                                         # observe, on the list, one line longer
     assert len(grown) == 1 and grown[0].startswith("FAIL") and "observe" in grown[0]
+
+
+TOY_ENGINE = '''import json, os, sys, tomllib
+case = tomllib.load(open(sys.argv[1], "rb"))
+fac = tomllib.load(open(os.path.join(os.path.dirname(sys.argv[1]), "..", "data", case["facility"]), "rb"))
+t, events = 0, []
+for s in case["step"]:
+    assert s["pool"] in [p["name"] for p in fac["pool"]]
+    events += [dict(t=t, who="", changes=[[s["pool"], "working", 1]]),
+               dict(t=t + s["minutes"], who="", changes=[[s["pool"], "free", 0]])]
+    t += s["minutes"]
+json.dump(dict(events=events), open(sys.argv[2], "w"))
+'''
+TOY_ECHO = '''import json, sys, tomllib
+case = tomllib.load(open(sys.argv[1], "rb"))
+events = [dict(t=t, who="", changes=[[pool, mode, units] if t == start else [pool, "free", 0]])
+          for b in case["expected"] for pool, units, start, end, mode in b["rows"] for t in (start, end)]
+json.dump(dict(events=events), open(sys.argv[2], "w"))
+'''
+
+
+def test_gates_m4_plays_a_same_engine_case_and_judges_its_rows(tmp_path):
+    """M4 plays each same-engine case by the command in kit.toml and judges the record as E1 does: the case passes
+    as written and fails once one planned minute is moved by one. An engine whose record misses the plan fails, and
+    an engine that writes back the plan it is given passes both and is failed as hollow."""
+    root = tmp_path / "toy"
+    command = shlex.quote(sys.executable) + " -I engine/__main__.py {case} {out}"
+    tree = {"kit.toml": "[engine]\nrun = %s\n" % json.dumps(command),
+            "engine/__main__.py": TOY_ENGINE,
+            "data/f1.toml": '[[pool]]\nname = "table"\ncount = 1\n[[pool]]\nname = "vent"\ncount = 1\n',
+            "cases/s1.toml": 'kind = "same_engine"\nfacility = "f1.toml"\n[[step]]\npool = "table"\nminutes = 150\n'
+                             '[[step]]\npool = "vent"\nminutes = 300\n[[expected]]\n'
+                             'rows = [["table", 1, 0, 150, "working"], ["vent", 1, 150, 450, "working"]]\n'}
+    for k, v in tree.items():
+        os.makedirs(os.path.dirname(root / k), exist_ok=True)
+        (root / k).write_text(v)
+
+    def m4():
+        return [line for line in run("scripts/gates.py", str(root)).stdout.splitlines() if " M4 " in line]
+    assert len(m4()) == 1 and m4()[0].startswith("PASS")
+    (root / "engine" / "__main__.py").write_text(TOY_ENGINE.replace('t + s["minutes"]', 't + s["minutes"] + 1'))
+    late = m4()                                                 # the table is released a minute after the plan
+    assert len(late) == 1 and late[0].startswith("FAIL") and "does not meet the plan" in late[0]
+    (root / "engine" / "__main__.py").write_text(TOY_ECHO)
+    hollow = m4()
+    assert len(hollow) == 1 and hollow[0].startswith("FAIL") and "hollow" in hollow[0]
+    assert not list((root / "cases").glob("*nudged*"))          # the moved copy of the case is not left behind
 
 
 def test_gates_selftest():

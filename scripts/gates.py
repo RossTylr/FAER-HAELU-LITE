@@ -2,8 +2,12 @@
 """HAELU-lite modularity gates M1..M5 and the ratchet R. Standard library only (Python 3.11+ for tomllib).
 Layout: engine/ (code + schema.json), data/ (TOML/JSON), cases/ (hand cases, TOML), ratchet.json (owner-owned).
 gates.py [root]: one PASS/FAIL line each, exit 1 on any FAIL. --record: OWNER ONLY, writes today's figures to
-ratchet.json. --selftest: builds a tiny repository, shows all pass, then breaks each gate in turn."""
-import ast, glob, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, tokenize, tomllib
+ratchet.json. --selftest: builds a tiny repository, shows all pass, then breaks each gate in turn.
+M4 plays each same-engine case by the command in the root's kit.toml and judges the record with scripts/journal.py,
+the evaluator's own comparison of planned rows."""
+import ast, glob, hashlib, io, json, os, re, shlex, shutil, subprocess, sys, tempfile, tokenize, tomllib
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # found under python -I too
+import journal  # noqa: E402  the evaluator's reading of a record and its comparison of planned rows (line E1)
 
 IDENT, J = re.compile(r"[A-Za-z_]\w*"), os.path.join
 CODEY = re.compile(r"[{}<>]|==|\w\(|\b(lambda|import|eval|exec)\b")
@@ -79,24 +83,80 @@ def measure(root):
                 lines=lines, has_checker=any(os.path.basename(p) in CHECKERS for p in code), cases=cases,
                 sha=h.hexdigest() + str(sorted(schema)), data=[os.path.relpath(p, root) for p in files(root, "data")])
 
+# A planned row, [resource, units, from, to, class]: the group is its "to" minute.
+ROW = re.compile(r'\[\s*"[^"\n]*"\s*,\s*\d+\s*,\s*\d+\s*,\s*(\d+)\s*,\s*"[^"\n]*"\s*\]')
+
+def command(run, case, out, only="", setting=""):
+    """The shell command kit.toml's [engine] run gives for one case, its placeholders {case} {out} {only} {setting}
+    filled in and each value quoted. The evaluator and gate M4 both play a case by it."""
+    q = shlex.quote
+    return run.format(case=q(case), out=q(out), only="--only " + q(only) if only else "",
+                      setting="--setting " + q(setting) if setting else "")
+
+def played(root, run, case, only="", setting=""):
+    """The events of one run of the case, played from root by the kit's command."""
+    out = tempfile.NamedTemporaryFile(suffix=".json", delete=False).name
+    try:
+        done = subprocess.run(command(run, os.path.abspath(case), out, only, setting), shell=True, cwd=root,
+                              capture_output=True, text=True, timeout=60)
+        if done.returncode:
+            raise RuntimeError("the engine command failed: %s" % (done.stderr.strip()[-300:] or done.returncode))
+        return journal.load_events(out)
+    finally:
+        os.remove(out)
+
+def misses(root, kit, path):
+    """What evaluator line E1 finds wrong once the case at path is played: each [[expected]] block that plans rows,
+    judged by journal.judge against the run its casualty (stand-in only) and platform setting name."""
+    case, runs, wrong = load(path), {}, []
+    for block in (b for b in case.get("expected", ()) if b.get("rows")):
+        key = (block.get("casualty", "") if kit["engine"].get("stand_in") else "", block.get("platform_setting", ""))
+        events = runs[key] = runs.get(key) or played(root, kit["engine"]["run"], path, *key)
+        rows = journal.intervals(events)[0]
+        wrong += [text for ok, text in journal.judge(case, kit.get("names", {}), block, events, rows) if not ok]
+    return wrong
+
+def moved(text):
+    """The case's text with one planned minute moved by one: the end of its first planned row, read back to make sure
+    that minute, and nothing else, has moved. Empty when the case plans no row."""
+    flat = lambda t: [x for b in tomllib.loads(t).get("expected", ()) for row in b.get("rows", ()) for x in row]
+    was = flat(text)
+    for m in ROW.finditer(text):
+        new = text[:m.start(1)] + str(int(m.group(1)) + 1) + text[m.end(1):]
+        now = flat(new)
+        changed = [(a, b) for a, b in zip(was, now) if a != b]
+        if len(now) == len(was) and len(changed) == 1 and changed[0][1] == changed[0][0] + 1:
+            return new
+    return ""
+
 def m4(root, cases):
-    """Each same-engine case must pass as written AND fail when one expected figure is nudged by one."""
-    run = lambda c: subprocess.run([sys.executable, J(root, "engine", "__main__.py"), "--check", c], cwd=root,
-                                   capture_output=True, timeout=60).returncode
+    """Each same-engine case is played by the command in kit.toml and judged as evaluator line E1 judges it: it must
+    pass as written AND fail once one planned minute is moved by one. The moved copy is played afresh, so an engine
+    that writes back the plan it is given passes both, and fails here as hollow."""
+    kit = load(J(root, "kit.toml")) if os.path.isfile(J(root, "kit.toml")) else {}
+    if not cases:
+        return 'no case with kind = "same_engine" in cases/'
+    if not kit.get("engine", {}).get("run"):
+        return "kit.toml gives no [engine] run to play a case by"
     for c in cases:
-        head, sep, tail = open(c).read().partition("[expected")
-        nudged, n = re.subn(r"=\s*(\d+)", lambda g: "= %d" % (int(g.group(1)) + 1), tail, count=1)
-        if not n or not os.path.isfile(J(root, "data", str(load(c).get("facility")))):
-            return "%s: needs facility = a file in data/, and an [expected] table with a whole-number figure" % c
-        if run(c) != 0:
-            return "%s: engine does not reproduce the expected figures" % c
-        tmp = c[:-5] + "__nudged.toml"
-        open(tmp, "w").write(head + sep + nudged)
-        hollow = run(tmp) == 0
-        os.remove(tmp)
+        text, tmp, wrong, hollow = open(c).read(), c[:-5] + "__nudged.toml", [], False
+        if not os.path.isfile(J(root, "data", str(load(c).get("facility")))) or not moved(text):
+            return "%s: needs facility = a file in data/, and an [[expected]] block with planned rows" % c
+        try:
+            wrong = misses(root, kit, c)
+            if not wrong:
+                open(tmp, "w").write(moved(text))
+                hollow = not misses(root, kit, tmp)
+        except Exception as e:
+            return "%s: %s" % (c, e)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        if wrong:
+            return "%s: the engine's record does not meet the plan: %s" % (c, " ".join(wrong[0].split()))
         if hollow:
-            return "%s: engine still passes with an expected figure changed (the check is hollow)" % c
-    return "" if cases else 'no case with kind = "same_engine" in cases/'
+            return "%s: the record still meets the plan with a planned minute moved by one (the check is hollow)" % c
+    return ""
 
 def main(root, record=False, quiet=False):
     m, rp = measure(root), J(root, "ratchet.json")
@@ -117,7 +177,7 @@ def main(root, record=False, quiet=False):
            ("M2 data is inert and the engine cannot execute it", "; ".join(m["bad"])),
            ("M3 a new data file lands with the engine untouched", "added %s while engine/ changed" % grew
             if grew and m["sha"] != r.get("engine_sha") else ""),
-           ("M4 same engine, new data, expected figures met", m4(root, m["cases"])),
+           ("M4 same engine, new data, planned rows met", m4(root, m["cases"])),
            ("M5 checker imports nothing from the scheduler", "; ".join(m["imports"]) or
             ("" if m["has_checker"] else "no checker file (%s) in engine/" % " or ".join(CHECKERS))),
            ("R  ratchet %s" % json.dumps(m["now"]), "; ".join(set(worse) - set(hits)) if r else "no ratchet.json")]
@@ -125,24 +185,34 @@ def main(root, record=False, quiet=False):
         quiet or print("%s  %s%s" % ("FAIL" if why else "PASS", name, "  <- " + why if why else ""))
     return [name[:2].strip() for name, why in out if why]
 
-ENGINE = '''import sys, tomllib, os
-case = tomllib.load(open(sys.argv[2], "rb"))
-fac = tomllib.load(open(os.path.join(os.path.dirname(sys.argv[2]), "..", "data", case["facility"]), "rb"))
-used = {}
+ENGINE = '''import json, os, sys, tomllib
+case = tomllib.load(open(sys.argv[1], "rb"))
+fac = tomllib.load(open(os.path.join(os.path.dirname(sys.argv[1]), "..", "data", case["facility"]), "rb"))
+t, events = 0, []
 for s in case["step"]:
     assert s["pool"] in [p["name"] for p in fac["pool"]]
-    used[s["pool"]] = used.get(s["pool"], 0) + s["minutes"]
-sys.exit(0 if used == case["expected"] else 1)
+    events += [dict(t=t, who="", changes=[[s["pool"], "working", 1]]),
+               dict(t=t + s["minutes"], who="", changes=[[s["pool"], "free", 0]])]
+    t += s["minutes"]
+json.dump(dict(events=events), open(sys.argv[2], "w"))
 '''
-SCHEMA = ["facility", "pool", "name", "count", "step", "minutes", "expected", "kind", "same_engine"]
+ECHO = '''import json, sys, tomllib
+case = tomllib.load(open(sys.argv[1], "rb"))
+events = [dict(t=t, who="", changes=[[pool, mode, units] if t == start else [pool, "free", 0]])
+          for b in case["expected"] for pool, units, start, end, mode in b["rows"] for t in (start, end)]
+json.dump(dict(events=events), open(sys.argv[2], "w"))
+'''
+SCHEMA = ["facility", "pool", "name", "count", "step", "minutes", "expected", "rows", "working", "kind", "same_engine"]
 FAC = '[[pool]]\nname = "table"\ncount = 1\n[[pool]]\nname = "vent"\ncount = 1\n[[pool]]\nname = "itu_bay"\ncount = 1\n'
 CASE = ('kind = "same_engine"\nfacility = "f1.toml"\n[[step]]\npool = "table"\nminutes = 150\n[[step]]\n'
-        'pool = "vent"\nminutes = 300\n[expected]\ntable = 150\nvent = 300\n')
+        'pool = "vent"\nminutes = 300\n[[expected]]\n'
+        'rows = [["table", 1, 0, 150, "working"], ["vent", 1, 150, 450, "working"]]\n')
+KIT = "[engine]\nrun = %s\n" % json.dumps(shlex.quote(sys.executable) + " -I engine/__main__.py {case} {out}")
 MAIN = "engine/__main__.py"
 BREAKS = [("M1", "engine tests a pool by name", {MAIN: ENGINE.replace("assert", 'assert s["pool"] == "vent" or')}),
           ("M2", "a data file carries code", {"data/f1.toml": FAC + 'rule = "lambda p: p.dep == 3"\n'}),
           ("M3", "new facility file plus an engine edit", {"data/f2.toml": FAC, MAIN: ENGINE + " "}),
-          ("M4", "engine reports success whatever it is given", {MAIN: ENGINE.replace("else 1", "else 0")}),
+          ("M4", "engine writes back the plan it is given", {MAIN: ECHO}),
           ("M5", "checker imports the scheduler", {"engine/laws.py": "from flow import route\n"}),
           ("R", "a word added to schema.json, no waiver", {"engine/schema.json": json.dumps(SCHEMA + ["brings_vent"])})]
 
@@ -151,7 +221,7 @@ def selftest():
                                  open(J(root, k), "w").write(v)) for k, v in tree.items()]
     base = tempfile.mkdtemp()
     write(base, {"engine/__main__.py": ENGINE, "engine/laws.py": "import json\n", "data/f1.toml": FAC,
-                 "engine/schema.json": json.dumps(SCHEMA), "cases/s1.toml": CASE})
+                 "engine/schema.json": json.dumps(SCHEMA), "cases/s1.toml": CASE, "kit.toml": KIT})
     main(base, record=True)
     print("clean repository:")
     missed = main(base)
