@@ -1,0 +1,15 @@
+# HAELU-lite hand case 06: A better place stands in (rung 2). Hard constraint HC-12 (owner's ruling, 22 December 2026).
+# Plain 1/1/0, two or three casualties, every draw fixed by hand.
+name = "06_stand_in"
+facility = "01_110.toml"
+
+# What it must show:
+#   a ward-level patient takes the ITU bay because this facility has no ward; the bay's time is recorded as
+#   holding a patient who needed less; nothing is recorded about the patient beyond their journey.
+
+# [[casualty]]                     # as in 01_110.toml; the owner fixes every figure
+# id = "A"
+
+[[expected]]                       # FOR THE OWNER: rows = [resource, units, from, to, class]
+rows = []
+state = []

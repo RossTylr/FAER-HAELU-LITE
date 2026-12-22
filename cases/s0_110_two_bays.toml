@@ -1,0 +1,14 @@
+# Same-engine hand case S0: the 1/1/0 with two ITU bays. A modification of the 1/1/0 made by data alone.
+# The engine files must be unchanged when this case first passes (requirement M4).
+name = "s0_110_two_bays"
+kind = "same_engine"
+facility = "110_two_bays.toml"        # the owner adds this file under data/ in the same change
+
+# What it must show:
+#   counts only: the facility file differs from 01_110.toml in one number. Two patients are held at once.
+#   (22 December: with one nurse, two occupied bays can leave no nurse points to package either patient, and the
+#   run locks. See scratch/owner-pack/PACK.md, finding 2, before choosing the staff figures.)
+
+[[expected]]                       # FOR THE OWNER: rows = [resource, units, from, to, class]
+rows = []
+state = []

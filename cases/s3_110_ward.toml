@@ -1,0 +1,14 @@
+# Same-engine hand case S3: the 1/1/0 with a ward added. A modification of the 1/1/0 made by data alone.
+# The engine files must be unchanged when this case first passes (requirement M4).
+name = "s3_110_ward"
+kind = "same_engine"
+facility = "110_ward.toml"        # the owner adds this file under data/ in the same change
+
+# What it must show:
+#   the right place is taken before a better place (rung 1 before rung 2): a ward-level patient goes to the ward
+#   and leaves the ITU bay free; step-down from the ITU bay to the ward frees the bay;
+#   the ITU bay's time splits into patients who needed it and patients who needed less.
+
+[[expected]]                       # FOR THE OWNER: rows = [resource, units, from, to, class]
+rows = []
+state = []

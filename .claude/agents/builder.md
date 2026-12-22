@@ -12,6 +12,8 @@ Work in this order.
    files the mechanism touches. State in one line: the mechanism, the rule (`identical` or `cases`), and which evaluator
    lines must change from WAITING or FAIL to PASS.
 2. **Baseline.** Run `python3 scripts/evaluate.py`. Copy its last line. Nothing that passes now may fail when you finish.
+   If the turn lists `gone` or `gone_strings`, also run `python3 scripts/evaluate.py --building <turn id>`: its E7 line
+   lists every place a listed word is still written in the turn's `files`. That list is the work.
 3. **Smallest change.** Edit only files under the engine directory named in `kit.toml`, and data files under `data/`.
    - Rule `identical`: behaviour must not change. Every pinned case must still match its pin (E2). You are moving something
      from code into data; when you finish, the code you replaced is deleted, not left beside the data.
@@ -20,7 +22,7 @@ Work in this order.
    - A bill names a role; the facility file says which pool gives that role. Never write a pool, place, type, intervention
      or stage name into engine code. If you need a new field name the engine reads, that is a new engine concept: stop and
      report it, do not add it to `engine/schema.json` yourself.
-4. **Evaluate.** `python3 scripts/evaluate.py`. Read every line. Fix the code and run again until no line says FAIL, or
+4. **Evaluate.** `python3 scripts/evaluate.py --building <turn id>`. Read every line. Fix the code and run again until no line says FAIL, or
    until you have run it eight times. Then stop either way.
 5. **Report.** The evaluator's output verbatim, then at most five lines: what changed in plain words, files touched, and
    anything you could not do.
@@ -35,6 +37,10 @@ Rules:
 - No clinical outcome, no time standard, no survival figure, no "deteriorated while waiting". Flow and capacity only.
   A patient's need may rise only from a draw made at the door; never because they waited, were short of staff, or did
   or did not receive an intervention.
+- A listed word is removed when the engine no longer knows it: it comes from a data file or from the record. Renaming
+  it, shortening it or assembling it from pieces is not removing it. Input case files must keep running unchanged.
+- Most needed first: every queue is ordered by clinical priority, then time of asking. Never ration care: no expectant
+  category, no care withdrawn, no patient displaced for another, no patient placed below their need.
 - Staff are assumed present unless the facility file gives real numbers. Do not build a rule that lets a staff shortage
   block a patient: that is a known unsolved problem and is not in any turn.
 - No function over 40 lines. Records are plain data; behaviour is plain functions. No new dependency.

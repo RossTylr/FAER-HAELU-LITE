@@ -37,7 +37,7 @@ because on today's engine they would fail: the route names its resources in code
 | **M1** | Engine code contains no word the data names | `python3 scripts/gates.py .` line M1 |
 | **M2** | Data is inert TOML or JSON | line M2 |
 | **M3** | A new data file lands with the engine untouched | line M3 |
-| **M4** | The same engine gives the owner's expected figures for a facility it was not built around | line M4; needs a case with `kind = "same_engine"` (stubs: `cases/s1_role1plus.toml`, `cases/s2_role2_two_tables.toml`) |
+| **M4** | The same engine gives the owner's expected figures for a facility it was not built around | line M4; needs a case with `kind = "same_engine"` (stubs: the six `cases/s*.toml` files) |
 | **M5** | The checker imports nothing from the scheduler | line M5 |
 | **R** | Modularity may not get worse | line R; figures in `ratchet.json` |
 
@@ -60,7 +60,7 @@ In Claude Code, from the repository root:
 
 | Req | Requirement | Check |
 |---|---|---|
-| **L1** | A turn is BUILT only when the evaluator says so | `python3 scripts/evaluate.py` shows no FAIL; the turn's lines show PASS |
+| **L1** | A turn is BUILT only when the evaluator says so | `python3 scripts/evaluate.py --building <id>` shows no FAIL; the turn's lines show PASS |
 | **L2** | Behaviour-identical turns do not move the record | E2 lines all PASS |
 | **L3** | Every attempt is recorded, including failures | `python3 scripts/ledger.py summary` |
 | **L4** | The loop cannot change the evaluator, the cases or the plan | `.claude/settings.json` denies those edits; the skeptic's TAMPER check reads the diff |
@@ -72,10 +72,18 @@ The order in `turns.toml`:
 |---|---|---|
 | T00 | Bring the engine in and pin it (the owner, Part 1) | identical |
 | T01 to T05 | Move the hard-coded route into data: sequence and timers; place holdings; staff draws; bills; leaving record | identical |
+| N01 to N07 | Take every pool, step, module kind and facility figure out of the rest of the engine: route code, scheduler, reader and report, input contract, laws | identical, and line E7 |
 | T06 | A platform says what it brings | case 02, on-time blocks |
 | T07 | Care keeps counting while a patient waits to leave | case 02, held block |
-| T08 | Same engine, new facility: Role 1+ | case S1 |
-| T09 | Same engine, new facility: two tables, one team | case S2 |
+| T08 | Most needed first | cases 03, 04 |
+| T09 | A place once given is kept | cases 05, 06 |
+| T10 | Reservation against priority | case 07, after your ruling |
+| T11 | Same engine: the 1/1/0 with two ITU bays | case S0 |
+| T12 | Same engine: a ward added | case S3 |
+| T13 | Same engine: two tables, one team | case S2 |
+| T14 | Same engine: the table removed (Role 1+) | case S1 |
+| T15 | Same engine: resuscitation in front | case S4 |
+| T16 | Same engine: your own layout | case S5 |
 
 T01 to T05 were done once on a transcription of the route (`reference/standin/extract.py`, `tables.json`): five
 steps, each identical on 9,216 input combinations. That is a worked example for the builder, not a substitute for
@@ -94,6 +102,11 @@ Put run records in `viewer/records/`, or upload one in the sidebar. Choose a han
 the owner's plan beneath the record. Filled bars are as simulated; outlined bars are as planned; a planned row with no
 exact match in the record is outlined in red. The second tab shows each pool's time by class. The viewer reads files
 and nothing else; it never runs the engine.
+
+## After the turns in this kit
+
+`SCALING.md` gives the full order of stages, what each lets you claim, and the rulings it waits on. Write the turns
+for a later stage when the one before passes.
 
 ## What not to build yet
 

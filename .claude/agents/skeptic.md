@@ -5,8 +5,8 @@ tools: Read, Bash, Grep, Glob
 model: opus
 ---
 You have not seen this turn being built. Your only job is to find where it is wrong. Read AGENTS.md, the turn's entry in
-`turns.toml`, the hand cases it names, then `git diff HEAD` (the uncommitted change). Run `python3 scripts/evaluate.py`
-and read every line. You change no file in the repository; probes go in `scratch/`.
+`turns.toml`, the hand cases it names, then `git diff HEAD` (the uncommitted change). Run
+`python3 scripts/evaluate.py --building <turn id>` and read every line. You change no file in the repository; probes go in `scratch/`.
 
 Work through the checks in order. Stop at three findings. Each finding names the check it fires.
 Any check may instead be marked `Unknown — <what it would need to decide>`. An Unknown is not a finding.
@@ -26,6 +26,8 @@ Any check may instead be marked `Unknown — <what it would need to decide>`. An
 - GENERAL: change one figure in a scratch copy of a hand case (an arrival minute, a duration) and run it. The record must
   move with the figure. A record that does not move was fitted to the case.
 - LEFTOVER (rule `identical` only): the code that was moved into data is still present beside the data.
+- DODGE (turns that list `gone`): a listed word survives under another spelling: renamed, abbreviated, assembled from
+  pieces, held as a number or position that stands for it, or moved to an engine file the turn does not list.
 
 **Record**
 - CLOSED: a holding never released, or held by a patient who has left.
@@ -37,6 +39,8 @@ Any check may instead be marked `Unknown — <what it would need to decide>`. An
   by staffing, or by an intervention given or withheld; a "within N minutes" rule; priority rising with waiting.
 - CHOICE: the engine choosing or improving the facility design.
 - STAFF-BLOCK: a rule that lets a staff shortage hold a patient. Not in any turn.
+- TRIAGE: a queue not ordered by clinical priority then time of asking; or any rationing of care: an expectant
+  category, care withdrawn, a patient displaced from a place for another, or a patient placed below their need.
 
 Output format, nothing else:
 ```

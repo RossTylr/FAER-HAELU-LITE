@@ -15,7 +15,7 @@ BLOCKED means the evaluator still fails after two builder attempts.
    line and stop: those are the owner's to clear. Do not write expected rows, do not skip to a later turn.
 2. `rm -rf scratch/<id> && mkdir -p scratch/<id>`. Launch the **builder** subagent with: "Build turn `<id>`. Scratch:
    `scratch/<id>/`." Wait for its report. That is builder attempt 1.
-3. Evaluate: `python3 scripts/evaluate.py --json`. If any line says FAIL, send the FAIL lines to the SAME builder once
+3. Evaluate: `python3 scripts/evaluate.py --json --building <id>`. If any line says FAIL, send the FAIL lines to the SAME builder once
    (attempt 2) and evaluate again. Still failing → BLOCKED (go to step 7).
 4. Launch the **skeptic** subagent (fresh) with: "Skeptic review of turn `<id>`." Parse VERDICT. PASS → step 7.
 5. REVISE: send F1 to F3 verbatim (not U-lines) to the same builder with: "Fix each finding. Change nothing else."

@@ -1,0 +1,12 @@
+# Same-engine hand case S5: a layout of the owner's own choosing. A modification of the 1/1/0 made by data alone.
+# The engine files must be unchanged when this case first passes (requirement M4).
+name = "s5_owner_layout"
+kind = "same_engine"
+facility = "owner_layout.toml"        # the owner adds this file under data/ in the same change
+
+# What it must show:
+#   user-designed: a facility nobody planned for, written by the owner without telling the builder first.
+
+[[expected]]                       # FOR THE OWNER: rows = [resource, units, from, to, class]
+rows = []
+state = []

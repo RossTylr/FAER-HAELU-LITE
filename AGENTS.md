@@ -60,6 +60,12 @@ One mechanism, or one thing moved from code into data. Two rules:
 - HC-9 The checker imports nothing from the scheduler.
 - HC-10 Engine under 1,300 lines of Python. No function over 40 lines. No new dependency.
 - HC-11 British English. Patients and casualties, not users.
+- HC-12 Most needed first, everywhere (owner's ruling, 22 December 2026). Every queue is ordered by clinical priority,
+  then by time of asking. The model never rations care: no expectant category, no care withdrawn, no patient moved out
+  of a place to make room for another, and no patient placed where their need cannot be met. When a facility is
+  overwhelmed the model shows blocking and waiting, and says capacity is exceeded; it does not model what would then be
+  done. Placement order for any need: the right place; a better place standing in; stay where they are (blocked);
+  or, where the facility has no such capability, package and send on.
 
 ## The owner's rulings for turns T01 to T05 (22 December 2026)
 
@@ -71,6 +77,18 @@ One mechanism, or one thing moved from code into data. Two rules:
 2. `engine/laws.py` and `engine/readback.py` are not edited in T01 to T05. They stay an independent check on the
    route while it moves into data. A diff that touches either fails the skeptic's TAMPER check.
 
+## Turns N01 to N07 (adopted by the owner on applying the unattended pack, 22 December 2026)
+
+1. These turns need no hand case. They are held by the pinned cases, which now pin every event as well as every
+   row, and by evaluator line E7, which reads the turn's `files`, `gone` and `gone_strings` from `turns.toml`.
+2. A listed word is removed when the engine no longer knows it. Renaming it, abbreviating it, or assembling it from
+   pieces is not removing it, and fails the skeptic's DODGE check.
+3. Ruling 1 above carries over: the field names of the new data tables count as signed in advance, are listed in
+   the builder's report and the commit, and are signed by the owner when recording the ratchet.
+4. Ruling 2 above ends with T05. From N01, `engine/readback.py` may be edited only in N03 and N06, and
+   `engine/laws.py` only in N06 and N07. A diff that touches either in any other turn fails TAMPER.
+5. Input files do not change. Every case file that runs today runs unchanged after each of these turns.
+
 ## Layout
 
 ```
@@ -79,7 +97,7 @@ kit.toml                 engine command, name map, line ceiling
 cases/                   hand cases (owner-written) and their pins
 data/                    what the engine reads: facility, types, tables (grows as turns land)
 engine/                  the engine (the owner brings the existing one in at turn T00)
-scripts/evaluate.py      the fixed evaluator: E1 to E6
+scripts/evaluate.py      the fixed evaluator: E1 to E7
 scripts/gates.py         modularity requirements M1 to M5 and the ratchet
 scripts/journal.py       record -> rows; plan -> rows; compare
 scripts/next.py          the next turn, and whether it is ready

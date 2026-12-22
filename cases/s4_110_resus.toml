@@ -1,0 +1,13 @@
+# Same-engine hand case S4: the 1/1/0 with resuscitation in front. A modification of the 1/1/0 made by data alone.
+# The engine files must be unchanged when this case first passes (requirement M4).
+name = "s4_110_resus"
+kind = "same_engine"
+facility = "110_resus.toml"        # the owner adds this file under data/ in the same change
+
+# What it must show:
+#   a place kind in FRONT of the table; a casualty who arrives not resuscitated holds the resuscitation bay,
+#   and the bay prints as BLOCKED while the table is busy.
+
+[[expected]]                       # FOR THE OWNER: rows = [resource, units, from, to, class]
+rows = []
+state = []

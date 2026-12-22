@@ -1,0 +1,16 @@
+# HAELU-lite hand case 03: Most needed first. Hard constraint HC-12 (owner's ruling, 22 December 2026).
+# Plain 1/1/0, two or three casualties, every draw fixed by hand.
+name = "03_priority"
+facility = "01_110.toml"
+
+# What it must show:
+#   two casualties are waiting for the table when it frees; the higher priority asked LATER and is served FIRST;
+#   two casualties of equal priority are served in the order they asked.
+#   (22 December: the engine does this today under queue = "priority_age" and does not under queue = "age".)
+
+# [[casualty]]                     # as in 01_110.toml; the owner fixes every figure
+# id = "A"
+
+[[expected]]                       # FOR THE OWNER: rows = [resource, units, from, to, class]
+rows = []
+state = []

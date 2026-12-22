@@ -8,6 +8,7 @@ import ast, glob, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, 
 IDENT, J = re.compile(r"[A-Za-z_]\w*"), os.path.join
 CODEY = re.compile(r"[{}<>]|==|\w\(|\b(lambda|import|eval|exec)\b")
 BANNED, CHECKERS = {"eval", "exec", "compile", "__import__", "importlib", "getattr", "globals"}, ("laws.py", "readback.py")
+SHARED = {"contract", "laws", "readback"}   # HC-9: a checker may read the input contract and the other checker, never the scheduler
 
 def load(p):
     return (tomllib.loads if p.endswith(".toml") else json.loads)(open(p).read())
@@ -51,8 +52,8 @@ def measure(root):
                 [(n.module or "").split(".")[0]] if isinstance(n, ast.ImportFrom) else \
                 [n.id] if isinstance(n, ast.Name) and n.id in BANNED else []
             banned += ["%s:%d uses %s" % (base, n.lineno, x) for x in mods if x in BANNED]
-            if base in CHECKERS:                                   # a checker may import the standard library only
-                imports += ["%s imports %r" % (base, x) for x in mods if x not in sys.stdlib_module_names]
+            if base in CHECKERS:                    # a checker may import the standard library and SHARED only
+                imports += ["%s imports %r" % (base, x) for x in mods if x not in sys.stdlib_module_names | SHARED]
     cases = [p for p in files(root, "cases", ".toml") if load(p).get("kind") == "same_engine"]
     now = {"clinical_hits": len(hits), "schema_words": len(schema), "same_engine_cases": len(cases)}
     return dict(bad=bad + banned, clinical=clinical, stolen=sorted(schema & named), hits=hits, imports=imports, now=now,
@@ -98,7 +99,7 @@ def main(root, record=False, quiet=False):
            ("M3 a new data file lands with the engine untouched", "added %s while engine/ changed" % grew
             if grew and m["sha"] != r.get("engine_sha") else ""),
            ("M4 same engine, new data, expected figures met", m4(root, m["cases"])),
-           ("M5 checker imports nothing from the engine", "; ".join(m["imports"]) or
+           ("M5 checker imports nothing from the scheduler", "; ".join(m["imports"]) or
             ("" if m["has_checker"] else "no checker file (%s) in engine/" % " or ".join(CHECKERS))),
            ("R  ratchet %s" % json.dumps(m["now"]), "; ".join(set(worse) - set(hits)) if r else "no ratchet.json")]
     for name, why in out:

@@ -109,7 +109,8 @@ def test_next_turn_waits_for_the_owner(tmp_path):
 
 def test_next_refuses_a_turn_whose_cases_are_empty(tmp_path):
     kit = copy_kit(tmp_path)
-    for t in ("T00", "T01", "T02", "T03", "T04", "T05"):
+    before = [t["id"] for t in tomllib.load(open(os.path.join(kit, "turns.toml"), "rb"))["turn"]]
+    for t in before[:before.index("T06")]:               # every turn that needs no hand case
         assert run("scripts/ledger.py", "add", "--turn", t, "--verdict", "ACCEPTED", "--by", "human", cwd=kit).returncode == 0
     nxt = json.loads(run("scripts/next.py", "--json", cwd=kit).stdout)
     assert nxt["id"] == "T06" and nxt["ready"] is False
@@ -148,3 +149,35 @@ def test_gantt_figures_build(tmp_path):
     red = [t for t in fig.data if t.marker.line.color == "#b00020"]
     assert len(fig.data) == len(rows) + 2 and len(red) == 1          # the wrong planned row is outlined in red
     assert len(time_account_bars(J.time_account(rows), {"table": 1}, 480).data) >= 2
+
+
+def test_names_line_fails_then_passes(tmp_path):
+    """E7 holds a turn to its `gone` list only while it is being built or once it is built."""
+    kit = copy_kit(tmp_path)
+    os.makedirs(os.path.join(kit, "probe"))
+    src = os.path.join(kit, "probe", "x.py")
+    open(src, "w").write('"""A zebra crossing."""\nstripes = "zebra"\nokapi = 1  # zebra in a comment does not count\n')
+    open(os.path.join(kit, "turns.toml"), "w").write(
+        '[[turn]]\nid = "X1"\ntitle = "t"\nmechanism = "m"\nrule = "identical"\nfiles = ["probe/x.py"]\n'
+        'gone = ["okapi"]\ngone_strings = ["zebra"]\n')
+    quiet = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
+    assert "E7" not in quiet.stdout
+    building = run("scripts/evaluate.py", "--cases", "01_110", "--building", "X1", cwd=kit)
+    assert building.returncode == 1 and "FAIL    E7  X1: 3 listed words still written" in building.stdout
+    os.makedirs(os.path.join(kit, "scratch", "X1"))                               # the loop has started the turn
+    assert "FAIL    E7  X1" in run("scripts/evaluate.py", "--cases", "01_110", cwd=kit).stdout
+    shutil.rmtree(os.path.join(kit, "scratch"))
+    open(src, "w").write('"""A crossing."""\nstripes = 2  # zebra, okapi\n')
+    assert "PASS    E7  X1" in run("scripts/evaluate.py", "--cases", "01_110", "--building", "X1", cwd=kit).stdout
+    run("scripts/ledger.py", "add", "--turn", "X1", "--verdict", "BUILT", cwd=kit)
+    open(src, "a").write('okapi = 3\n')
+    held = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)                # built: held from now on
+    assert held.returncode == 1 and "FAIL    E7  X1" in held.stdout
+
+
+def test_pin_holds_every_event(tmp_path):
+    kit = copy_kit(tmp_path)
+    assert run("scripts/evaluate.py", "--pin", "01_110", "--cases", "01_110", cwd=kit).returncode == 0
+    pins = json.load(open(os.path.join(kit, "cases", "01_110.pin.json")))
+    assert any(k.endswith("#record") for k in pins)
+    assert "every event matches the pin" in run("scripts/evaluate.py", "--cases", "01_110", cwd=kit).stdout

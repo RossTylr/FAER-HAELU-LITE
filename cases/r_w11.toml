@@ -1,0 +1,203 @@
+# Regression pin, NOT a hand case: nobody has written expected rows for it and nothing here is the owner's
+# specification. A generated input (seed 20261222, reviewer's generator, 22 December 2026) that widens what E2
+# holds the behaviour-identical turns to. Pinned on the engine as accepted at turn T00 (commit 250f78d).
+
+name = "r_w11"
+
+[facility]
+name = "generated 105"
+
+[[facility.module]]
+kind = "theatre"
+places = 2
+staff = { surgical_team = 1 }
+turnaround_min = 56
+
+[[facility.module]]
+kind = "critical_care"
+name = "itu bay"
+places = 2
+ventilators = 2
+staff = { nurse = 2, doctor = 1 }
+patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, doctor_cover = 6, doctor_packaging = 6 }
+stands_in_for = ["ward"]
+turnaround_min = 27
+
+[facility.policy]
+fit_to_move_min = 188
+send_on_when_fit = true
+surgery_reserves_itu_bay = true
+queue = "priority_age"
+admission = "packaging_margin"
+ward_nurse_points = 30
+nonvent_packaging_points = 45
+transfer = "single"
+
+[[facility.platform]]
+name = "ambulance"
+count = 1
+ready_min = 0
+round_trip_min = 242
+places = { critical_care = 1, stretcher = 2 }
+
+[[casualty]]
+id = "A"
+type = "D3 limb gunshot wound"
+arrives_min = 12
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 117
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 6900
+packaging_min = 18
+handover_min = 7
+
+[[casualty]]
+id = "B"
+type = "D3 limb gunshot wound"
+arrives_min = 33
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 137
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 3760
+packaging_min = 35
+handover_min = 15
+
+[[casualty]]
+id = "C"
+type = "D2 torso gunshot wound"
+arrives_min = 33
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 139
+ventilated_after_surgery = false
+critical_care_need_min = 3559
+ward_need_min = 0
+packaging_min = 18
+handover_min = 9
+
+[[casualty]]
+id = "D"
+type = "D1 blast polytrauma"
+arrives_min = 33
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 61
+ventilated_after_surgery = false
+critical_care_need_min = 694
+ward_need_min = 0
+packaging_min = 22
+handover_min = 9
+
+[[casualty]]
+id = "E"
+type = "D4 burn with inhalation"
+arrives_min = 47
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 169
+ventilated_after_surgery = true
+critical_care_need_min = 1086
+ward_need_min = 229
+packaging_min = 14
+handover_min = 24
+
+[[casualty]]
+id = "F"
+type = "D3 limb gunshot wound"
+arrives_min = 47
+arrives_resuscitated = true
+priority = "T3"
+surgery_min = 136
+ventilated_after_surgery = true
+critical_care_need_min = 723
+ward_need_min = 0
+return_to_theatre_due_min = 606
+packaging_min = 57
+handover_min = 11
+
+[[casualty]]
+id = "G"
+type = "D4 burn with inhalation"
+arrives_min = 119
+arrives_resuscitated = true
+priority = "T3"
+surgery_min = 63
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 3446
+packaging_min = 52
+handover_min = 6
+
+[[casualty]]
+id = "H"
+type = "D4 burn with inhalation"
+arrives_min = 119
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 131
+ventilated_after_surgery = false
+critical_care_need_min = 2085
+ward_need_min = 4444
+return_to_theatre_due_min = 501
+packaging_min = 19
+handover_min = 15
+
+[[casualty]]
+id = "I"
+type = "D2 torso gunshot wound"
+arrives_min = 119
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 190
+ventilated_after_surgery = true
+critical_care_need_min = 440
+ward_need_min = 6226
+return_to_theatre_due_min = 314
+packaging_min = 46
+handover_min = 25
+
+[[casualty]]
+id = "J"
+type = "D3 limb gunshot wound"
+arrives_min = 150
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 53
+ventilated_after_surgery = false
+critical_care_need_min = 3861
+ward_need_min = 7548
+packaging_min = 12
+handover_min = 17
+
+[[casualty]]
+id = "K"
+type = "D4 burn with inhalation"
+arrives_min = 152
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 59
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 727
+packaging_min = 16
+handover_min = 16
+
+[[casualty]]
+id = "L"
+type = "D2 torso gunshot wound"
+arrives_min = 152
+arrives_resuscitated = true
+priority = "T3"
+surgery_min = 118
+ventilated_after_surgery = false
+critical_care_need_min = 1906
+ward_need_min = 332
+packaging_min = 14
+handover_min = 12
+
+[[expected]]   # empty on purpose: this case is pinned (E2), never planned (E1)
+rows = []

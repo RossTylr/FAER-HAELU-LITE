@@ -6,7 +6,13 @@
 #                     WAITING for the owner and the loop will not start it.
 #
 # The order below is the one the 19 to 22 December review found by doing it: pin first, move the route into data
-# in five behaviour-identical steps, then make the two rule changes as data, then add a department as data only.
+# in five behaviour-identical steps (T01 to T05), finish the job in the rest of the engine (N01 to N07), then the
+# rules of care in the plain 1/1/0 (T06 to T10), then FREEZE the engine and modify the 1/1/0 by data alone (T11 to
+# T16). SCALING.md gives the stages these turns belong to and what comes after them.
+#
+# files / gone / gone_strings   optional. After the turn, none of the words in `gone` is written in the named files as
+#                     a name or inside a string, and none of the words in `gone_strings` inside a string. The
+#                     evaluator holds this as line E7 for the turn being built and for every built turn after it.
 
 [[turn]]
 id = "T00"
@@ -51,6 +57,81 @@ mechanism = "What the patient leaves with still owed is computed from data. Afte
 rule = "identical"
 needs_engine = true
 
+# ---- Stage 2, completed. T01 to T05 take the names out of the route function; these seven take them out of the
+# ---- rest of the engine. No hand case is needed: the rule is `identical`, held by 32 pinned cases (rows and every
+# ---- event) and by line E7. The loop can run them with the owner away. Cut or reorder any of them freely.
+
+[[turn]]
+id = "N01"
+title = "The route code names nothing"
+mechanism = "Whatever turns T01 to T05 left: engine/flow.py names no pool, step or place kind. Each comes from data/route.toml or the resolved plan. Renaming a word, or building it from pieces, is not removing it."
+rule = "identical"
+files = ["engine/flow.py"]
+gone = ["table", "team", "bay", "nurse", "doctor", "vehicle", "operate", "finished", "admit", "table_ready", "package", "returned", "bay_ready", "critical_care", "stretcher"]
+gone_strings = ["vent", "ward", "entry", "fit", "handover", "exit"]
+needs_engine = true
+
+[[turn]]
+id = "N02"
+title = "The scheduler names nothing"
+mechanism = "engine/engine.py takes from data which pool opens late and who holds it closed until then, which step a casualty starts at, and which step carries the leaving record. The record it writes does not change."
+rule = "identical"
+files = ["engine/engine.py"]
+gone = ["vehicle", "closed", "available"]
+gone_strings = ["entry", "exit"]
+needs_engine = true
+
+[[turn]]
+id = "N03"
+title = "The reader and the report name no step"
+mechanism = "engine/readback.py learns which steps are requests, which is the first and which is the last from the route table and the record; engine/__main__.py prints whatever steps the report holds. laws.py is not edited in this turn."
+rule = "identical"
+files = ["engine/readback.py", "engine/__main__.py"]
+gone = ["table"]
+gone_strings = ["entry", "exit", "operate", "admit", "package", "finished", "fit", "closed"]
+needs_engine = true
+
+[[turn]]
+id = "N04"
+title = "Pools come from a table"
+mechanism = "A data table says which field of which module gives which pool, and at what scale (a place is one unit; a member of staff is 60 points). engine/contract.py builds the capacities from that table and names no pool."
+rule = "identical"
+files = ["engine/contract.py"]
+gone = ["table", "team", "bay", "vehicle"]
+gone_strings = ["vent"]
+needs_engine = true
+
+[[turn]]
+id = "N05"
+title = "The facility file is read by a table"
+mechanism = "Which module kinds a facility may hold, the fields each kind carries, and how many of each kind this engine supports are rows of the facility table, not code. A facility the engine cannot yet play is still refused, by field, with the same message a planner can act on."
+rule = "identical"
+files = ["engine/contract.py"]
+gone = ["theatre", "critical_care", "surgical_team", "ventilators", "patients_per", "stands_in_for", "stretcher", "nurse", "doctor", "nurse_ventilated", "nurse_not_ventilated", "doctor_cover", "doctor_packaging"]
+gone_strings = ["ward"]
+needs_engine = true
+
+[[turn]]
+id = "N06"
+title = "Facility figures by name"
+mechanism = "Turnarounds, settling time and round trip are carried as a named map built from the facility table, not as fixed fields of the plan, so a new module's figure needs no engine line. The route table's timers read the map. laws.py and readback.py may change only where they read those figures."
+rule = "identical"
+files = ["engine/contract.py", "engine/flow.py", "engine/engine.py", "engine/case.py", "engine/laws.py", "engine/readback.py"]
+gone = ["table_reset", "bay_reset", "settle", "trip"]
+needs_engine = true
+
+[[turn]]
+id = "N07"
+title = "The laws are a second table"
+mechanism = "engine/laws.py checks each recorded step against data/laws.toml: what the step must leave held, the timers it must start and what the leaving record must say. The table is written as its own statement of the route, not generated from data/route.toml and not read by the scheduler, so a wrong edit to either table is caught by the other."
+rule = "identical"
+files = ["engine/laws.py"]
+gone = ["table", "team", "bay", "nurse", "doctor", "vehicle", "operate", "finished", "admit", "table_ready", "package", "returned", "bay_ready", "closed", "available", "critical_care", "stretcher"]
+gone_strings = ["vent", "ward", "entry", "fit", "handover", "exit"]
+needs_engine = true
+
+# ---- Stage 3: the rules of care (hard constraint HC-12). Each waits for the owner's hand case.
+
 [[turn]]
 id = "T06"
 title = "Platform says what it brings"
@@ -71,16 +152,75 @@ needs_engine = true
 
 [[turn]]
 id = "T08"
-title = "Same engine, new facility: Role 1+"
-mechanism = "A facility the engine was not built around runs with the engine files unchanged. This is the modularity test."
+title = "Most needed first"
+mechanism = "Every queue is ordered by clinical priority, then by time of asking. The engine already has this as queue = 'priority_age'; the turn removes the 'age' setting (the owner retires the r_age pin first). A lower priority waits and is never dropped."
+rule = "cases"
+cases = ["03_priority", "04_low_priority_waits"]
+needs_engine = true
+
+[[turn]]
+id = "T09"
+title = "A place once given is kept"
+mechanism = "A patient in a place is never moved out for another; the patient who cannot be placed stays where they are and that place prints as blocked. A better place may stand in for a lesser need."
+rule = "cases"
+cases = ["05_no_displacement", "06_stand_in"]
+needs_engine = true
+
+[[turn]]
+id = "T10"
+title = "Reservation against priority"
+mechanism = "Whatever the owner rules in case 07: the reservation stands, or priority overrides it. No lock in either."
+rule = "cases"
+cases = ["07_reservation"]
+needs_engine = true
+
+# ---- Stage 4: the engine is FROZEN (gates armed, BUILD.md Part 2). Each turn is a facility file and a hand case.
+# ---- A turn that needs an engine edit is a modularity finding: name the missing general capability in the ledger.
+
+[[turn]]
+id = "T11"
+title = "Same engine: counts only"
+mechanism = "The 1/1/0 with two ITU bays. One number changes in the facility file."
+rule = "cases"
+cases = ["s0_110_two_bays"]
+needs_engine = true
+
+[[turn]]
+id = "T12"
+title = "Same engine: a ward added"
+mechanism = "A new place kind behind the ITU bay, with step-down. The right place is taken before a better one."
+rule = "cases"
+cases = ["s3_110_ward"]
+needs_engine = true
+
+[[turn]]
+id = "T13"
+title = "Same engine: two tables, one team"
+mechanism = "Two like places sharing one indivisible team, two ITU bays and a ward."
+rule = "cases"
+cases = ["s2_role2_two_tables"]
+needs_engine = true
+
+[[turn]]
+id = "T14"
+title = "Same engine: the table removed (Role 1+)"
+mechanism = "A missing capability becomes package in place and send on, with the need recorded as owed."
 rule = "cases"
 cases = ["s1_role1plus"]
 needs_engine = true
 
 [[turn]]
-id = "T09"
-title = "Same engine, new facility: two tables, one team"
-mechanism = "Two like places sharing one indivisible team, two ITU bays and a ward, with the engine files unchanged."
+id = "T15"
+title = "Same engine: resuscitation in front"
+mechanism = "A new place kind in front of the table."
 rule = "cases"
-cases = ["s2_role2_two_tables"]
+cases = ["s4_110_resus"]
+needs_engine = true
+
+[[turn]]
+id = "T16"
+title = "Same engine: the owner's own layout"
+mechanism = "A facility nobody planned for."
+rule = "cases"
+cases = ["s5_owner_layout"]
 needs_engine = true

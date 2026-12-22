@@ -1,0 +1,111 @@
+# Regression pin, NOT a hand case: nobody has written expected rows for it and nothing here is the owner's
+# specification. A generated input (seed 20261222, reviewer's generator, 22 December 2026) that widens what E2
+# holds the behaviour-identical turns to. Pinned on the engine as accepted at turn T00 (commit 250f78d).
+
+name = "r_w03"
+
+[facility]
+name = "generated 122"
+
+[[facility.module]]
+kind = "theatre"
+places = 2
+staff = { surgical_team = 1 }
+turnaround_min = 46
+
+[[facility.module]]
+kind = "critical_care"
+name = "itu bay"
+places = 3
+ventilators = 1
+staff = { nurse = 2, doctor = 2 }
+patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 3, doctor_cover = 4, doctor_packaging = 4 }
+stands_in_for = ["ward"]
+turnaround_min = 20
+
+[facility.policy]
+fit_to_move_min = 184
+send_on_when_fit = true
+surgery_reserves_itu_bay = true
+queue = "age"
+admission = "packaging_margin"
+ward_nurse_points = 30
+nonvent_packaging_points = 45
+transfer = "single"
+
+[[facility.platform]]
+name = "ambulance"
+count = 2
+ready_min = 0
+round_trip_min = 180
+places = { critical_care = 1, stretcher = 1 }
+
+[[casualty]]
+id = "A"
+type = "D1 blast polytrauma"
+arrives_min = 168
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 170
+ventilated_after_surgery = true
+critical_care_need_min = 4040
+ward_need_min = 2175
+return_to_theatre_due_min = 850
+packaging_min = 43
+handover_min = 27
+
+[[casualty]]
+id = "B"
+type = "D1 blast polytrauma"
+arrives_min = 168
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 96
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 1828
+packaging_min = 42
+handover_min = 13
+
+[[casualty]]
+id = "C"
+type = "D1 blast polytrauma"
+arrives_min = 168
+arrives_resuscitated = true
+priority = "T3"
+surgery_min = 160
+ventilated_after_surgery = true
+critical_care_need_min = 3106
+ward_need_min = 5866
+packaging_min = 29
+handover_min = 27
+
+[[casualty]]
+id = "D"
+type = "D3 limb gunshot wound"
+arrives_min = 321
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 198
+ventilated_after_surgery = false
+critical_care_need_min = 3594
+ward_need_min = 829
+return_to_theatre_due_min = 2121
+packaging_min = 16
+handover_min = 24
+
+[[casualty]]
+id = "E"
+type = "D4 burn with inhalation"
+arrives_min = 519
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 109
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 3924
+packaging_min = 32
+handover_min = 26
+
+[[expected]]   # empty on purpose: this case is pinned (E2), never planned (E1)
+rows = []

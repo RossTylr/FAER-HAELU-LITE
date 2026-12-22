@@ -1,0 +1,15 @@
+# HAELU-lite hand case 04: Lower priority waits, and is not dropped. Hard constraint HC-12 (owner's ruling, 22 December 2026).
+# Plain 1/1/0, two or three casualties, every draw fixed by hand.
+name = "04_low_priority_waits"
+facility = "01_110.toml"
+
+# What it must show:
+#   a run of higher-priority arrivals keeps one lower-priority casualty waiting; the record shows the wait as queue
+#   time by priority at the table; the casualty is served when the queue clears and is never removed or re-routed.
+
+# [[casualty]]                     # as in 01_110.toml; the owner fixes every figure
+# id = "A"
+
+[[expected]]                       # FOR THE OWNER: rows = [resource, units, from, to, class]
+rows = []
+state = []

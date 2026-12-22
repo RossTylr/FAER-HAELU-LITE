@@ -1,0 +1,16 @@
+# HAELU-lite hand case 07: A reservation against a higher priority  (NEEDS THE OWNER'S RULING FIRST). Hard constraint HC-12 (owner's ruling, 22 December 2026).
+# Plain 1/1/0, two or three casualties, every draw fixed by hand.
+name = "07_reservation"
+facility = "01_110.toml"
+
+# What it must show:
+#   a place is reserved for one patient when a higher-priority casualty asks for it.
+#   Ruling to make before writing the rows: does the reservation stand (reviewer's default: yes, because without
+#   reserve-ahead the 1/1/0 locked in 20 of 40 bench runs), or does priority override it?
+
+# [[casualty]]                     # as in 01_110.toml; the owner fixes every figure
+# id = "A"
+
+[[expected]]                       # FOR THE OWNER: rows = [resource, units, from, to, class]
+rows = []
+state = []

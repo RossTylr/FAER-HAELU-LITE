@@ -1,0 +1,16 @@
+# HAELU-lite hand case 05: A patient in a place is never moved out for another. Hard constraint HC-12 (owner's ruling, 22 December 2026).
+# Plain 1/1/0, two or three casualties, every draw fixed by hand.
+name = "05_no_displacement"
+facility = "01_110.toml"
+
+# What it must show:
+#   a higher-priority casualty needs the ITU bay while a lower-priority patient occupies it; the occupant stays.
+#   (22 December: the engine reserves the bay before it starts an operation, so today the wait shows as a queue for
+#   the table with the table FREE, not as a blocked table. Decide how that should print before writing the rows.)
+
+# [[casualty]]                     # as in 01_110.toml; the owner fixes every figure
+# id = "A"
+
+[[expected]]                       # FOR THE OWNER: rows = [resource, units, from, to, class]
+rows = []
+state = []
