@@ -117,6 +117,55 @@ def test_next_refuses_a_turn_whose_cases_are_empty(tmp_path):
     assert any("has not written the expected rows" in w for w in nxt["waiting_on"])
 
 
+ROW = '[["table", 1, 0, 150, "working"]]'          # a planned row; next.py reads only whether rows are written
+
+
+def accept_until(kit, turn):
+    """Record every turn before `turn` as accepted in a copied kit, so that next.py comes to `turn`."""
+    ids = [t["id"] for t in tomllib.load(open(os.path.join(kit, "turns.toml"), "rb"))["turn"]]
+    for t in ids[:ids.index(turn)]:
+        assert run("scripts/ledger.py", "add", "--turn", t, "--verdict", "ACCEPTED", "--by", "human", cwd=kit).returncode == 0
+
+
+def rewrite_expected(kit, name, blocks):
+    """Replace every [[expected]] block of a copied case with the text given."""
+    p = os.path.join(kit, "cases", name + ".toml")
+    text = open(p).read()
+    open(p, "w").write(text.split("[[expected]]")[0] + blocks)
+
+
+def next_turn(kit):
+    return json.loads(run("scripts/next.py", "--json", cwd=kit).stdout)
+
+
+def test_next_waits_for_a_named_block_that_is_missing(tmp_path):
+    """A turn that names blocks is ready only if each named block is in its case and has rows."""
+    kit = copy_kit(tmp_path)
+    accept_until(kit, "T06")                               # T06 names on_time and on_time_node_ventilator in 02_held
+    on_time = '[[expected]]\nplatform_setting = "on_time"\nrows = %s\n' % ROW
+    node = '[[expected]]\nplatform_setting = "on_time_node_ventilator"\nrows = %s\n' % ROW
+    rewrite_expected(kit, "02_held", on_time + node)
+    assert next_turn(kit)["ready"] is True                  # both blocks written: nothing else holds the turn
+    for blocks in ("", on_time):                            # every block deleted; one of the two deleted
+        rewrite_expected(kit, "02_held", blocks)
+        nxt = next_turn(kit)
+        assert nxt["id"] == "T06" and nxt["ready"] is False
+        assert any("on_time_node_ventilator" in w for w in nxt["waiting_on"])
+
+
+def test_next_waits_for_a_case_with_no_expected_block(tmp_path):
+    """A turn that names cases without blocks is ready only if each case has an expected block, every one with rows."""
+    kit = copy_kit(tmp_path)
+    accept_until(kit, "T08")                               # T08 names 03_priority and 04_low_priority_waits
+    rewrite_expected(kit, "04_low_priority_waits", "[[expected]]\nrows = %s\n" % ROW)
+    rewrite_expected(kit, "03_priority", "[[expected]]\nrows = %s\n" % ROW)
+    assert next_turn(kit)["ready"] is True
+    rewrite_expected(kit, "03_priority", "")                # the case's only block deleted
+    nxt = next_turn(kit)
+    assert nxt["id"] == "T08" and nxt["ready"] is False
+    assert any(w.startswith("03_priority") for w in nxt["waiting_on"])
+
+
 def test_two_blocked_in_a_row_write_halt(tmp_path):
     kit = copy_kit(tmp_path)
     for t in ("T01", "T02"):
