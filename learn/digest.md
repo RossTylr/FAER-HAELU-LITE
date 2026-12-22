@@ -3,6 +3,66 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## N03
+
+Round 2, fresh skeptic after the revision: **VERDICT: REVISE**. F1 and F2 stand: the loop allows one revision round,
+so they travel with the commit. No U-lines. The scratch/N03 files they cite are cleared after the commit
+(/build-next step 9); each finding says how to remake its probe.
+- (stands) F1: MUTATE — engine/__main__.py:31 — the turn's cases do not test the order of casualties in the summary.
+  The turn rewrote it as first written minute, then id. — In a scratch copy I changed the sort key
+  `(min(x[1]["times"].values()), x[0])` to `x[0]` (id alone). Its evaluator still gives 141 pass, 0 fail
+  (scratch/N03/sk/eval_mut_sortid.txt), because every one of the 32 runnable cases has its ids in arrival order. On
+  scratch/N03/sk/gen/g3_ids.toml (01_110 with ids Z, Y, X arriving at 0, 30, 60) the unmutated tree plays and prints
+  Z, Y, X, while the mutant is refused: "Summary at 30 differs from the record for Y".
+- (stands) F2: MUTATE — engine/readback.py:44 — the turn's cases do not test the reader's rule that the first step is
+  the route row with `start`. — In a scratch copy I changed `first = [s for s in steps if "start" in s]` to `first =
+  steps[:1]` (the first [[step]] row). Its evaluator still gives 141 pass, 0 fail
+  (scratch/N03/sk/eval_mut_first_by_position.txt), because the first row of data/route.toml is the start step. With
+  every row group of route.toml reversed, the unmutated tree still gives 141 pass, 0 fail
+  (scratch/N03/sk/eval_ord.txt), and the same mutant gives 4 pass, 34 fail (scratch/N03/sk/eval_ord_mut.txt).
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. Both fixed in the revision round, which changed engine/case.py only.
+No U-lines.
+- (fixed) F1: MUTATE — engine/readback.py:223 — the reader's use of the leaving step (route.last) for the report's
+  departed and in-system counts is held by no line — I changed only `exited = sum(route.last in p["times"] for p in
+  people.values())` to read `route.first` (scratch/N03/probe_mutants/m07_exited_counts_first): that copy's own
+  evaluator prints 141 pass, 0 fail, 14 waiting, byte-identical to the unmutated copy, because all 32 runnable pinned
+  cases end drained and there the first and the leaving step count the same casualties; yet `python3 -m engine run` in
+  the mutant refuses every report with a casualty still inside: "error: Person balance" on r_delay's world at --until
+  200 and on scratch/owner-pack/locks/c0124.toml (stub removed: scratch/N03/skeptic/w_lock124.toml) at --until 2000,
+  where the unmutated copy prints "Minute 2000  locked  12 entered  1 departed  11 in system"; m08 (active counted on
+  the first step), m09 (balance taken over every casualty, not those started by the cut: same error at --until 22 on
+  c0124) and m13 (leaving record not kept in the report: `onward` missing from the --json report) also leave every
+  evaluator line byte-identical
+- (fixed) F2: MUTATE — engine/__main__.py:32 — "engine/__main__.py prints whatever steps the report holds" is held by
+  no line: no evaluator line runs engine/__main__.py (kit.toml's command is engine.case, which never imports it; E6 is
+  not armed) — I changed only `steps = sorted(p["times"].items(), key=lambda s: s[1])` to end in `[:1]`
+  (scratch/N03/probe_mutants/m14_report_prints_first_step_only): evaluator output byte-identical to the unmutated copy
+  (141 pass, 0 fail, 14 waiting), while the printed line for r_delay's world (scratch/N03/skeptic/w_delay.toml)
+  becomes "A  entry 0  waiting 60" instead of "A  entry 0  operate 0  finished 150  admit 150  table_ready 180  fit
+  390  package 450  handover 495  exit 510  bay_ready 540  returned 690  waiting 60"; steps sorted by name instead of
+  minute (m15) and casualties sorted by their last step (m16) also change no line
+
+Revision: engine/case.py, which the evaluator runs, now opens the record at every minute an event is written, as `open
+  --minute` does, and requires each report's entered, departed and in-system counts and its leaving records, and the
+  summary engine/__main__.py prints from it, to say what the record has written by then. The builder reports that
+  mutants m07, m08, m09, m13, m14, m15 and m16 now fail 4 to 34 evaluator lines each.
+
+The loop's own checks (not the skeptic's): evaluator 141 pass, 0 fail, 14 waiting; E7 N01, N02 and N03 PASS; E5 1197
+  -> 1261 lines. The diff is engine/readback.py, engine/__main__.py and engine/case.py only: laws.py, contract.py,
+  engine.py, flow.py, data/ and every owner path untouched. 15 kit tests pass. No new function over 40 lines (observe
+  194 -> 193, pre-existing); no eval or exec. HEAD against N03 on 57 inputs (44 case files, 9 examples, 4 owner-pack
+  locks): every record, log and refusal identical. CLI run, resume and open with --json on 5 examples at 2 cuts: 80 of
+  80 files identical. Gate M5 still passes with case.py importing engine/__main__.py. No new field names: the reader
+  reads only route fields flow.py already reads.
+
+Notes: (1) The plain-text summary of `python3 -m engine run` and `open` now lists every step written for a casualty,
+  in minute order, as the turn's mechanism asks, in place of fixed entry, operation and departure columns; a step not
+  yet reached is left out where it used to show a dash. The JSON report is unchanged. (2) 39 lines remain under the
+  1,300 ceiling for N04 to N07; the revision spent 24 of them on the check in engine/case.py. (3) The evaluator takes
+  about 6.5 s instead of 3 s, because case.py reads the record back once per event minute. (4) Unarmed M1 rises 1074
+  -> 1124 with the reader's route words.
+
 ## N02
 
 Round 1, fresh skeptic: **VERDICT: PASS**. Nothing stands. No U-lines.

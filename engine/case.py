@@ -4,7 +4,9 @@ A hand case is the engine's input plus the owner's expected rows. Only the parts
 and a setting the case does not state is taken from data/assumptions.toml. Before it is played, the route is checked
 against the engine's own laws with no two figures equal, both ways round where the case gives two the same value, so
 that it cannot wait on, take units by, be billed by, or count what is still owed by one figure in place of another
-unseen. Before it is saved, the record is read back and checked by the engine's own laws, exactly as a saved run is.
+unseen. Before it is saved, the record is read back and checked by the engine's own laws, exactly as a saved run is,
+and opened at each minute it writes something, as a planner may open it: each report, and the summary printed from
+it, must say what the record has written by then.
 """
 
 from __future__ import annotations
@@ -16,7 +18,8 @@ from .contract import Person, Plan, digest, encode, require, resolve
 from .engine import execute, prepare
 from .flow import Chart, read_route, route
 from .laws import check_action, request
-from .readback import inspect
+from .readback import inspect, observe
+from .__main__ import summary
 
 ASSUMPTIONS = Path(__file__).resolve().parent.parent / "data" / "assumptions.toml"
 FAR = 10**9
@@ -83,6 +86,27 @@ def agree(plan: Plan, chart: Chart) -> None:
                     require(ours == theirs, f"The route's bill at {what} is not the laws'")
 
 
+def opened(plan: Plan, events: list[dict], until: int) -> None:
+    """The record opened at one minute, as a planner may open it, says what the record has written by then: each
+    casualty written is counted in, each written with a leaving record is counted out and carries that record, and the
+    summary lists the casualties in the order first written, each with every step written for it, as last written."""
+    ids, written = {j.id for j in plan.people}, {}
+    for e in events:
+        if e.get("who") in ids:
+            written.setdefault(e["who"], {}).pop(e["event"], None)
+            written[e["who"]][e["event"]] = e["t"]
+    left = {e["who"]: e["onward"] for e in events if "onward" in e and e["who"] in ids}
+    report, _ = observe(plan, events, until)
+    counted = report["entered"], report["exited"], report["inside"]
+    require(counted == (len(written), len(left), len(written) - len(left)), f"Report at {until} miscounts the record")
+    kept = {who: p["onward"] for who, p in report["people"].items() if "onward" in p}
+    require(kept == left, f"Report at {until} differs from the record's leaving records")
+    lines = iter(summary(report).splitlines())
+    for who, steps in written.items():
+        told = f"{who}  " + "  ".join(f"{step} {t}" for step, t in steps.items()) + "  waiting "
+        require(any(line.startswith(told) for line in lines), f"Summary at {until} differs from the record for {who}")
+
+
 def play(raw: dict) -> dict:
     """Run far enough to find the last event, then exactly to it, so the record ends where the run does."""
     resolved = resolve(raw)
@@ -93,6 +117,8 @@ def play(raw: dict) -> dict:
     part = execute(plan, until)
     record = dict(schema="haelu-lite/1", input=raw, until=until, events=part.events, state=part.state)
     inspect(record, digest(record))
+    for t in sorted({e["t"] for e in part.events}):
+        opened(resolved, [e for e in part.events if e["t"] <= t], t)
     return record
 
 

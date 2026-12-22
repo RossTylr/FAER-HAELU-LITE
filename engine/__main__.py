@@ -15,7 +15,9 @@ def write(path: Path, value: dict) -> None:
     print(f"{path}  {digest(value)}", file=sys.stderr)
 
 
-def table(report: dict) -> str:
+def summary(report: dict) -> str:
+    """The report as text: each pool's minutes by class, then each casualty with every step the report holds for
+    it, at the minute it was written, and what an open request waits for."""
     columns = ("working", "reserved", "blocked", "turnaround", "free", "off")
     lines = [
         f"Minute {report['until']}  {report['status']}  "
@@ -26,11 +28,11 @@ def table(report: dict) -> str:
     for pool, totals in sorted(report["totals"].items()):
         lines.append(f"{pool:>10}" + "".join(f"{totals[k]:>12}" for k in columns))
     lines.append(f"Waiting  {report['wait_total']} patient-minutes")
-    for who, p in sorted(report["people"].items(), key=lambda x: (x[1]["times"]["entry"], x[0])):
-        times = p["times"]
+    for who, p in sorted(report["people"].items(), key=lambda x: (min(x[1]["times"].values()), x[0])):
+        steps = sorted(p["times"].items(), key=lambda s: s[1])
         lines.append(
-            f"{who}  entry {times['entry']}  operation {times.get('operate', '–')}  "
-            f"departure {times.get('exit', '–')}  waiting {sum(p.get('wait', {}).values())}"
+            f"{who}  " + "  ".join(f"{step} {t}" for step, t in steps)
+            + f"  waiting {sum(p.get('wait', {}).values())}"
         )
         if "open" in p:
             line = p["open"]
@@ -117,7 +119,7 @@ def main() -> None:
                 write(a.save, record)
             if a.checkpoint:
                 write(a.checkpoint, segment.state)
-        print(json.dumps(report, sort_keys=True, indent=2) if a.json else table(report))
+        print(json.dumps(report, sort_keys=True, indent=2) if a.json else summary(report))
     except (ValueError, TypeError, KeyError, UnicodeError, OSError, IndexError) as exc:
         parser.error(str(exc))
 
