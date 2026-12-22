@@ -26,6 +26,20 @@ def code_lines(src):
     comment. The one definition of engine size: E5 and the ratchet's engine_lines both use it."""
     return sum(1 for line in src.splitlines() if line.strip() and not line.strip().startswith("#"))
 
+def functions(root, sub="engine"):
+    """Every function in the engine's Python, as (path from root, qualified name, lines from its def line to its last
+    line). A method is named Class.method and a function inside another outer.inner."""
+    out = []
+    def visit(node, path, prefix):
+        for child in ast.iter_child_nodes(node):
+            named = isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                out.append((path, prefix + child.name, child.end_lineno - child.lineno + 1))
+            visit(child, path, prefix + child.name + "." if named else prefix)
+    for p in files(root, sub, ".py"):
+        visit(ast.parse(open(p).read()), os.path.relpath(p, root), "")
+    return out
+
 def files(root, sub, ext=""):
     found = glob.glob(J(root, sub, "**", "*" + ext), recursive=True)
     return sorted(p for p in found if os.path.isfile(p) and not p.endswith(".pyc"))

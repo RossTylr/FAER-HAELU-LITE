@@ -27,6 +27,8 @@ Checks
                      bills with every figure set apart, refusal when a pool is scarce, refusal of each change
                      scripts/refusals.toml makes, the record opened at each minute, and the same events with every data
                      table's rows in reverse order
+  E9  functions      the engine's functions over 40 lines (HC-10), listed. Fails when one not on
+                     scripts/long_functions.txt is over 40 lines, or one on it is longer than the lines it gives
 
 A block whose [[expected]] rows are still empty is WAITING for the owner, and so is each casualty of a hand case
 that no block names (a casualty with no expected block of its own). WAITING is not a pass and not a fail: nothing may
@@ -62,6 +64,7 @@ import ledger  # noqa: E402
 
 KIT = tomllib.load(open(os.path.join(ROOT, "kit.toml"), "rb"))
 LINES = []
+LONG, MOST = os.path.join(ROOT, "scripts", "long_functions.txt"), 40   # HC-10: no function over 40 lines
 LIMIT = 10   # seconds. A case plays in well under one: a command still running after LIMIT is taken never to end.
 # The checks scripts/selfcheck.py makes, by name. E8 passes only when each of them says PASS.
 SELF_CHECKS = ("timers and bills", "scarce", "refusals", "opened", "rows reversed")
@@ -248,6 +251,22 @@ def names(building):
                 len(t.get("gone", ())) + len(t.get("gone_strings", ())), ", ".join(t.get("files", ())))))
 
 
+def long_functions():
+    """E9. The engine's functions over MOST lines, each held to the length scripts/long_functions.txt gives it."""
+    listed = {}
+    for line in open(LONG):
+        if line.strip() and not line.startswith("#"):
+            path, name, n = line.split()
+            listed[path, name] = int(n)
+    found = sorted((f for f in gates.functions(ROOT, KIT["engine"]["dir"]) if f[2] > MOST), key=lambda f: -f[2])
+    new = ["%s %s is %d lines and not listed" % f for f in found if f[:2] not in listed]
+    grown = ["%s %s is %d lines, listed at %d" % (*f, listed[f[:2]]) for f in found if listed.get(f[:2], f[2]) < f[2]]
+    each = ", ".join("%s %d" % (name, n) for _, name, n in found)
+    say("FAIL" if new or grown else "PASS", "E9", "%d functions over %d lines: %s%s" % (
+        len(found), MOST, each, "".join("\n          " + x for x in new + grown) if new or grown else
+        "; each is on scripts/long_functions.txt and none is longer than listed"))
+
+
 def selfchecks(path, name):
     """E8. scripts/selfcheck.py on one case: one line. It passes only when every check in SELF_CHECKS says PASS and
     nothing fails, and otherwise names each check that failed or gave no result."""
@@ -287,6 +306,7 @@ def main():
     else:
         print("NOT ARMED E6  modularity gates: the owner has not recorded ratchet.json (python3 scripts/gates.py . --record)")
     names(args[args.index("--building") + 1] if "--building" in args else None)
+    long_functions()
     fails = sum(1 for s, _ in LINES if s == "FAIL")
     passes = sum(1 for s, _ in LINES if s == "PASS")
     print("\n%d pass, %d fail, %d waiting for the owner" % (passes, fails, waiting))

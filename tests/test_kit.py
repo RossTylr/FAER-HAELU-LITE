@@ -316,6 +316,29 @@ def test_gates_counts_the_engine_as_e5_does():
     assert gates.measure(ROOT)["lines"] == e5
 
 
+def test_e9_fails_a_new_or_longer_long_function(tmp_path):
+    """HC-10: E9 lists the engine's functions over 40 lines. The list in scripts/long_functions.txt passes as it
+    stands; a function not on it that is over 40 lines fails, and so does one on it that grows."""
+    def e9(cwd):
+        done = run("scripts/evaluate.py", "--cases", "01_110", cwd=cwd)
+        return [line for line in done.stdout.splitlines() if "  E9  " in line]
+    held = e9(ROOT)
+    assert len(held) == 1 and held[0].startswith("PASS") and "observe" in held[0]
+    kit = copy_kit(tmp_path)
+    p = os.path.join(kit, "engine", "allocation.py")
+    text = open(p).read()
+    open(p, "w").write(text + "\n\ndef padded() -> None:\n" + "    x = 1\n" * 40)       # 41 lines, on no list
+    new = e9(kit)
+    assert len(new) == 1 and new[0].startswith("FAIL") and "padded" in new[0]
+    open(p, "w").write(text)
+    p = os.path.join(kit, "engine", "readback.py")
+    text = open(p).read()
+    assert text.count('    number(until, "cutoff", 0)\n') == 1
+    open(p, "w").write(text.replace('    number(until, "cutoff", 0)\n', '    number(until, "cutoff", 0)\n    until = until\n'))
+    grown = e9(kit)                                         # observe, on the list, one line longer
+    assert len(grown) == 1 and grown[0].startswith("FAIL") and "observe" in grown[0]
+
+
 def test_gates_selftest():
     done = run("scripts/gates.py", "--selftest")
     assert done.returncode == 0 and "SELFTEST PASSED" in done.stdout

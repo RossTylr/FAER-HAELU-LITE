@@ -116,6 +116,8 @@ Left open, each with what would close it:
   is built as a general lookup of what a patient in a given state needs.
 - `scripts/selfcheck.py` imports engine internals (the names it imports, and Plan, Person, Route and Action's fields)
   that N06 and N07 would reshape. Needs the owner's edit of it in step with those turns.
+- HC-10: four engine functions are over 40 lines (`scripts/long_functions.txt`, held at that length by E9): `observe`
+  193, `check_action` 78, `main` 73, `resolve` 68. Each is closed by splitting it to 40 lines or fewer.
 
 ## Layout
 
