@@ -107,26 +107,15 @@ R7. `line_ceiling` stays at 1,300. The owner is not raising it.
 
 ### Debt
 
-- `ventilated` (`data/pools.toml`, on the `vent` and `doctor` rows): a patient state written as a field of a data
-  table (R3). It says which pools must give at least one unit before a casualty ventilated after surgery is taken.
-  Not signed. It goes when patient state is built as a general lookup of what a patient in a given state needs.
-- The staff scale written back into code (N04's U2): while the nurse and doctor scales in `data/pools.toml` are both
-  60, writing 60 for the scale in `contract.py`'s `staffing()` (the points at `:180`, the cap at `:181`) or in the
-  cap on `nonvent_packaging_points` (`:207`) fails no line, and nor does moving `ward_nurse_points` from the nurse
-  row's `drawn` to the doctor row's. Open. It is closed when a pinned case plays under nurse and doctor scales that
-  differ from 60 and from each other, the nurse's the larger, with `ward_nurse_points` and `nonvent_packaging_points`
-  each above both 60 and the doctor's scale and at most the nurse's. Every case plays under `data/`, so this needs
-  either a way to pin a case under data of its own, which the kit does not have, or those scales written into
-  `data/pools.toml` and every pin recorded again.
-- Four refusals of the facility's form that no case and no row of `scripts/refusals.toml` holds (N05's F1, the owner's
-  under R4): `contract.py:147` (a module or the platform written with a field not listed), `:150` (a field that must
-  hold exactly the keys listed), `:179` (a staff ratio that does not divide its pool's scale) and `:183` (a staff
-  figure over its pool's scale). Open. A row of `scripts/refusals.toml` closes each. On 01_110,
-  `put.facility.module = { staff = 5 }` is refused `Expected theatre.staff = {...}` (`:150`);
-  `put.facility.module = { patients_per = { nurse_not_ventilated = 7 } }` is refused
-  `Non-integral points for nurse_not_ventilated` (`:179`); and `put.facility.policy = { ward_nurse_points = 90 }` is
-  refused `Unsupported staff ratio` (`:183`). For `:147`, the row puts a platform list whose one table has a field
-  the platform does not list.
+Left open, each with what would close it:
+- N05 F1: four refusal rules in `engine/contract.py` (`:147`, `:150`, `:179`, `:183`) are held by no line. Needs a way
+  for a case to state an expected refusal; the evaluator has none today.
+- N04 U2: a scale written back into code (`staffing()` at `:180` and `:181`, the cap at `:206`) fails nothing while
+  both staff scales are 60. Needs a pinned case played under nurse and doctor scales that differ from 60 and each other.
+- `ventilated` in `data/pools.toml` (R3): a patient state written as a table field, not signed. Goes when patient state
+  is built as a general lookup of what a patient in a given state needs.
+- `scripts/selfcheck.py` imports engine internals (the names it imports, and Plan, Person, Route and Action's fields)
+  that N06 and N07 would reshape. Needs the owner's edit of it in step with those turns.
 
 ## Layout
 
