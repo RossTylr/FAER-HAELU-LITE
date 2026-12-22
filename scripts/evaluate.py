@@ -18,7 +18,8 @@ Checks
                      "locked" or "drained" passes instead when the record's final status is the one stated, and fails
                      otherwise (a drained record must still close every holding): so a run meant to lock can be kept
   E4  repeat         the same case run twice gives the same record
-  E5  size           Python lines in the engine are under the ceiling in kit.toml
+  E5  size           Python lines in the engine are under the ceiling in kit.toml, counted by scripts/gates.py's
+                     code_lines (every line neither blank nor a comment), as the ratchet counts them
   E6  modularity     scripts/gates.py passes (only once the owner has recorded ratchet.json)
   E7  names          for a turn that lists words as `gone` from named files: none of them is left there. Held for
                      every turn the ledger shows as built, and for the turn named by --building
@@ -55,6 +56,7 @@ import tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import gates  # noqa: E402
 import journal as J  # noqa: E402
 import ledger  # noqa: E402
 
@@ -275,8 +277,7 @@ def main():
         if not only_cases or name in only_cases:
             waiting += check_case(path, name, pin_name, stand_in)
     engine_dir = os.path.join(ROOT, KIT["engine"]["dir"])
-    n = sum(1 for p in glob.glob(os.path.join(engine_dir, "**", "*.py"), recursive=True)
-            for line in open(p) if line.strip() and not line.strip().startswith("#"))
+    n = sum(gates.code_lines(open(p).read()) for p in glob.glob(os.path.join(engine_dir, "**", "*.py"), recursive=True))
     ceiling = KIT["engine"]["line_ceiling"]
     say("PASS" if n <= ceiling else "FAIL", "E5", "engine is %d lines of Python (ceiling %d)" % (n, ceiling))
     if os.path.exists(os.path.join(ROOT, "ratchet.json")):

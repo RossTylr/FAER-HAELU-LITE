@@ -21,6 +21,11 @@ def walk(x, key=None):   # yields (key, None) for every key and (key, leaf) for 
             yield k, None
         yield from walk(v, k)
 
+def code_lines(src):
+    """The size of Python source, as HC-10 and evaluator line E5 count it: every line that is neither blank nor a
+    comment. The one definition of engine size: E5 and the ratchet's engine_lines both use it."""
+    return sum(1 for line in src.splitlines() if line.strip() and not line.strip().startswith("#"))
+
 def files(root, sub, ext=""):
     found = glob.glob(J(root, sub, "**", "*" + ext), recursive=True)
     return sorted(p for p in found if os.path.isfile(p) and not p.endswith(".pyc"))
@@ -43,7 +48,7 @@ def measure(root):
     for p in code:
         src, base = open(p).read(), os.path.basename(p)
         h.update(os.path.relpath(p, root).encode() + b"\0" + src.encode())
-        lines += src.count("\n")
+        lines += code_lines(src)
         for t in tokenize.generate_tokens(io.StringIO(src).readline):
             if t.type in (tokenize.NAME, tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", None)):  # f-string text
                 hits += ["%s:%d %s" % (base, t.start[0], w) for w in IDENT.findall(t.string) if w in clinical]

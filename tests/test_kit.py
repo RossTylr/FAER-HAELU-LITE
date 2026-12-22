@@ -308,6 +308,14 @@ def test_selfchecks_fail_when_the_first_row_stands_for_the_start(tmp_path):
                                         for line in done.stdout.splitlines())
 
 
+def test_gates_counts_the_engine_as_e5_does():
+    """One definition of engine size: the figure gates.py holds the engine to is the one E5 prints."""
+    import gates
+    done = run("scripts/evaluate.py", "--cases", "01_110")
+    e5 = int(re.search(r"E5  engine is (\d+) lines", done.stdout).group(1))
+    assert gates.measure(ROOT)["lines"] == e5
+
+
 def test_gates_selftest():
     done = run("scripts/gates.py", "--selftest")
     assert done.returncode == 0 and "SELFTEST PASSED" in done.stdout
