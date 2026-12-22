@@ -3,9 +3,12 @@
 [engine]
 dir = "engine"                    # where the engine's Python lives; gates.py expects this name (symlink if needed)
 line_ceiling = 1300               # Python lines in the engine, excluding data and tests
-stand_in = true                   # true while the command below is the stand-in; set false for the real engine
+stand_in = false                  # true while the command below is the stand-in; set false for the real engine
 # The command that runs ONE case and writes its journal. Placeholders: {case} {out} {only} {setting}
-run = "python3 -I reference/standin/run_case.py {case} --save {out} {only} {setting}"
+# The real engine (18 December, under engine/) plays every casualty of the case together, so {only} is not passed.
+# engine/case.py runs the case to its last event. Not the -I form: -I would stop python finding the engine package.
+# The stand-in was: python3 -I reference/standin/run_case.py {case} --save {out} {only} {setting}
+run = "python3 -B -m engine.case {case} --save {out} {setting}"
 
 [names]                           # the planner's resource names in hand cases -> the engine's pool names
 "table" = "table"
