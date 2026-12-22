@@ -1,0 +1,15 @@
+# Working assumptions the 18 December engine needs and the hand cases do not state.
+# Each is declared explicitly in that engine's runnable examples (examples/three.toml is hand case 01 plus these
+# lines) and discussed in its review/DECISIONS.md. None is an owner ruling. A hand case that states any of them
+# keeps its own value; engine/case.py fills only what is missing.
+# Source marks as in the hand cases: P = planner placeholder.
+
+[facility.policy]
+queue = "priority_age"           # a free resource goes to the most urgent request, then the oldest, then by id
+admission = "coverage"           # admission to the bay checks the cover the patient needs now, not packaging cover
+ward_nurse_points = 30           # P: nurse points (of 60) for a ward-level patient in the substitute bay
+nonvent_packaging_points = 60    # P: nurse points for packaging a patient who is not ventilated
+transfer = "single"              # one patient per platform mission
+
+[facility.platform]
+ready_min = 0                    # every platform is available from minute 0
