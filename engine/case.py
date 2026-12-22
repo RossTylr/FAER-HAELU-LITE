@@ -4,13 +4,15 @@ A hand case is the engine's input plus the owner's expected rows. Only the parts
 and a setting the case does not state is taken from data/assumptions.toml. Before it is played, the route is checked
 against the engine's own laws with no two figures equal, both ways round where the case gives two the same value, so
 that it cannot wait on, take units by, be billed by, or count what is still owed by one figure in place of another
-unseen. Before it is saved, the record is read back and checked by the engine's own laws, exactly as a saved run is,
-and opened at each minute it writes something, as a planner may open it: each report, and the summary printed from
-it, must say what the record has written by then.
+unseen; and each casualty alone, in its facility with none of one pool, must be refused exactly when the laws bill it
+for some of that pool. Before it is saved, the record is read back and checked by the engine's own laws, exactly as a
+saved run is, and opened at each minute it writes something, as a planner may open it: each report, and the summary
+printed from it, must say what the record has written by then.
 """
 
 from __future__ import annotations
 import argparse
+from contextlib import suppress
 from dataclasses import replace
 from pathlib import Path
 import tomllib
@@ -86,6 +88,17 @@ def agree(plan: Plan, chart: Chart) -> None:
                     require(ours == theirs, f"The route's bill at {what} is not the laws'")
 
 
+def scarce(plan: Plan, raw: dict, chart: Chart) -> None:
+    """Each casualty alone, with none of one pool, is refused exactly when the laws bill it for some of that pool."""
+    for j, r in zip(plan.people, sorted(raw["casualty"], key=lambda c: c["id"])):
+        billed = {k for what, a in route(plan, j, chart).actions.items() if a.ask for k in request(what, j, plan)[1]}
+        for pool, _ in plan.capacities:
+            played = False
+            with suppress(ValueError):
+                played = bool(resolve({**raw, "casualty": [r]}, pool))
+            require(played != (pool in billed), f"With no {pool}, {j.id} is {'played' if played else 'refused'}")
+
+
 def opened(plan: Plan, events: list[dict], until: int) -> None:
     """The record opened at one minute, as a planner may open it, says what the record has written by then: each
     casualty written is counted in, each written with a leaving record is counted out and carries that record, and the
@@ -109,8 +122,9 @@ def opened(plan: Plan, events: list[dict], until: int) -> None:
 
 def play(raw: dict) -> dict:
     """Run far enough to find the last event, then exactly to it, so the record ends where the run does."""
-    resolved = resolve(raw)
-    agree(resolved, read_route())
+    resolved, chart = resolve(raw), read_route()
+    agree(resolved, chart)
+    scarce(resolved, raw, chart)
     plan = prepare(resolved)
     events = execute(plan, FAR).events
     until = events[-1]["t"] if events else 0

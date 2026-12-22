@@ -9,6 +9,8 @@ from pathlib import Path
 import re
 import tomllib
 
+POOLS = Path(__file__).resolve().parent.parent / "data" / "pools.toml"
+
 
 def require(ok: bool, message: str) -> None:
     if not ok:
@@ -37,7 +39,7 @@ def loads(raw: bytes) -> dict:
 
 
 def schema(row: dict, keys: str, label: str, optional: str = "") -> None:
-    require(type(row) is dict, f"Expected table {label}")
+    require(type(row) is dict, f"Expected {label} = {{...}}")
     need = set(keys.split())
     missing = need - row.keys()
     extra = row.keys() - need - set(optional.split())
@@ -93,7 +95,40 @@ class Plan:
         return digest(asdict(self))
 
 
-def resolve(raw: dict) -> Plan:
+def pool_rows(path: Path = POOLS) -> tuple[list[dict], dict[str, int]]:
+    """The rows of data/pools.toml, each checked; and by each figure of the facility drawn in a pool, its scale."""
+    raw = read(path)
+    schema(raw, "pool", "pools")
+    require(isinstance(raw["pool"], list) and len(raw["pool"]) > 0, "Expected a list of pools")
+    for row in raw["pool"]:
+        schema(row, "name module field counts least scale", "pool", "ventilated drawn")
+        name, drawn = label(row["name"], "pool"), row.get("drawn", [])
+        require([r.get("name") for r in raw["pool"]].count(name) == 1, f"The pool {name} is in two rows")
+        require(isinstance(row["field"], list), f"The pool {name} needs field = [name, ...]")
+        require(isinstance(row.get("ventilated", False), bool), f"The pool {name} needs ventilated = true or false")
+        require(isinstance(drawn, list) and all(type(k) is str for k in drawn), f"The pool {name} needs drawn = [...]")
+        number(row["least"], "least", 0), number(row["scale"], "scale"), label(row["counts"], "counts")
+    scale = {k: row["scale"] for row in raw["pool"] for k in row.get("drawn", [])}
+    require(len(scale) == sum(len(row.get("drawn", [])) for row in raw["pool"]), "A figure is drawn in two pools")
+    return raw["pool"], scale
+
+
+def pools(given: dict[str, dict], rows: list[dict], without: str = "") -> tuple[dict[str, int], tuple[str, ...]]:
+    """The facility's capacities by pool: what one field of one module (given holds them by kind, with the platform)
+    counts, or nought for the pool named without, times the pool's scale; and the pools a ventilated casualty needs."""
+    capacities = {}
+    for row in rows:
+        name, part = row["name"], given
+        for key in [row["module"], *row["field"]]:
+            require(isinstance(part, dict) and label(key, "module or field") in part, f"The pool {name} has no {key}")
+            part = part[key]
+        capacities[name] = row["scale"] * number(0 if name == without else part, row["counts"], row["least"])
+    return capacities, tuple(row["name"] for row in rows if row.get("ventilated", False))
+
+
+def resolve(raw: dict, without: str = "") -> Plan:
+    # without names a pool the facility is taken to give none of, as engine/case.py asks before a case is played
+    rows, scale = pool_rows()
     schema(raw, "name facility casualty", "world")
     title = label(raw["name"], "name")
     f = raw["facility"]
@@ -111,17 +146,17 @@ def resolve(raw: dict) -> Plan:
     op, b = modules["theatre"], modules["critical_care"]
     schema(op, "kind places staff turnaround_min", "theatre")
     schema(op["staff"], "surgical_team", "theatre.staff")
-    schema(b, "kind name places ventilators staff patients_per stands_in_for turnaround_min", "bay")
-    label(b["name"], "bay.name")
-    schema(b["staff"], "nurse doctor", "bay.staff")
+    schema(b, "kind name places ventilators staff patients_per stands_in_for turnaround_min", b["kind"])
+    label(b["name"], f"{b['kind']}.name")
+    schema(b["staff"], "nurse doctor", f"{b['kind']}.staff")
     require(b["stands_in_for"] in ([], ["ward"]), "Unsupported stands_in_for")
     ratios = b["patients_per"]
     schema(ratios, "nurse_ventilated nurse_not_ventilated doctor_cover doctor_packaging", "ratios")
 
     def points(k: str) -> int:
         n = number(ratios[k], k)
-        require(60 % n == 0, f"Non-integral points for {k}")
-        return 60 // n
+        require(scale[k] % n == 0, f"Non-integral points for {k}")
+        return scale[k] // n
 
     policy = f["policy"]
     schema(
@@ -136,28 +171,20 @@ def resolve(raw: dict) -> Plan:
     require(policy["admission"] in ("coverage", "packaging_margin"), "Unsupported admission policy")
     settle = number(policy["fit_to_move_min"], "settle")
     pack_points = number(policy["nonvent_packaging_points"], "nonvent_packaging_points")
-    require(pack_points <= 60, "Unsupported nonvent_packaging_points")
+    require(pack_points <= scale["nonvent_packaging_points"], "Unsupported nonvent_packaging_points")
     nursing = (
         number(policy["ward_nurse_points"], "ward_nurse_points"),
         points("nurse_not_ventilated"),
         points("nurse_ventilated"),
     )
     medical = (points("doctor_cover"), points("doctor_packaging"))
-    require(nursing[0] <= 60 and medical[1] >= medical[0], "Unsupported staff ratio")
-    require(type(f["platform"]) is list and len(f["platform"]) == 1, "Expected one vehicle pool")
+    require(nursing[0] <= scale["ward_nurse_points"] and medical[1] >= medical[0], "Unsupported staff ratio")
+    require(type(f["platform"]) is list and len(f["platform"]) == 1, "Expected one platform")
     v = f["platform"][0]
     schema(v, "name count ready_min round_trip_min places", "platform")
     label(v["name"], "platform.name")
     schema(v["places"], "critical_care stretcher", "platform.places")
-    capacities = dict(
-        table=number(op["places"], "tables"),
-        team=number(op["staff"]["surgical_team"], "teams"),
-        bay=number(b["places"], "bays"),
-        vent=number(b["ventilators"], "ventilators", 0),
-        nurse=60 * number(b["staff"]["nurse"], "nurses"),
-        doctor=60 * number(b["staff"]["doctor"], "doctors", 0),
-        vehicle=number(v["count"], "vehicles"),
-    )
+    capacities, ventilation = pools({**modules, "platform": v}, rows, without)
     for k in v["places"]:
         number(v["places"][k], k, 0)
     jobs = []
@@ -182,7 +209,7 @@ def resolve(raw: dict) -> Plan:
         require(cc or (ward and "ward" in b["stands_in_for"]), f"{pid} no supported post-op place")
         require((cc or ward) > settle, f"{pid} next transition would occur before or at settling")
         require(
-            not vent or (cc and capacities["vent"] and capacities["doctor"]),
+            not vent or (cc and all(capacities[p] for p in ventilation)),
             f"{pid} unsupported ventilation",
         )
         require(
@@ -210,8 +237,8 @@ def resolve(raw: dict) -> Plan:
     require(len({j.id for j in jobs}) == len(jobs), "Duplicate casualty id")
     return Plan(
         title,
-        number(op["turnaround_min"], "table turnaround"),
-        number(b["turnaround_min"], "bay turnaround"),
+        number(op["turnaround_min"], f"{op['kind']} turnaround"),
+        number(b["turnaround_min"], f"{b['kind']} turnaround"),
         settle,
         number(v["ready_min"], "ready", 0),
         number(v["round_trip_min"], "trip"),

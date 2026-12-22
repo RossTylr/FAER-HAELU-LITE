@@ -1,0 +1,83 @@
+# The pools a facility gives: for each, which field of which of its modules counts it, and at what scale. Read by
+# engine/contract.py, which builds the facility's capacities from these rows and names no pool. The route
+# (data/route.toml) names these pools in its holdings, its bills and its pools that open late. Before a case is
+# played, engine/case.py takes each casualty alone in a facility that gives none of one pool: least and ventilated
+# must refuse it exactly when the engine's laws (engine/laws.py) bill it for some of that pool.
+#
+# [[pool]]  one pool. Each pool is in one row. The order of the rows changes no run: it says only which refusal a
+#           facility that gives two pools wrongly is given, the first in the order written.
+#   name    the pool, as the route names it.
+#   module  the module that gives the pool, by its kind as the facility file writes it, or "platform" for the
+#           facility's platform.
+#   field   the field of that module that counts what it gives, as a path into the module: ["places"], or
+#           ["staff", "nurse"] for the nurses of the module's staff.
+#   counts  what the field counts, as a refusal names it: "tables needs an integer >= 1".
+#   least   the fewest the field may count. A facility whose field counts fewer is refused.
+#   scale   the units of the pool each one the field counts gives: a place, a surgical team, a ventilator or a
+#           vehicle is one unit; a nurse or a doctor, whose time is drawn in points, is 60 points.
+#   ventilated  optional, true or false (false if left out): whether a casualty ventilated after surgery needs the
+#           facility to give at least one unit of this pool. A facility that gives none is refused that casualty.
+#   drawn   optional. The figures of the facility, by name, that say what a casualty draws of this pool: a ratio of
+#           patients to each one the field counts (patients_per), which gives each casualty scale / ratio units and
+#           must divide scale; or a figure written in this pool's units (points), which may be at most scale. A
+#           figure is drawn in one pool at most.
+
+[[pool]]
+name = "table"
+module = "theatre"
+field = ["places"]
+counts = "tables"
+least = 1
+scale = 1
+
+[[pool]]
+name = "team"
+module = "theatre"
+field = ["staff", "surgical_team"]
+counts = "teams"
+least = 1
+scale = 1
+
+[[pool]]
+name = "bay"
+module = "critical_care"
+field = ["places"]
+counts = "bays"
+least = 1
+scale = 1
+
+[[pool]]
+name = "vent"
+module = "critical_care"
+field = ["ventilators"]
+counts = "ventilators"
+least = 0
+scale = 1
+ventilated = true
+
+[[pool]]
+name = "nurse"
+module = "critical_care"
+field = ["staff", "nurse"]
+counts = "nurses"
+least = 1
+scale = 60
+drawn = ["ward_nurse_points", "nurse_not_ventilated", "nurse_ventilated", "nonvent_packaging_points"]
+
+[[pool]]
+name = "doctor"
+module = "critical_care"
+field = ["staff", "doctor"]
+counts = "doctors"
+least = 0
+scale = 60
+ventilated = true
+drawn = ["doctor_cover", "doctor_packaging"]
+
+[[pool]]
+name = "vehicle"
+module = "platform"
+field = ["count"]
+counts = "vehicles"
+least = 1
+scale = 1

@@ -19,9 +19,8 @@
 #           stays as it was. Class "free" with units 0 gives back what the casualty holds of that pool; a casualty
 #           that takes none of a pool at any step gives none of it back. A pool the step does not name stays as it
 #           was. A step's holdings are applied whole and written in the record in the order given here.
-#           pool names one of the facility's pools: table = the theatre's places, team = the theatre's
-#           surgical_team, bay = the critical care module's places, vent = its ventilators, nurse and doctor = its
-#           staff in points (60 to a person), vehicle = the platform's count.
+#           pool names one of the facility's pools, as data/pools.toml gives them: which field of which module
+#           counts each, and at what scale.
 #   timer   optional. The timers this step starts, each { after = [whose, which], then = step }. The timer runs
 #           for the figure [whose, which], in minutes; when it runs out, the step named in then starts.
 #           whose is "casualty" (a draw fixed at the door) or "facility" (a setting of the facility), and which
@@ -38,9 +37,10 @@
 #   draw    each draw by name, giving the units of each pool it names; a pool it does not name it gives at nought.
 #           Every level gives the same draws. Units are a whole number; a figure [whose, which] as for a timer, or
 #           [whose, which, index] for one item of a list of figures, counting from 0; or a list of these, of which
-#           the largest is drawn. Figures of the facility for staff, in points:
-#             nursing = [ward_nurse_points, 60 / nurse_not_ventilated, 60 / nurse_ventilated]
-#             medical = [60 / doctor_cover, 60 / doctor_packaging]
+#           the largest is drawn. Figures of the facility for staff, in points, scale being the points of one member
+#           of staff of the pool the figure is drawn in (data/pools.toml):
+#             nursing = [ward_nurse_points, scale / nurse_not_ventilated, scale / nurse_ventilated]
+#             medical = [scale / doctor_cover, scale / doctor_packaging]
 #             pack_points = nonvent_packaging_points
 #           cover is what the casualty draws while it is cared for here; packing is what it draws while it is
 #           packaged to leave. Holdings and bills read these two draws by name.
@@ -55,8 +55,8 @@
 #                         draws now) or "packaging_margin" (admission checks what it will draw while packaged)
 #   units   what the bill asks for, by pool: a whole number, or the name of one of the casualty's draws (see
 #           [[level]]), then what that draw gives of the pool. A bill names a pool as a holding does: the role it
-#           asks for, which the facility gives as listed under hold. A bill naming a pool the facility does not
-#           give is refused.
+#           asks for, which the facility gives as data/pools.toml says. A bill naming a pool the facility does
+#           not give is refused.
 #   less    optional. By pool, units taken off what units gives, written as units is, so that a bill for a step
 #           that raises what the casualty already holds asks only for the rise. It names only pools units names.
 #           A pool that comes to nought units is not asked for.

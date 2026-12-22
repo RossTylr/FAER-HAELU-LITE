@@ -3,6 +3,76 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## N04
+
+Round 2, fresh skeptic after the revision: **VERDICT: REVISE**. F1 stands: the loop allows one revision round, so it
+travels with the commit. U1 and U2 need the owner's ruling. The scratch/N04 files cited are cleared after the commit
+(/build-next step 9); each line says how to remake its probe.
+- (stands) F1: LEFTOVER — engine/__main__.py:25 — the staff scale this turn moved into data/pools.toml (scale = 60 on
+  the nurse and doctor rows) is still written in the engine, in the summary heading a planner reads: "Resource-minutes
+  (staff in point-minutes, 60 points per person)" — probe scratch/N04/skr/leftover: both staff scales set to 120 in a
+  copy of data/pools.toml and 01_110 played; the plan gives nurse = 120 and doctor = 120 for one nurse and one doctor,
+  and the nurse row prints 60750 working + 112050 free = 172800 point-minutes over 1440 minutes (120 a person), but
+  the heading still says 60 points per person
+- (owner) U1: NAMES — Unknown — needs the owner's ruling on whether `ventilated` is a table field signed in advance
+  under ruling 1 or a planner's name for a patient state. It is the new pools-table field read at
+  engine/contract.py:104, 108 and 126 to say which pools a ventilated casualty needs, and seed/state-model.json calls
+  dependency 3 "ventilated". gates.py cannot decide it because M1 is unarmed with no ratchet.json (clinical_hits 1124
+  at HEAD, 1230 now)
+- (owner) U2: MUTATE — Unknown — needs a ruling on whether a mutant that no case can tell apart counts as an untested
+  rule. With both staff scales 60, writing 60 back into points() and both caps (engine/contract.py:158, 159, 174, 181)
+  fails no line (142 pass, 0 fail). So does moving ward_nurse_points from the nurse row's drawn to the doctor row's.
+  The pinned cases cannot vary data/pools.toml
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. F1 to F3 fixed in the revision round. U1 is asked again in round 2.
+- (fixed) F1: MUTATE — engine/contract.py:117, :202; data/pools.toml:50, :67 — the rule this turn added that refuses a
+  ventilated casualty unless every pool marked `ventilated` gives at least one unit is held by no evaluator line — in
+  scratch/N04/probe each of these edits left `142 pass, 0 fail`: :117 → `ventilation += []`; :202 `all(` → `any(`;
+  both `ventilated = true` lines deleted; the flag moved from the vent row to the nurse row. Under the :117 edit and
+  under the moved flag, cases/r_w05.toml with casualty A made ventilated (ventilators = 0), which the turn as built
+  refuses ("A unsupported ventilation"), plays and ends with state status "locked".
+- (fixed) F2: MUTATE — engine/contract.py:115; data/pools.toml:24, :32, :40, :57, :74 — the `least` floor this turn
+  moved into data is held by no evaluator line for the five pools whose floor is 1 — each of these edits left `142
+  pass, 0 fail`: the floor at :115 replaced by 0; table least = 0; vehicle least = 0; team, bay and nurse least = 0.
+  Under the :115 edit and under table least = 0, cases/01_110.toml with theatre places = 0, which the turn as built
+  refuses ("tables needs an integer >= 1"), plays and ends "locked" with A, B and C waiting for operate.
+- (fixed) F3: LEFTOVER — engine/contract.py:148-149, :164, :171 — "a member of staff is 60 points", which this turn
+  moved into data/pools.toml:58 and :66 (scale = 60), is still written in the engine beside it: points() gives each
+  casualty 60 // n and the guards cap a draw at 60, so the data's scale governs capacity only — probe: 01_110 with 2
+  bays, 2 ventilators, 1 nurse, 2 doctors, B removed and C ventilated; as built C is admitted at minute 450, after A
+  leaves; with nurse scale = 120 in a copy of pools.toml C is admitted at 330 drawing 60 points while A still holds
+  60, so one nurse covers two ventilated casualties against patients_per.nurse_ventilated = 1.
+- (asked again in round 2) U1: NAMES — Unknown — whether `ventilated`, the pools-table field read by name at
+  engine/contract.py:106-107 (an intervention's name, standing for the casualty's ventilated_after_surgery), is a
+  table-structure field signed in advance under ruling 1 or an intervention name in engine code; ratchet.json is not
+  recorded, so gates.py M1 cannot decide it.
+
+Revision: F1, F2: before a case plays, engine/case.py takes each casualty alone in its facility with none of one pool
+  (resolve() gained an optional `without` that counts that pool as nought); it must be refused exactly when the
+  unchanged laws.py bills it for that pool. The builder reports all 10 listed mutants now fail 30 to 34 lines. F3:
+  pool rows list the facility figures drawn in their units (new field `drawn`); points() and both caps read the scale
+  there, so contract.py no longer writes 60.
+
+The loop's own checks (not the skeptic's): evaluator 142 pass, 0 fail, 14 waiting; E7 N01 to N04 PASS; E5 1261 -> 1294
+  lines. The diff is engine/contract.py, engine/case.py, data/pools.toml (new) and comments in data/route.toml:
+  laws.py, readback.py, __main__.py, engine.py, flow.py and every owner path untouched. 15 kit tests pass. No new
+  function over 40 lines (resolve 131 -> 125, pre-existing); no eval or exec. HEAD against N04 on 57 inputs: 56
+  identical; cases/02_held (an owner stub, refused at HEAD too) is refused "Expected facility = {...}" where HEAD said
+  "Expected table facility". CLI run, resume and open with --json on 5 examples at 2 cuts: 80 of 80 files identical.
+  Plan sorts capacities and people itself, so the order of the pool rows cannot reach a record, and scarce() pairs
+  each casualty with its own row. Doctor and ventilator units are drawn only at the route's vent = true level, which
+  is what the two `ventilated` flags say. Gate M5 still passes.
+
+New field names (ruling 1, carried by N-rule 3), all in data/pools.toml: pool, name, module, field, counts, least,
+  scale, ventilated, drawn. U1 asks whether `ventilated` is one of these or a planner's name.
+
+Notes: (1) 6 lines remain under the 1,300 ceiling for N05 to N07 (E5 counts docstrings, not blank or # comment lines);
+  N05 must take 13 facility words and "ward" out of contract.py. (2) Refusals of malformed facility files that used a
+  pool word to name a facility section now name the section by its kind ("critical_care.name", "theatre turnaround",
+  "Expected one platform"); the builder counts 42 such rewordings over generated malformed inputs; no input that plays
+  changes. (3) The evaluator takes about 9.7 s, up from 6.5 s, because case.py resolves each casualty alone once per
+  pool. (4) Unarmed M1 rises 1124 -> 1230.
+
 ## N03
 
 Round 2, fresh skeptic after the revision: **VERDICT: REVISE**. F1 and F2 stand: the loop allows one revision round,
