@@ -16,6 +16,14 @@ The engine plays a case and writes its record (engine/case.py). These are checks
   rows reversed     the case played again by a copy of the engine whose data tables have every list of tables in
                     them, at any depth, in reverse order gives the same events: the order of a table's rows changes no
                     run, as the tables say
+  restore           the case saved at minute 180 is played on by the engine that saved it, and refused by a copy of
+                    the engine whose route reads one timer from another figure (a copy whose scheduler still plays the
+                    case from the start): a saved state names the rules it was played by
+  arrivals          a record whose casualties enter at minutes other than their stated arrivals is refused by the
+                    reader, even when the route table it reads agrees with the scheduler that wrote it: a copy of the
+                    engine whose route starts each casualty after another of its figures writes the record with its
+                    scheduler alone, and the copy's own reader opens it. The engine's own reader opens such a record
+                    written by the engine as it is.
 It reads the engine through the names it imports below. A turn that renames one of them fails E8 until the owner
 edits this file. The loop may never edit this file.
 """
@@ -29,7 +37,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import suppress
 from dataclasses import replace
 from pathlib import Path
@@ -45,8 +53,22 @@ from engine.readback import observe  # noqa: E402
 
 ERRORS = (ValueError, TypeError, KeyError, IndexError, UnicodeError, OSError)
 POOLS = Path(ROOT, "data", "pools.toml")
+ROUTE = Path(ROOT, "data", "route.toml")
 REFUSALS = Path(ROOT, "scripts", "refusals.toml")
-LIMIT = 5   # seconds for the reversed play, half the evaluator's limit, so that a play that never ends is named here
+LIMIT = 5   # seconds for each play in a copy, half the evaluator's limit, so that a play that never ends is named here
+CUT, FAR = 180, 10**9   # the minute the restore check saves the case at; a minute past the end of any run
+# The case's record as python3 -m engine run writes it, by the scheduler alone: the reader does not open it.
+WRITE = """import sys
+from pathlib import Path
+from engine.contract import digest, encode, read, resolve
+from engine.engine import execute, prepare
+plan = prepare(resolve(raw := read(Path(sys.argv[1]))))
+until = (execute(plan, %d).events or [dict(t=0)])[-1]["t"]
+part = execute(plan, until)
+record = dict(schema="haelu-lite/1", input=raw, until=until, events=part.events, state=part.state)
+Path(sys.argv[2]).write_bytes(encode(record))
+print(digest(record))
+""" % FAR
 
 
 def reason(exc: BaseException) -> str:
@@ -224,9 +246,8 @@ def flipped(v: object) -> object:
     return v
 
 
-def reversed_rows(data: dict) -> str:
-    """A data table written again as TOML, with every list of tables in it, at any depth, in reverse order."""
-    data = flipped(data)
+def written(data: dict) -> str:
+    """A data table written as TOML: its settings, then each row of each list of tables as a [[name]] table."""
     rows = {k: v for k, v in data.items() if isinstance(v, list) and v and all(isinstance(r, dict) for r in v)}
     out = ["%s = %s" % (key(k), toml(v)) for k, v in data.items() if k not in rows]
     for k, v in rows.items():
@@ -235,24 +256,142 @@ def reversed_rows(data: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def reversed_rows(data: dict) -> str:
+    """A data table written again as TOML, with every list of tables in it, at any depth, in reverse order."""
+    return written(flipped(data))
+
+
+def copied(tmp: str) -> str:
+    """A copy of the engine and its data tables under tmp, which plays as the engine does until a table is changed."""
+    root = os.path.join(tmp, "copy")
+    shutil.copytree(os.path.join(ROOT, "engine"), os.path.join(root, "engine"),
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(os.path.join(ROOT, "data"), os.path.join(root, "data"))
+    return root
+
+
+def call(cwd: str, *args: str) -> subprocess.CompletedProcess:
+    """python3 with args, from cwd: the kit's root, or a copy of its engine and data."""
+    try:
+        return subprocess.run([sys.executable, "-B", *args], cwd=cwd, capture_output=True, text=True, timeout=LIMIT)
+    except subprocess.TimeoutExpired:
+        raise ValueError("still running after %d seconds: python3 %s" % (LIMIT, " ".join(args[:3]))) from None
+
+
+def last(done: subprocess.CompletedProcess) -> str:
+    """The last line a command wrote as an error, or its exit status."""
+    return (done.stderr.strip().splitlines() or ["exit status %d" % done.returncode])[-1][-200:]
+
+
 def rows_reversed(path: Path, events: list[dict]) -> None:
     """The case played again, by a copy of the engine whose data tables have every list of tables in them, at any
     depth, in reverse order."""
     with tempfile.TemporaryDirectory() as tmp:
-        shutil.copytree(os.path.join(ROOT, "engine"), os.path.join(tmp, "engine"),
-                        ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.copytree(os.path.join(ROOT, "data"), os.path.join(tmp, "data"))
-        for p in Path(tmp, "data").glob("*.toml"):
+        root = copied(tmp)
+        for p in Path(root, "data").glob("*.toml"):
             p.write_text(reversed_rows(tomllib.loads(p.read_text(encoding="utf-8"))), encoding="utf-8")
         out = os.path.join(tmp, "record.json")
         try:
             done = subprocess.run([sys.executable, "-B", "-m", "engine.case", str(path.resolve()), "--save", out],
-                                  cwd=tmp, capture_output=True, text=True, timeout=LIMIT)
+                                  cwd=root, capture_output=True, text=True, timeout=LIMIT)
         except subprocess.TimeoutExpired:
             raise ValueError("still running after %d seconds with every table's rows reversed" % LIMIT) from None
         why = (done.stderr.strip().splitlines() or [""])[-1][-200:]
         require(done.returncode == 0, "refused with every table's rows reversed: " + why)
         require(json.load(open(out))["events"] == events, "the events differ with every table's rows reversed")
+
+
+def plan_file(tmp: str, raw: dict) -> str:
+    """The case's world written as a plan file, as python3 -m engine reads one."""
+    path = os.path.join(tmp, "world.toml")
+    Path(path).write_text("".join("%s = %s\n" % (key(k), toml(v)) for k, v in raw.items()), encoding="utf-8")
+    return path
+
+
+def figures(route: dict, whose: str) -> list[str]:
+    """Each figure of a holder (whose: casualty or facility) the route reads, by name, in the order first written."""
+    found = []
+
+    def visit(v: object) -> None:
+        if isinstance(v, list) and len(v) in (2, 3) and v[0] == whose and isinstance(v[1], str):
+            found.append(v[1])
+        for x in v.values() if isinstance(v, dict) else v if isinstance(v, list) else ():
+            visit(x)
+    visit(route)
+    return list(dict.fromkeys(found))
+
+
+def others(find) -> Iterator[tuple[dict, str, str]]:
+    """data/route.toml again, once for each other figure of the same holder that the route reads, with the figure
+    [whose, which] that find picks out of the route read from that figure instead; and which figure it was and is."""
+    route = read(ROUTE)
+    whose, which = find(route)
+    for other in figures(route, whose):
+        if other != which:
+            changed = copy.deepcopy(route)
+            find(changed)[1] = other
+            yield changed, which, other
+
+
+def first_timer(route: dict) -> list:
+    return next(s for s in route["step"] if s.get("timer"))["timer"][0]["after"]
+
+
+def start(route: dict) -> list:
+    return next(s for s in route["step"] if "start" in s)["start"]
+
+
+def restore(raw: dict) -> None:
+    """The case saved at minute CUT is played on by the engine that saved it, and refused by a copy of the engine
+    whose route reads its first timer from another figure, though the copy's scheduler still plays the case from the
+    start. (The copy's reader would refuse its record: the laws state the route apart from the route table.)"""
+    with tempfile.TemporaryDirectory() as tmp:
+        plan, state, root = plan_file(tmp, raw), os.path.join(tmp, "state.json"), copied(tmp)
+        saved = call(ROOT, "-m", "engine", "run", plan, "--until", str(CUT), "--checkpoint", state)
+        require(saved.returncode == 0, f"the case is not saved at minute {CUT}: {last(saved)}")
+        pin = next((line.split()[-1] for line in saved.stderr.splitlines() if line.startswith(state)), "")
+        again = ("-m", "engine", "restore", state, "--pin", pin, "--plan", plan, "--until", str(FAR))
+        played = call(ROOT, *again)
+        require(played.returncode == 0, f"the engine that saved the state at minute {CUT} refuses it: {last(played)}")
+        for route, was, now in others(first_timer):
+            Path(root, "data", "route.toml").write_text(written(route), encoding="utf-8")
+            if call(root, "-c", WRITE, plan, os.path.join(tmp, "copy.json")).returncode == 0:
+                break
+        else:
+            raise ValueError("no other figure the route reads can run its first timer and still play the case")
+        refused = call(root, *again).returncode != 0
+        require(refused, f"the state saved at minute {CUT} is played on by a copy of the engine whose route runs its "
+                         f"first timer for {now}, not {was}")
+
+
+def arrivals(raw: dict) -> None:
+    """A record whose casualties enter at minutes other than their stated arrivals is refused by the reader, though
+    the route table it reads agrees with the scheduler that wrote it."""
+    stated = {c["id"]: c["arrives_min"] for c in raw["casualty"]}
+    with tempfile.TemporaryDirectory() as tmp:
+        plan, out, root = plan_file(tmp, raw), os.path.join(tmp, "record.json"), copied(tmp)
+        made = call(ROOT, "-c", WRITE, plan, out)
+        require(made.returncode == 0, f"the engine's scheduler alone does not write the record: {last(made)}")
+        read_back = call(ROOT, "-m", "engine", "open", out, "--pin", made.stdout.strip())
+        require(read_back.returncode == 0, f"the reader refuses the record the engine writes: {last(read_back)}")
+        for route, was, now in others(start):
+            Path(root, "data", "route.toml").write_text(written(route), encoding="utf-8")
+            Path(out).unlink(missing_ok=True)
+            made = call(root, "-c", WRITE, plan, out)
+            entered = {}
+            for e in json.load(open(out))["events"] if made.returncode == 0 else ():
+                entered.setdefault(e.get("who"), e["t"])
+            moved_in = sorted(f"{who} at {entered[who]}, not {t}" for who, t in stated.items()
+                              if entered.get(who, t) != t)
+            if moved_in:
+                break
+        else:
+            raise ValueError("no other figure the route reads can start each casualty, play the case and move an "
+                             "arrival")
+        opened_copy = call(root, "-m", "engine", "open", out, "--pin", made.stdout.strip())
+        require(opened_copy.returncode != 0, f"a record whose casualties enter after their {now} figure, not their "
+                                             f"{was} ({'; '.join(moved_in)}), is read without complaint by a reader "
+                                             f"whose route table says so")
 
 
 def checks(path: Path) -> list[tuple[str, object]]:
@@ -271,6 +410,8 @@ def checks(path: Path) -> list[tuple[str, object]]:
         ("refusals", lambda: refused(raw)),
         ("opened", lambda: every_minute(plan, events())),
         ("rows reversed", lambda: rows_reversed(path, events())),
+        ("restore", lambda: restore(raw)),
+        ("arrivals", lambda: arrivals(raw)),
     ]
 
 
