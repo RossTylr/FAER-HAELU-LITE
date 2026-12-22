@@ -3,8 +3,8 @@
 A hand case is the engine's input plus the owner's expected rows. Only the parts the engine takes are passed on,
 and a setting the case does not state is taken from data/assumptions.toml. Before it is played, the route is checked
 against the engine's own laws with no two figures equal, both ways round where the case gives two the same value, so
-that it cannot wait on, take units by, or be billed by one figure in place of another unseen. Before it is saved,
-the record is read back and checked by the engine's own laws, exactly as a saved run is.
+that it cannot wait on, take units by, be billed by, or count what is still owed by one figure in place of another
+unseen. Before it is saved, the record is read back and checked by the engine's own laws, exactly as a saved run is.
 """
 
 from __future__ import annotations

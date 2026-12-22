@@ -1,8 +1,8 @@
 """The only workflow in this release. A timed action releases or replaces named commitments.
 
 The steps, the request each step joins when it is done, the timers each step starts, what each step takes and
-gives back, what each patient draws, looked up from its figures at the door, and what each request asks for are
-data (data/route.toml). The leaving record is still written here.
+gives back, what each patient draws, looked up from its figures at the door, what each request asks for, and what
+each patient leaves with still owed, looked up the same way, are data (data/route.toml).
 """
 
 from __future__ import annotations
@@ -41,6 +41,16 @@ class Level:
 
 
 @dataclass(frozen=True)
+class Leave:
+    """One row of the lookup from a patient's figures at the door to what it leaves with still owed, as
+    data/route.toml gives it."""
+
+    requires: dict[str, bool]  # as for a level
+    owed: dict[str, object]  # each field of the leaving record: a word, or units as a draw writes them
+    less: dict[str, object]  # by field: the units taken off those, as a draw writes them
+
+
+@dataclass(frozen=True)
 class Bill:
     """What one request asks for, and under which settings, as data/route.toml gives it."""
 
@@ -52,12 +62,13 @@ class Bill:
 
 @dataclass(frozen=True)
 class Chart:
-    """The route as data/route.toml gives it: its steps, the levels that say what each patient draws, and the
-    bills that say what each request asks for."""
+    """The route as data/route.toml gives it: its steps, the levels that say what each patient draws, the bills
+    that say what each request asks for, and the leaves that say what each patient leaves with still owed."""
 
     steps: tuple[Step, ...]
     levels: tuple[Level, ...]
     bills: tuple[Bill, ...]
+    leaves: tuple[Leave, ...]
 
 
 @dataclass(frozen=True)
@@ -115,14 +126,33 @@ def read_units(value: object) -> object:
     return value
 
 
+def read_when(test: object) -> dict[str, bool]:
+    """The figures a patient must have for a row: each, and whether it must be other than nought or false."""
+    require(isinstance(test, dict) and all(isinstance(v, bool) for v in test.values()), "Expected when = {k = bool}")
+    return {label(k, "figure"): v for k, v in test.items()}
+
+
 def read_level(row: dict) -> Level:
     """One level: the figures a patient must have, and what a patient that has them draws."""
     schema(row, "when draw", "level")
-    test, gives = row["when"], row["draw"]
-    require(isinstance(test, dict) and all(isinstance(v, bool) for v in test.values()), "Expected when = {k = bool}")
+    test, gives = read_when(row["when"]), row["draw"]
     require(isinstance(gives, dict) and all(isinstance(v, dict) for v in gives.values()), "Expected draw.k = {}")
     amounts = {label(k, "draws"): {label(p, "pool"): read_units(x) for p, x in v.items()} for k, v in gives.items()}
-    return Level({label(k, "figure"): v for k, v in test.items()}, amounts)
+    return Level(test, amounts)
+
+
+def read_leave(row: dict) -> Leave:
+    """One leave: the figures a patient must have, and what a patient that has them leaves with still owed, each
+    field a word, or units less those taken off."""
+    schema(row, "when owed", "leave", "less")
+    owed, less = row["owed"], row.get("less", {})
+    require(isinstance(owed, dict), "Expected owed = {field = value}")
+    require(isinstance(less, dict), "Expected less = {field = units}")
+    fields = {label(k, "field"): label(v, "word") if isinstance(v, str) else read_units(v) for k, v in owed.items()}
+    taken = {label(k, "field"): read_units(v) for k, v in less.items()}
+    stray = sorted(k for k in taken if isinstance(fields.get(k, ""), str))
+    require(not stray, f"Leave takes units off fields it gives no units for: {stray}")
+    return Leave(read_when(row["when"]), fields, taken)
 
 
 def read_pools(value: object, field: str) -> dict[str, int | str]:
@@ -145,35 +175,44 @@ def read_bill(row: dict) -> Bill:
 
 def read_route(path: Path = ROUTE) -> Chart:
     """Read the route. Requests and timers may start only the steps listed; holdings and bills may take their
-    units only from draws that all the levels give; every bill must be for a request one of the steps asks."""
+    units only from draws that all the levels give; every bill must be for a request one of the steps asks; every
+    leave must give the same fields."""
     raw = read(path)
-    schema(raw, "step level bill", "route")
+    schema(raw, "step level bill leave", "route")
     require(isinstance(raw["step"], list) and len(raw["step"]) > 0, "Expected a list of steps")
     require(isinstance(raw["level"], list) and len(raw["level"]) > 0, "Expected a list of levels")
     require(isinstance(raw["bill"], list) and len(raw["bill"]) > 0, "Expected a list of bills")
+    require(isinstance(raw["leave"], list) and len(raw["leave"]) > 0, "Expected a list of leaves")
     steps = tuple(read_step(row) for row in raw["step"])
     levels = tuple(read_level(row) for row in raw["level"])
     billed = tuple(read_bill(row) for row in raw["bill"])
+    leaves = tuple(read_leave(row) for row in raw["leave"])
     names, asked = {s.name for s in steps}, {s.ask for s in steps if s.ask}
     starts = asked | {then for s in steps for _, _, then in s.timers}
     stray = {b.request for b in billed} - asked
     written = [n for s in steps for _, _, n in s.hold]
     written += [n for b in billed for n in [*b.units.values(), *b.less.values()]]
     wanted = {n for n in written if isinstance(n, str)}
-    given = levels[0].gives.keys()
+    given, fields = levels[0].gives.keys(), leaves[0].owed.keys()
     require(len(names) == len(steps), "Duplicate step")
     require(starts <= names, f"No such step: {sorted(starts - names)}")
     require(not stray, f"Bills for requests no step asks: {sorted(stray)}")
     require(all(row.gives.keys() == given for row in levels), "All levels must give the same draws")
     require(wanted <= given, f"Holdings or bills name draws no level gives: {sorted(wanted - given)}")
-    return Chart(steps, levels, billed)
+    require(all(row.owed.keys() == fields for row in leaves), "All leaves must give the same fields")
+    return Chart(steps, levels, billed, leaves)
+
+
+def stated(world: Plan, j: Person, whose: str, which: str) -> object:
+    """One figure of the patient or the facility, as the plan holds it."""
+    known = {"casualty": vars(j), "facility": vars(world)}
+    require(which in known.get(whose, {}), f"No such figure: {whose} {which}")
+    return known[whose][which]
 
 
 def figure(world: Plan, j: Person, whose: str, which: str, *index: int) -> int:
     """One whole-number figure of the patient or the facility, or one item of a list of such figures."""
-    known = {"casualty": vars(j), "facility": vars(world)}
-    require(which in known.get(whose, {}), f"No such figure: {whose} {which}")
-    value = known[whose][which]
+    value = stated(world, j, whose, which)
     for k in index:
         require(isinstance(value, tuple) and k < len(value), f"No such item: {whose} {which} {k}")
         value = value[k]
@@ -189,15 +228,22 @@ def units(world: Plan, j: Person, value: object) -> int:
     return value
 
 
-def drawn(world: Plan, j: Person, levels: tuple[Level, ...]) -> dict[str, dict[str, int]]:
-    """What this patient draws: what the one level whose figures it has gives, in units of each pool."""
+def lookup(j: Person, options: tuple[Level, ...] | tuple[Leave, ...], what: str) -> Level | Leave:
+    """The one row whose figures this patient has: each figure the row names is other than nought or false, or
+    nought or false, as the row says."""
     own = vars(j)
-    asked = {k for row in levels for k in row.requires}
+    asked = {k for row in options for k in row.requires}
     unknown = sorted(k for k in asked if k not in own or (own[k] is not None and not isinstance(own[k], int)))
     require(not unknown, f"No such figure of the patient: {unknown}")
-    found = [row for row in levels if all(bool(own[k]) == v for k, v in row.requires.items())]
-    require(len(found) == 1, f"Casualty {j.id} has the figures of {len(found)} levels; it needs exactly one")
-    return {k: {p: units(world, j, x) for p, x in v.items()} for k, v in found[0].gives.items()}
+    found = [row for row in options if all(bool(own[k]) == v for k, v in row.requires.items())]
+    require(len(found) == 1, f"Casualty {j.id} has the figures of {len(found)} {what}; it needs exactly one")
+    return found[0]
+
+
+def drawn(world: Plan, j: Person, levels: tuple[Level, ...]) -> dict[str, dict[str, int]]:
+    """What this patient draws: what the one level whose figures it has gives, in units of each pool."""
+    level = lookup(j, levels, "levels")
+    return {k: {p: units(world, j, x) for p, x in v.items()} for k, v in level.gives.items()}
 
 
 def amount(draws: dict[str, dict[str, int]], pool: str, value: int | str) -> int:
@@ -207,9 +253,9 @@ def amount(draws: dict[str, dict[str, int]], pool: str, value: int | str) -> int
 
 def route(world: Plan, j: Person, chart: Chart) -> Route:
     """Compile the resolved needs once. The chart's steps say which timer or request starts each and what each
-    takes and gives back, in the units the patient's draws give where a holding names one, and its bills say what
-    each request asks for. Holdings of nought units are left out, and a pool the patient takes at no step is not
-    given back."""
+    takes and gives back, in the units the patient's draws give where a holding names one, its bills say what
+    each request asks for, and its leaves what the patient goes on with still owed. Holdings of nought units are
+    left out, and a pool the patient takes at no step is not given back."""
     draws = drawn(world, j, chart.levels)
     billed = bills(world, draws, chart)
     holds = {s.name: tuple((p, c, amount(draws, p, n)) for p, c, n in s.hold) for s in chart.steps}
@@ -222,7 +268,7 @@ def route(world: Plan, j: Person, chart: Chart) -> Route:
         )
         for s in chart.steps
     }
-    return Route(actions, billed, onward(world, j))
+    return Route(actions, billed, leaving(world, j, chart.leaves))
 
 
 def settled(world: Plan, setting: dict[str, str]) -> bool:
@@ -251,11 +297,17 @@ def bills(world: Plan, draws: dict[str, dict[str, int]], chart: Chart) -> dict[s
     return found
 
 
-def onward(world: Plan, j: Person) -> dict:
-    """What the casualty leaves with still owed."""
-    return {
-        "critical": j.critical - world.settle if j.critical else 0,
-        "ward": j.ward if j.critical else j.ward - world.settle,
-        "repeat_after_care": j.repeat - world.settle if j.repeat is not None else None,
-        "class": "critical_care" if j.critical else "stretcher",
-    }
+def leaving(world: Plan, j: Person, leaves: tuple[Leave, ...]) -> dict:
+    """What the patient leaves with still owed: each field that the one leave whose figures it has gives."""
+    row = lookup(j, leaves, "leaves")
+    return {k: owing(world, j, v, row.less.get(k, 0)) for k, v in row.owed.items()}
+
+
+def owing(world: Plan, j: Person, value: object, less: object) -> object:
+    """One field of the leaving record, worked out for this patient: a word as written, or the units written less
+    those taken off. A field read from a figure the patient does not have is left empty."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list) and isinstance(value[0], str) and stated(world, j, *value[:2]) is None:
+        return None
+    return units(world, j, value) - units(world, j, less)

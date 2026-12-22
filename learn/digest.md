@@ -3,6 +3,29 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## T05
+
+Round 1, fresh skeptic: **VERDICT: PASS**. Nothing stands. No U-lines.
+Checks run: E-LINE (138 pass, 0 fail, 14 waiting; line for line identical to a HEAD copy run with --building T05
+except E5 1115 -> 1154 lines), TAMPER (diff is data/route.toml, engine/flow.py and a docstring in engine/case.py;
+engine/laws.py, engine/readback.py, scripts/, cases/, turns.toml, kit.toml, .claude/ untouched, no protected file
+modified since T04), SPECIAL (no casualty id, case name or case minute in the 86 added engine lines, only structural
+0/1/2; no read of cases/), NAMES (token scan of engine/flow.py: no pool, place, type, stage or leaving-record word
+left, only holding class "free" and figure owners "casualty"/"facility"; gates not armed, no ratchet.json), MUTATE
+(16 of 18 mutants of owing/leaving/lookup and the [[leave]] rows fail the evaluator with "Onward needs differ" or
+figure errors, including less reading trip when settle equals trip in the real figures; the 2 survivors cannot
+change a record: the non-critical row's less.repeat_after_care is unreachable under contract.py:194, and the
+exactly-one guard over the two disjoint rows), GENERAL (01_110 copies: ward +7, critical +11, repeat -3,
+fit_to_move +5 moved the leaving record by exactly those amounts; arrival +1 and surgery +100 left it unchanged),
+LEFTOVER (onward() removed, no copy beside the data), DODGE (not applicable, T05 lists no gone), CLOSED (E3 pass;
+all 32 pinned runs end with nothing held, nothing taken after exit), ORDER (leave rows swapped and owed keys
+reordered: 138 pass, 0 fail), LOCK (all 32 pinned runs drained, nothing waiting or due), OUTCOME, CHOICE,
+STAFF-BLOCK, TRIAGE (no queue, allocation or facility change; the leaving record does not move with waiting and no
+need rises).
+Note: engine/flow.py now names no pool, step, place kind or leaving-record word; N01's E7 line already passes.
+The one new general rule (a field read from a figure the casualty does not have is written empty) is reached only
+by return_to_theatre_due_min, as before, since contract.py makes the other figures whole numbers.
+
 ## T04
 
 Round 1, fresh skeptic: **VERDICT: PASS**. Nothing stands. No U-lines.
