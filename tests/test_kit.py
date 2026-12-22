@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tomllib
 
+import pytest
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import journal as J  # noqa: E402
@@ -125,7 +127,8 @@ def accept_until(kit, turn):
     """Record every turn before `turn` as accepted in a copied kit, so that next.py comes to `turn`."""
     ids = [t["id"] for t in tomllib.load(open(os.path.join(kit, "turns.toml"), "rb"))["turn"]]
     for t in ids[:ids.index(turn)]:
-        assert run("scripts/ledger.py", "add", "--turn", t, "--verdict", "ACCEPTED", "--by", "human", cwd=kit).returncode == 0
+        added = run("scripts/ledger.py", "add", "--turn", t, "--verdict", "ACCEPTED", "--by", "human", cwd=kit)
+        assert added.returncode == 0
 
 
 def rewrite_expected(kit, name, blocks):
@@ -216,7 +219,8 @@ def test_e1_fails_a_leaving_record_that_differs(tmp_path):
 
 
 def test_e1_complete_fails_an_unplanned_row(tmp_path):
-    """complete = true: a simulated row of the block's casualty that the plan does not give fails; without it, a note."""
+    """complete = true: a simulated row of the block's casualty that the plan does not give fails; without it, a
+    note."""
     kit = copy_kit(tmp_path)
     edit_case(kit, "01_110", A_ROW, A_ROW + "complete = true\n")
     done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
@@ -252,11 +256,13 @@ def test_e3_holds_a_case_to_the_status_it_expects(tmp_path):
     kit = copy_kit(tmp_path)
     path = os.path.join(kit, "cases", "zz_lock.toml")
     base = open(os.path.join(kit, "cases", "01_110.toml")).read().split("[[expected]]")[0]
-    base = base.replace('name = "01_110"\n', 'name = "zz_lock"\n').replace("places = 1\nventilators", "places = 2\nventilators")
+    base = base.replace('name = "01_110"\n', 'name = "zz_lock"\n')
+    base = base.replace("places = 1\nventilators", "places = 2\nventilators")
 
     def e3(status):
         stated = 'expect_status = "%s"\n' % status if status else ""
-        open(path, "w").write(base.replace('name = "zz_lock"\n', 'name = "zz_lock"\n' + stated) + "[[expected]]\nrows = []\n")
+        named = base.replace('name = "zz_lock"\n', 'name = "zz_lock"\n' + stated)
+        open(path, "w").write(named + "[[expected]]\nrows = []\n")
         done = run("scripts/evaluate.py", "--cases", "zz_lock", cwd=kit)
         return [line for line in done.stdout.splitlines() if "  E3  zz_lock" in line]
 
@@ -335,7 +341,8 @@ def test_e9_fails_a_new_or_longer_long_function(tmp_path):
     p = os.path.join(kit, "engine", "readback.py")
     text = open(p).read()
     assert text.count('    number(until, "cutoff", 0)\n') == 1
-    open(p, "w").write(text.replace('    number(until, "cutoff", 0)\n', '    number(until, "cutoff", 0)\n    until = until\n'))
+    cutoff = '    number(until, "cutoff", 0)\n'
+    open(p, "w").write(text.replace(cutoff, cutoff + "    until = until\n"))
     grown = e9(kit)                                         # observe, on the list, one line longer
     assert len(grown) == 1 and grown[0].startswith("FAIL") and "observe" in grown[0]
 
@@ -410,7 +417,7 @@ def test_gantt_figures_build(tmp_path):
     fig = super_gantt(rows, [("A", "table", "working", 1, 0, 150), ("A", "table", "working", 1, 0, 99)])
     red = [t for t in fig.data if t.marker.line.color == "#b00020"]
     assert len(fig.data) == len(rows) + 2 and len(red) == 1          # the wrong planned row is outlined in red
-    assert len(time_account_bars(J.time_account(rows), {"table": 1}, 480).data) >= 2
+    assert len(time_account_bars(J.shares(rows, {"table": 1}, 480)).data) >= 2   # a class and the free share
 
 
 def test_names_line_fails_then_passes(tmp_path):
@@ -445,3 +452,109 @@ def test_pin_holds_every_event(tmp_path):
     pins = json.load(open(os.path.join(kit, "cases", "01_110.pin.json")))
     assert any(k.endswith("#record") for k in pins)
     assert "every event matches the pin" in run("scripts/evaluate.py", "--cases", "01_110", cwd=kit).stdout
+
+
+def toml_of(world):
+    """A world, the engine's input, written as TOML with every table inline."""
+    def value(v):
+        if isinstance(v, dict):
+            return "{ " + ", ".join("%s = %s" % (json.dumps(k), value(x)) for k, x in v.items()) + " }"
+        return "[" + ", ".join(value(x) for x in v) + "]" if isinstance(v, list) else json.dumps(v)
+    return "".join("%s = %s\n" % (json.dumps(k), value(v)) for k, v in world.items())
+
+
+@pytest.fixture(scope="module")
+def cut_records(tmp_path_factory):
+    """Three records saved by `python3 -m engine run` from case 01's world: (a) as the case is written, cut at minute
+    300 with B and C still waiting; (b) with two bays and one nurse, cut at minute 1,440, locked; (c) with two bays
+    and two nurses, run to its end at minute 990."""
+    tmp = tmp_path_factory.mktemp("cut")
+    engine = [sys.executable, "-B", "-m"]
+    assert subprocess.run(engine + ["engine.case", "cases/01_110.toml", "--save", str(tmp / "01.json")],
+                          cwd=ROOT).returncode == 0
+    out = {}
+    for name, until, bays, nurses in (("a", 300, None, None), ("b", 1440, 2, 1), ("c", 990, 2, 2)):
+        world = json.load(open(tmp / "01.json"))["input"]
+        bay = next(m for m in world["facility"]["module"] if m["kind"] == "critical_care")
+        bay["places"], bay["staff"]["nurse"] = bays or bay["places"], nurses or bay["staff"]["nurse"]
+        (tmp / (name + ".toml")).write_text(toml_of(world))
+        out[name] = str(tmp / (name + ".json"))
+        done = subprocess.run(engine + ["engine", "run", str(tmp / (name + ".toml")), "--until", str(until),
+                                        "--save", out[name]], cwd=ROOT, capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+    return out
+
+
+SHOW_PAGE = r"""// Run a page's own script against a stand-in document, press End, and print the text of each element.
+const fs = require("fs"), vm = require("vm"), html = fs.readFileSync(process.argv[1], "utf8"), els = {};
+const el = id => els[id] || (els[id] = {html: "", className: "", value: "", hidden: false, style: {}, attrs: {},
+  get innerHTML() { return this.html }, set innerHTML(v) { this.html = String(v) },
+  get textContent() { return this.html.replace(/<[^>]+>/g, "") }, set textContent(v) { this.html = String(v) },
+  setAttribute(k, v) { this.attrs[k] = v }});
+vm.runInNewContext(html.slice(html.lastIndexOf("<script>") + 8, html.lastIndexOf("</script>")),
+                   {document: {getElementById: el}});
+els.end.onclick();
+const out = {};
+for (const id in els) out[id] = els[id].hidden ? "" : els[id].html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+out.bars = (els.pools.html.match(/<div class="track".*?<\/div>/g) || []).map(t =>
+  [...t.matchAll(/width:([\d.e+-]+)%/g)].reduce((a, m) => a + Number(m[1]), 0));
+console.log(JSON.stringify(out));
+"""
+
+
+def test_page_measures_to_the_cutoff_and_shares_against_the_records_facility(cut_records, tmp_path):
+    """The page's window is the record's own cutoff. A wait still open there is measured to it and marked open; a
+    locked record says so first, with what each waiting casualty is short of; and each resource's share is of what
+    the record's own facility gives, so no bar comes to more than the whole."""
+    sys.path.insert(0, os.path.join(ROOT, "viewer"))
+    import page
+    a, b, c = (page.build(cut_records[n], kit_path=os.path.join(ROOT, "kit.toml")) for n in "abc")
+    assert (a["until"], a["status"], a["waited"]) == (300, "pending", {"by": {"B": 270, "C": 240}, "total": 510})
+    assert sorted((w["who"], w["end"]) for w in a["waits"] if w["open"]) == [("B", 300), ("C", 300)]
+    assert (b["until"], b["status"], b["waited"]["total"]) == (1440, "locked", 2100)
+    assert [(x["who"], x["short"].split(",")[0]) for x in b["locked"]] == [("C", "nurse: needs 30"),
+                                                                           ("B", "nurse: needs 30")]
+    assert c["capacity"]["bay"] == 2 and "%.2f" % c["shares"]["bay"]["share"] == "65.15"
+    if not shutil.which("node"):
+        pytest.skip("node is not installed: the page's own script was not run")
+    shown = {}
+    for name in "abc":
+        html = str(tmp_path / (name + ".html"))
+        assert run("viewer/page.py", cut_records[name], "--out", html).returncode == 0
+        done = subprocess.run(["node", "-e", SHOW_PAGE, html], capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+        shown[name] = json.loads(done.stdout)
+    assert "cut at minute 300" in shown["a"]["cut"] and "510 minutes waited in all: B 270, C 240" in shown["a"]["facts"]
+    assert shown["b"]["cut"].startswith("LOCKED at minute 1440") and "2100 minutes waited" in shown["b"]["facts"]
+    assert "C has waited since minute 690 for “package”, short of nurse: needs 30, 0 free" in shown["b"]["cut"]
+    assert "held 1290 of 1980, 65.15%" in shown["c"]["pools"]
+    assert all(0 < bar <= 100 + 1e-9 for name in "abc" for bar in shown[name]["bars"])
+
+
+def test_app_measures_to_the_cutoff_and_shares_against_the_records_facility(cut_records, tmp_path):
+    """The Streamlit viewer gives the same figures as the page for the same records."""
+    testing = pytest.importorskip("streamlit.testing.v1")
+    kit = copy_kit(tmp_path)
+    shown = {}
+    for name in "abc":
+        shutil.copy(cut_records[name], os.path.join(kit, "viewer", "records", "zz_%s.json" % name))
+        at = testing.AppTest.from_file(os.path.join(kit, "viewer", "app.py"), default_timeout=60).run()
+        at.selectbox(key="journal_pick").select("viewer/records/zz_%s.json" % name).run()
+        assert not at.exception
+        tables = [d.value for d in at.dataframe]
+        charts = [json.loads(chart.proto.spec) for chart in at.get("plotly_chart")]
+        shown[name] = dict(text=[m.value for m in at.markdown] + [e.value for e in list(at.info) + list(at.error)],
+                           waits=next(t for t in tables if "short of" in t.columns).to_dict("records"),
+                           time=next(t for t in tables if "held, per cent" in t.columns).to_dict("records"),
+                           bars=[sum(t["x"][i] for t in f["data"] if t.get("type") == "bar" and "base" not in t)
+                                 for f in charts if f["layout"]["xaxis"].get("range") == [0, 100]
+                                 for i in range(len(f["data"][0]["y"]))])
+    assert "**510 minutes waited in all**: B 270, C 240" in shown["a"]["text"]
+    assert any("cut at minute 300" in t for t in shown["a"]["text"])
+    assert [(w["casualty"], w["to"], w["minutes"], w["still open at the cutoff"]) for w in shown["a"]["waits"]] == [
+        ("B", 300, 270, True), ("C", 300, 240, True)]
+    assert "**2100 minutes waited in all**: B 1110, C 990" in shown["b"]["text"]
+    assert any(t.startswith("**LOCKED** at minute 1440") and "- **C** has waited since minute 690 for “package”, "
+               "short of nurse: needs 30, 0 free" in t for t in shown["b"]["text"])
+    assert next(r for r in shown["c"]["time"] if r["pool"] == "bay")["held, per cent"] == "65.15"
+    assert shown["c"]["bars"] and all(0 < bar <= 100 + 1e-9 for name in "abc" for bar in shown[name]["bars"])

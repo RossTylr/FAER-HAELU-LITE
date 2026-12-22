@@ -166,6 +166,93 @@ def leaving_judged(given, events, who):
     return True, "leaves_with: the leaving record of %s gives %s as written" % (who, ", ".join(sorted(given)))
 
 
+def cutoff(record):
+    """The minute a record (load_record) was cut at, and whether it says so itself: its own until, or else, in a
+    record that does not give one, its last event. The viewers measure every open holding and wait to it."""
+    if record["until"] is not None:
+        return record["until"], True
+    return (record["events"][-1]["t"] if record["events"] else 0), False
+
+
+def waits(events, until):
+    """Each wait in the record: a casualty's request from the minute it joined its line to the minute it was taken,
+    as dict(who, line, start, end, open). A wait still open at the cutoff (until) is measured to it, and is open."""
+    out, joined = [], {}
+    for e in events:
+        who = e.get("who", "")
+        if e.get("event") == "barrier":
+            continue
+        if e.get("take") and (who, e["take"]) in joined:
+            out.append(dict(who=who, line=e["take"], start=joined.pop((who, e["take"])), end=e["t"], open=False))
+        if e.get("join"):
+            joined[(who, e["join"])] = e["t"]
+    return out + [dict(who=who, line=line, start=start, end=until, open=True) for (who, line), start in joined.items()]
+
+
+def waited(waits):
+    """Minutes waited by each casualty that waited at all, in the order each first waited, and in all."""
+    by = {}
+    for w in sorted(waits, key=lambda w: w["start"]):
+        if w["end"] > w["start"]:
+            by[w["who"]] = by.get(w["who"], 0) + w["end"] - w["start"]
+    return by, sum(by.values())
+
+
+def barriers(events):
+    """The record's barrier lines: at minute t, each pool a request line was short of, with what it needed, what was
+    free and who held the rest ([who, class, units], or a name beginning @ for a pool not yet open)."""
+    return [dict(t=e["t"], line=e["line"], missing=[dict(pool=m[0], need=m[1], free=m[2], holders=m[3])
+                                                     for m in e.get("missing", ())])
+            for e in events if e.get("event") == "barrier"]
+
+
+def short_of(barriers, line, minute):
+    """What a request line is short of at a minute, in words, from the last barrier line for it at or before that
+    minute. Empty when the record gives nothing as short."""
+    last = ([b for b in barriers if b["line"] == line and b["t"] <= minute] or [dict(missing=())])[-1]
+    return "; ".join("%s: needs %s, %s free%s" % (m["pool"], m["need"], m["free"], held_by(m["holders"]))
+                     for m in last["missing"])
+
+
+def held_by(holders):
+    names = ["not yet available" if h[0].startswith("@") else "%s (%s %s)" % tuple(h[:3]) for h in holders]
+    return ", held by " + " and ".join(names) if names else ""
+
+
+def capacities(facility, pools_path):
+    """Units of each pool the facility in a record's input gives, read as data/pools.toml says the engine reads them:
+    the field of the module the row names, times the row's scale. A pool whose figure cannot be read is left out,
+    and no share of its time and no free time can then be shown."""
+    out = {}
+    try:
+        rows = tomllib.load(open(pools_path, "rb"))["pool"]
+    except (OSError, KeyError, TypeError, ValueError):
+        return out
+    for row in rows if isinstance(rows, list) else ():
+        try:
+            homes = facility.get(row["module"]) or [m for m in facility["module"] if m.get("kind") == row["module"]]
+            value = homes[0] if isinstance(homes, list) else homes
+            for key in row["field"]:
+                value = value[key]
+            if type(value) is int and value >= 0 and type(row["scale"]) is int:
+                out[row["name"]] = value * row["scale"]
+        except (AttributeError, KeyError, IndexError, TypeError):
+            continue
+    return out
+
+
+def shares(rows, capacity, until):
+    """For each pool the rows hold: unit-minutes by class to the cutoff, all held, and, where its capacity is known
+    and the held time fits in it, the capacity times the window and the held and free shares in per cent."""
+    out = {}
+    for pool, modes in time_account(rows, until).items():
+        held, total = sum(modes.values()), capacity.get(pool, 0) * until
+        fits = capacity.get(pool) is not None and total > 0 and held <= total
+        out[pool] = dict(modes=modes, held=held, capacity=capacity.get(pool), total=total if fits else None,
+                         share=100 * held / total if fits else None, free=total - held if fits else None)
+    return out
+
+
 def digest(rows):
     return hashlib.sha256(json.dumps(sorted(rows), separators=(",", ":")).encode()).hexdigest()[:16]
 
