@@ -1,0 +1,63 @@
+# The route every casualty takes through the facility: its steps, the request each step joins when it is done, and
+# the timers each step starts. Read by engine/flow.py. What each step takes and gives back, what each request asks
+# for and what the casualty leaves with are still written in engine/flow.py, by step name, until later turns.
+#
+# [[step]]  one step. The order of the rows changes nothing: a step starts only when a timer that names it runs out,
+#           or when a request that names it is granted. The casualty's first step is the one named "entry".
+#   name    the step.
+#   ask     optional. When this step is done the casualty joins the request of this name; when the request is
+#           granted, the step of the same name starts.
+#   timer   optional. The timers this step starts, each { after = [whose, which], then = step }. The timer runs
+#           for the figure [whose, which], in minutes; when it runs out, the step named in then starts.
+#           whose is "casualty" (a draw fixed at the door) or "facility" (a setting of the facility), and which
+#           names one whole-number figure of it:
+#             casualty  surgery = surgery_min, pack = packaging_min, handover = handover_min
+#             facility  table_reset = the theatre's turnaround_min, bay_reset = the critical care module's
+#                       turnaround_min, settle = fit_to_move_min, trip = the platform's round_trip_min
+
+[[step]]
+name = "entry"
+ask = "operate"
+
+[[step]]
+name = "operate"
+timer = [{ after = ["casualty", "surgery"], then = "finished" }]
+
+[[step]]
+name = "finished"
+ask = "admit"
+
+[[step]]
+name = "admit"
+timer = [
+  { after = ["facility", "table_reset"], then = "table_ready" },
+  { after = ["facility", "settle"], then = "fit" },
+]
+
+[[step]]
+name = "table_ready"
+
+[[step]]
+name = "fit"
+ask = "package"
+
+[[step]]
+name = "package"
+timer = [{ after = ["casualty", "pack"], then = "handover" }]
+
+[[step]]
+name = "handover"
+timer = [{ after = ["casualty", "handover"], then = "exit" }]
+
+[[step]]
+name = "exit"
+timer = [
+  { after = ["facility", "bay_reset"], then = "bay_ready" },
+  { after = ["facility", "trip"], then = "returned" },
+]
+
+[[step]]
+name = "returned"
+
+[[step]]
+name = "bay_ready"

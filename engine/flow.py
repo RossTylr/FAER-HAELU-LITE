@@ -1,11 +1,18 @@
-"""The only workflow in this release. A timed action releases or replaces named commitments."""
+"""The only workflow in this release. A timed action releases or replaces named commitments.
+
+The steps, the request each step joins when it is done and the timers each step starts are data
+(data/route.toml). What each step takes and gives back, the bills and the leaving record are still
+written here.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from .contract import Plan, Person
+from pathlib import Path
+from .contract import Plan, Person, label, number, read, require, schema
 
 Edit = tuple[str, str, int]
+ROUTE = Path(__file__).resolve().parent.parent / "data" / "route.toml"
 
 
 @dataclass(frozen=True)
@@ -16,17 +23,81 @@ class Action:
 
 
 @dataclass(frozen=True)
+class Step:
+    """One step, as data/route.toml gives it."""
+
+    name: str
+    ask: str
+    timers: tuple[tuple[str, str, str], ...]  # (whose figure, which figure, the step it starts)
+
+
+@dataclass(frozen=True)
 class Route:
     actions: dict[str, Action]
     bills: dict[str, tuple[tuple[str, int], ...]]
     onward: dict
 
 
-def route(world: Plan, j: Person) -> Route:
-    """Compile the resolved needs once. Extra units at a handoff are increments."""
+def read_timer(row: dict) -> tuple[str, str, str]:
+    """One timer: whose figure, which figure, and the step it starts."""
+    schema(row, "after then", "timer")
+    source = row["after"]
+    require(isinstance(source, list) and len(source) == 2, "Timer needs after = [whose, which]")
+    return label(source[0], "whose"), label(source[1], "which"), label(row["then"], "then")
+
+
+def read_route(path: Path = ROUTE) -> tuple[Step, ...]:
+    """Read the route's steps. Requests and timers may start only the steps listed."""
+    raw = read(path)
+    schema(raw, "step", "route")
+    require(isinstance(raw["step"], list) and len(raw["step"]) > 0, "Expected a list of steps")
+    found = []
+    for row in raw["step"]:
+        schema(row, "name", "step", "ask timer")
+        timers = row.get("timer", [])
+        require(isinstance(timers, list), "Expected a list of timers")
+        ask = label(row["ask"], "ask") if "ask" in row else ""
+        found.append(Step(label(row["name"], "step"), ask, tuple(read_timer(t) for t in timers)))
+    names = {s.name for s in found}
+    starts = {s.ask for s in found if s.ask} | {then for s in found for _, _, then in s.timers}
+    require(len(names) == len(found), "Duplicate step")
+    require(starts <= names, f"No such step: {sorted(starts - names)}")
+    return tuple(found)
+
+
+def delay(world: Plan, j: Person, whose: str, which: str) -> int:
+    """Minutes until a timer runs out: a whole-number figure of the casualty or the facility."""
+    known = {"casualty": vars(j), "facility": vars(world)}
+    require(which in known.get(whose, {}), f"No such figure: {whose} {which}")
+    return number(known[whose][which], which, 0)
+
+
+def route(world: Plan, j: Person, sequence: tuple[Step, ...]) -> Route:
+    """Compile the resolved needs once. The route's steps say which timer or request starts each."""
+    holds, billed = holdings(world, j), bills(world, j)
+    require(holds.keys() <= {s.name for s in sequence}, "Holdings for a step not in the route")
+    require({s.ask for s in sequence if s.ask} <= billed.keys(), "Request with no bill")
+    actions = {
+        s.name: Action(
+            holds.get(s.name, ()),
+            tuple((delay(world, j, whose, which), then) for whose, which, then in s.timers),
+            s.ask,
+        )
+        for s in sequence
+    }
+    return Route(actions, billed, onward(world, j))
+
+
+def draws(world: Plan, j: Person) -> tuple[int, int, int, int]:
+    """Nurse points, doctor points for cover and for packaging, and nurse points for packaging."""
     n = world.nursing[2 if j.vent else 1 if j.critical else 0]
     doctor, packing = world.medical if j.vent else (0, 0)
-    packaging_nurse = n if j.vent else max(n, world.pack_points)
+    return n, doctor, packing, n if j.vent else max(n, world.pack_points)
+
+
+def holdings(world: Plan, j: Person) -> dict[str, tuple[Edit, ...]]:
+    """What each step takes and gives back. Extra units at a handoff are increments."""
+    n, doctor, packing, packaging_nurse = draws(world, j)
     vent = (("vent", "reserved", 1),) if j.vent else ()
     active = (("vent", "working", 1),) if j.vent else ()
     release = (("vent", "free", 0),) if j.vent else ()
@@ -34,52 +105,45 @@ def route(world: Plan, j: Person) -> Route:
     def staff(nurse: int, doc: int) -> tuple[Edit, ...]:
         return (("nurse", "working", nurse),) + ((("doctor", "working", doc),) if doc else ())
 
+    return {
+        "operate": (("table", "working", 1), ("team", "working", 1), ("bay", "reserved", 1)) + vent,
+        "finished": (("table", "blocked", 1), ("team", "blocked", 1)) + active,
+        "admit": (("table", "turnaround", 1), ("team", "free", 0), ("bay", "working", 1))
+        + staff(n, doctor),
+        "table_ready": (("table", "free", 0),),
+        "fit": (("bay", "blocked", 1),),
+        "package": (("vehicle", "reserved", 1), ("bay", "working", 1))
+        + staff(packaging_nurse, packing),
+        "handover": staff(n, doctor),
+        "exit": (("bay", "turnaround", 1), ("vehicle", "working", 1), ("nurse", "free", 0))
+        + release
+        + ((("doctor", "free", 0),) if j.vent else ()),
+        "returned": (("vehicle", "free", 0),),
+        "bay_ready": (("bay", "free", 0),),
+    }
+
+
+def bills(world: Plan, j: Person) -> dict[str, tuple[tuple[str, int], ...]]:
+    """What each request asks for, by the step it starts."""
+    n, doctor, packing, packaging_nurse = draws(world, j)
+
     def bill(**amounts: int) -> tuple[tuple[str, int], ...]:
         return tuple(sorted((k, v) for k, v in amounts.items() if v))
 
-    return Route(
-        {
-            "entry": Action(ask="operate"),
-            "operate": Action(
-                (("table", "working", 1), ("team", "working", 1), ("bay", "reserved", 1)) + vent,
-                ((j.surgery, "finished"),),
-            ),
-            "finished": Action(
-                (("table", "blocked", 1), ("team", "blocked", 1)) + active, ask="admit"
-            ),
-            "admit": Action(
-                (("table", "turnaround", 1), ("team", "free", 0), ("bay", "working", 1))
-                + staff(n, doctor),
-                ((world.table_reset, "table_ready"), (world.settle, "fit")),
-            ),
-            "table_ready": Action((("table", "free", 0),)),
-            "fit": Action((("bay", "blocked", 1),), ask="package"),
-            "package": Action(
-                (("vehicle", "reserved", 1), ("bay", "working", 1))
-                + staff(packaging_nurse, packing),
-                ((j.pack, "handover"),),
-            ),
-            "handover": Action(staff(n, doctor), ((j.handover, "exit"),)),
-            "exit": Action(
-                (("bay", "turnaround", 1), ("vehicle", "working", 1), ("nurse", "free", 0))
-                + release
-                + ((("doctor", "free", 0),) if j.vent else ()),
-                ((world.bay_reset, "bay_ready"), (world.trip, "returned")),
-            ),
-            "returned": Action((("vehicle", "free", 0),)),
-            "bay_ready": Action((("bay", "free", 0),)),
-        },
-        {
-            "operate": bill(table=1, team=1, bay=1, vent=int(j.vent)),
-            "admit": bill(nurse=n, doctor=doctor)
-            if world.admission == "coverage"
-            else bill(nurse=packaging_nurse, doctor=packing),
-            "package": bill(vehicle=1, nurse=packaging_nurse - n, doctor=packing - doctor),
-        },
-        {
-            "critical": j.critical - world.settle if j.critical else 0,
-            "ward": j.ward if j.critical else j.ward - world.settle,
-            "repeat_after_care": j.repeat - world.settle if j.repeat is not None else None,
-            "class": "critical_care" if j.critical else "stretcher",
-        },
-    )
+    return {
+        "operate": bill(table=1, team=1, bay=1, vent=int(j.vent)),
+        "admit": bill(nurse=n, doctor=doctor)
+        if world.admission == "coverage"
+        else bill(nurse=packaging_nurse, doctor=packing),
+        "package": bill(vehicle=1, nurse=packaging_nurse - n, doctor=packing - doctor),
+    }
+
+
+def onward(world: Plan, j: Person) -> dict:
+    """What the casualty leaves with still owed."""
+    return {
+        "critical": j.critical - world.settle if j.critical else 0,
+        "ward": j.ward if j.critical else j.ward - world.settle,
+        "repeat_after_care": j.repeat - world.settle if j.repeat is not None else None,
+        "class": "critical_care" if j.critical else "stretcher",
+    }

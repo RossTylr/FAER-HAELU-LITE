@@ -1,0 +1,36 @@
+# Review digest
+
+Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
+Written by the build loop (/build-next step 7).
+
+## T01
+
+Round 2, fresh skeptic: **VERDICT: PASS**. Nothing stands.
+Checks run: E-LINE (32 pass, 0 fail, 5 waiting; every line as at HEAD except E5 940 -> 1015 lines, still PASS),
+TAMPER (diff is engine/case.py, engine/engine.py, engine/flow.py and new data/route.toml; scripts/, cases/,
+turns.toml, kit.toml, .claude/, engine/laws.py, engine/readback.py untouched; no ratchet.json), SPECIAL (no
+casualty id, case or facility name, case minute or cases/ read in added lines), NAMES (no pool, place, type,
+intervention or stage name new to engine code; stage-name literals in flow.py fall; gates.py not armed), MUTATE
+(route.toml timer swaps incl. table_reset <-> bay_reset, swapped thens, moved ask, delay() whose-swap and +1, asks
+dropped, first timer only: each fails 10 lines), GENERAL (ten one-figure changes to a copy of 01_110 each move the
+record and match HEAD; 1,900 random inputs byte-identical to HEAD; compiled routes equal for 4,491 patients; engine
+CLI run/resume identical), LEFTOVER (no timer or ask left in engine code outside laws.py/readback.py), CLOSED (E3
+pass on all; pinned runs end drained, nothing held), ORDER (route.toml rows reversed, timers reversed: 32 pass and
+1,500 inputs identical), LOCK (no new lock; locked inputs carry status locked exactly as at HEAD), OUTCOME, CHOICE,
+STAFF-BLOCK (no rule added; bills and holdings moved verbatim).
+
+Round 1, fresh skeptic: **VERDICT: REVISE**.
+- F1, fixed in the revision round, does not stand: MUTATE — data/route.toml:33, data/route.toml:55 — no line tests
+  which facility figure a timer reads: I changed admit's table timer from after = ["facility", "table_reset"] to
+  after = ["facility", "bay_reset"] (scratch/T01/probe/m1_table_timer_reads_bay_reset) and, separately, exit's bay
+  timer from after = ["facility", "bay_reset"] to after = ["facility", "table_reset"]
+  (scratch/T01/probe/m2_bay_timer_reads_table_reset); each copy's own evaluator still prints 32 pass, 0 fail, 5
+  waiting, line for line the same as the unmutated copy — every runnable case sets both the theatre's and the
+  critical care module's turnaround_min = 30 (cases/01_110.toml:15,25; cases/r_*.toml:18,28), so both mutants give
+  byte-identical full records on all eight runnable cases; in a scratch copy of 01_110 with the theatre
+  turnaround_min set to 45 (or the bay's to 50), both mutants fail the engine's readback with "Missing or mistimed
+  event" while the turn's engine and HEAD give identical records.
+  The revision: engine/case.py now checks every step's timers against the unchanged laws.py before a case is
+  played, with every figure moved apart so that no two are equal. The owner may prefer to close the gap with a
+  hand case whose two turnarounds differ; the cases are the owner's.
+- No U-lines.
