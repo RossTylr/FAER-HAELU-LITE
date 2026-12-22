@@ -13,12 +13,22 @@ The engine plays a case and writes its record (engine/case.py). These are checks
   refusals          each change data/refusals.toml puts into the case's world is refused, in the words that row gives
   opened            the record is opened at each minute it writes something, as a planner may open it: each report,
                     and the summary printed from it, must say what the record has written by then
+  rows reversed     the case played again by a copy of the engine whose data tables have every list of tables in
+                    them, at any depth, in reverse order gives the same events: the order of a table's rows changes no
+                    run, as the tables say
 It reads the engine through the names it imports below. A turn that renames one of them fails E8 until the owner
 edits this file. The loop may never edit this file.
 """
 import copy
+import datetime
+import json
 import os
+import re
+import shutil
+import subprocess
 import sys
+import tempfile
+import tomllib
 from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import replace
@@ -36,6 +46,7 @@ from engine.readback import observe  # noqa: E402
 ERRORS = (ValueError, TypeError, KeyError, IndexError, UnicodeError, OSError)
 POOLS = Path(ROOT, "data", "pools.toml")
 REFUSALS = Path(ROOT, "data", "refusals.toml")
+LIMIT = 5   # seconds for the reversed play, half the evaluator's limit, so that a play that never ends is named here
 
 
 def reason(exc: BaseException) -> str:
@@ -171,20 +182,95 @@ def opened(plan: Plan, events: list[dict], until: int) -> None:
         require(any(line.startswith(told) for line in lines), f"Summary at {until} differs from the record for {who}")
 
 
-def every_minute(plan: Plan, raw: dict) -> None:
-    """The case played as engine/case.py plays it, and its record opened at each minute it writes something."""
-    events = play(raw)["events"]
+def every_minute(plan: Plan, events: list[dict]) -> None:
+    """The record opened at each minute it writes something."""
     for t in sorted({e["t"] for e in events}):
         opened(plan, [e for e in events if e["t"] <= t], t)
 
 
-def checks(raw: dict) -> list[tuple[str, object]]:
-    plan, chart = resolve(raw), read_route()
+def toml(value: object) -> str:
+    """One value as TOML writes it inline."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str):
+        return text(value)
+    if isinstance(value, (int, float)):
+        return repr(value)
+    if isinstance(value, (datetime.date, datetime.time)):
+        return value.isoformat()
+    if isinstance(value, list):
+        return "[" + ", ".join(map(toml, value)) + "]"
+    if isinstance(value, dict):
+        return "{ " + ", ".join("%s = %s" % (key(k), toml(v)) for k, v in value.items()) + " }"
+    raise TypeError("No TOML for %r" % (value,))
+
+
+def text(s: str) -> str:
+    """A string as TOML writes it: in double quotes, with what TOML does not allow there escaped."""
+    return json.dumps(s, ensure_ascii=False).replace("\x7f", "\\u007f")
+
+
+def key(k: str) -> str:
+    return k if re.fullmatch(r"[A-Za-z0-9_-]+", k) else text(k)
+
+
+def flipped(v: object) -> object:
+    """v again, with every list of tables in it, at any depth, in reverse order. Other lists keep their order."""
+    if isinstance(v, dict):
+        return {k: flipped(x) for k, x in v.items()}
+    if isinstance(v, list):
+        items = [flipped(x) for x in v]
+        return items[::-1] if items and all(isinstance(x, dict) for x in items) else items
+    return v
+
+
+def reversed_rows(data: dict) -> str:
+    """A data table written again as TOML, with every list of tables in it, at any depth, in reverse order."""
+    data = flipped(data)
+    rows = {k: v for k, v in data.items() if isinstance(v, list) and v and all(isinstance(r, dict) for r in v)}
+    out = ["%s = %s" % (key(k), toml(v)) for k, v in data.items() if k not in rows]
+    for k, v in rows.items():
+        for row in v:
+            out += ["[[%s]]" % key(k)] + ["%s = %s" % (key(f), toml(x)) for f, x in row.items()]
+    return "\n".join(out) + "\n"
+
+
+def rows_reversed(path: Path, events: list[dict]) -> None:
+    """The case played again, by a copy of the engine whose data tables have every list of tables in them, at any
+    depth, in reverse order."""
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copytree(os.path.join(ROOT, "engine"), os.path.join(tmp, "engine"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(os.path.join(ROOT, "data"), os.path.join(tmp, "data"))
+        for p in Path(tmp, "data").glob("*.toml"):
+            p.write_text(reversed_rows(tomllib.loads(p.read_text(encoding="utf-8"))), encoding="utf-8")
+        out = os.path.join(tmp, "record.json")
+        try:
+            done = subprocess.run([sys.executable, "-B", "-m", "engine.case", str(path.resolve()), "--save", out],
+                                  cwd=tmp, capture_output=True, text=True, timeout=LIMIT)
+        except subprocess.TimeoutExpired:
+            raise ValueError("still running after %d seconds with every table's rows reversed" % LIMIT) from None
+        why = (done.stderr.strip().splitlines() or [""])[-1][-200:]
+        require(done.returncode == 0, "refused with every table's rows reversed: " + why)
+        require(json.load(open(out))["events"] == events, "the events differ with every table's rows reversed")
+
+
+def checks(path: Path) -> list[tuple[str, object]]:
+    raw = world(path)
+    plan, chart, record = resolve(raw), read_route(), {}
+
+    def events() -> list[dict]:
+        """The case played as engine/case.py plays it, once."""
+        if "events" not in record:
+            record["events"] = play(raw)["events"]
+        return record["events"]
+
     return [
         ("timers and bills", lambda: agree(plan, chart)),
         ("scarce", lambda: scarce(plan, raw, chart)),
         ("refusals", lambda: refused(raw)),
-        ("opened", lambda: every_minute(plan, raw)),
+        ("opened", lambda: every_minute(plan, events())),
+        ("rows reversed", lambda: rows_reversed(path, events())),
     ]
 
 
@@ -193,7 +279,7 @@ def main() -> int:
         print(__doc__)
         return 2
     try:
-        found = checks(world(Path(sys.argv[1])))
+        found = checks(Path(sys.argv[1]))
     except Exception as exc:
         print("FAIL    the case: %s" % reason(exc))
         return 1

@@ -111,6 +111,14 @@ R7. `line_ceiling` stays at 1,300. The owner is not raising it.
 - `ventilated` (`data/pools.toml`, on the `vent` and `doctor` rows): a patient state written as a field of a data
   table (R3). It says which pools must give at least one unit before a casualty ventilated after surgery is taken.
   Not signed. It goes when patient state is built as a general lookup of what a patient in a given state needs.
+- The staff scale written back into code (N04's U2): while the nurse and doctor scales in `data/pools.toml` are both
+  60, writing 60 for the scale in `contract.py`'s `staffing()` (the points at `:180`, the cap at `:181`) or in the
+  cap on `nonvent_packaging_points` (`:207`) fails no line, and nor does moving `ward_nurse_points` from the nurse
+  row's `drawn` to the doctor row's. Open. It is closed when a pinned case plays under nurse and doctor scales that
+  differ from 60 and from each other, the nurse's the larger, with `ward_nurse_points` and `nonvent_packaging_points`
+  each above both 60 and the doctor's scale and at most the nurse's. Every case plays under `data/`, so this needs
+  either a way to pin a case under data of its own, which the kit does not have, or those scales written into
+  `data/pools.toml` and every pin recorded again.
 - Four refusals of the facility's form that no case and no row of `data/refusals.toml` holds (N05's F1, the owner's
   under R4): `contract.py:147` (a module or the platform written with a field not listed), `:150` (a field that must
   hold exactly the keys listed), `:179` (a staff ratio that does not divide its pool's scale) and `:183` (a staff

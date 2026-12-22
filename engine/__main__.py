@@ -22,7 +22,7 @@ def summary(report: dict) -> str:
     lines = [
         f"Minute {report['until']}  {report['status']}  "
         f"{report['entered']} entered  {report['exited']} departed  {report['inside']} in system",
-        "Resource-minutes (staff in point-minutes, 60 points per person)",
+        "Resource-minutes (staff in point-minutes)",
         f"{'pool':>10}" + "".join(f"{k:>12}" for k in columns),
     ]
     for pool, totals in sorted(report["totals"].items()):

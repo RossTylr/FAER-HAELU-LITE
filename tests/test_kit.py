@@ -144,6 +144,18 @@ def test_selfchecks_fail_when_a_timer_reads_the_wrong_figure(tmp_path):
                                         for line in done.stdout.splitlines())
 
 
+def test_selfchecks_fail_when_the_first_row_stands_for_the_start(tmp_path):
+    kit = copy_kit(tmp_path)
+    p = os.path.join(kit, "engine", "readback.py")
+    text = open(p).read()
+    start = 'first = [s for s in steps if "start" in s]'
+    assert text.count(start) == 1
+    open(p, "w").write(text.replace(start, "first = steps[:1]"))     # the reader takes the first [[step]] row as the start
+    done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
+    assert done.returncode == 1 and any(line.startswith("FAIL") and "  E8  " in line and "rows reversed" in line
+                                        for line in done.stdout.splitlines())
+
+
 def test_gates_selftest():
     done = run("scripts/gates.py", "--selftest")
     assert done.returncode == 0 and "SELFTEST PASSED" in done.stdout

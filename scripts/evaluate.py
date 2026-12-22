@@ -20,7 +20,8 @@ Checks
                      every turn the ledger shows as built, and for the turn named by --building
   E8  self-checks    scripts/selfcheck.py holds the engine to its own laws, once for each case that is run: timers and
                      bills with every figure set apart, refusal when a pool is scarce, refusal of each change
-                     data/refusals.toml makes, and the record opened at each minute
+                     data/refusals.toml makes, the record opened at each minute, and the same events with every data
+                     table's rows in reverse order
 
 A case whose [[expected]] rows are still empty is WAITING for the owner. WAITING is not a pass and not a fail:
 nothing may be claimed about that case, and the build loop will not start a turn that depends on it.
@@ -52,7 +53,7 @@ KIT = tomllib.load(open(os.path.join(ROOT, "kit.toml"), "rb"))
 LINES = []
 LIMIT = 10   # seconds. A case plays in well under one: a command still running after LIMIT is taken never to end.
 # The checks scripts/selfcheck.py makes, by name. E8 passes only when each of them says PASS.
-SELF_CHECKS = ("timers and bills", "scarce", "refusals", "opened")
+SELF_CHECKS = ("timers and bills", "scarce", "refusals", "opened", "rows reversed")
 
 
 def say(status, check, text):
