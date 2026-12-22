@@ -226,6 +226,24 @@ def test_e1_complete_fails_an_unplanned_row(tmp_path):
     assert run("scripts/evaluate.py", "--cases", "01_110", cwd=kit).returncode == 0
 
 
+def test_a_casualty_with_no_rows_of_its_own_is_waiting(tmp_path):
+    """In a hand case each casualty with no expected rows of its own has its own WAITING line and no line that says
+    PASS for it: case 01's B and C do not pass on the record the case is pinned to. The pin itself is still held."""
+    def lines(cwd):
+        done = run("scripts/evaluate.py", "--cases", "01_110", cwd=cwd)
+        assert done.returncode == 0
+        return done.stdout.splitlines()
+    held = lines(ROOT)
+    for who in "BC":                                       # each has an empty block of its own
+        mine = [line for line in held if "01_110[%s]" % who in line]
+        assert mine and all(line.startswith("WAITING") for line in mine)
+    assert any(line.startswith("PASS    E2  01_110") and "matches the pin" in line for line in held)
+    kit = copy_kit(tmp_path)
+    edit_case(kit, "01_110", '[[expected]]   # FOR THE OWNER\ncasualty = "C"\nrows = []\nstate = []\n', "")
+    mine = [line for line in lines(kit) if "01_110[C]" in line]      # C now has no block at all
+    assert len(mine) == 1 and mine[0].startswith("WAITING")
+
+
 def test_two_blocked_in_a_row_write_halt(tmp_path):
     kit = copy_kit(tmp_path)
     for t in ("T01", "T02"):

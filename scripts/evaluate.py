@@ -25,8 +25,13 @@ Checks
                      scripts/refusals.toml makes, the record opened at each minute, and the same events with every data
                      table's rows in reverse order
 
-A case whose [[expected]] rows are still empty is WAITING for the owner. WAITING is not a pass and not a fail:
-nothing may be claimed about that case, and the build loop will not start a turn that depends on it.
+A block whose [[expected]] rows are still empty is WAITING for the owner, and so is each casualty of a hand case
+that no block names (a casualty with no expected block of its own). WAITING is not a pass and not a fail: nothing may
+be claimed about that casualty, and the build loop will not start a turn that depends on it. A case is played once for
+each run its blocks name (each platform setting, and with the stand-in each casualty): E2, E3 and E4 judge the whole
+record of that run, so they are labelled by the run, not by a casualty, and no casualty passes on the record alone.
+A regression pin (every block names no casualty and no setting, and plans no row) is held by E2 alone and waits only
+until it is pinned.
 The engine playing a case and the self-checks on a case are each stopped after 10 seconds, or once they have used 10
 seconds of processor time: a case plays in well under one. A command stopped so has failed. (scripts/gates.py, for
 E6, sets its own limit on each play it starts.)
@@ -102,6 +107,92 @@ def blocks(case):
         yield label, b
 
 
+def runs(case, stand_in):
+    """The case's blocks by the run each names: the casualty played alone (with the stand-in only) and the platform
+    setting. The blocks of one run are judged on one record."""
+    out = {}
+    for label, b in blocks(case):
+        out.setdefault((b.get("casualty", "") if stand_in else "", b.get("platform_setting", "")), []).append((label, b))
+    return out
+
+
+def regression(case):
+    """Whether the case is a regression pin: no block names a casualty or a setting, and none plans a row."""
+    return all(label == "all" and not b.get("rows") for label, b in blocks(case))
+
+
+def check_run(name, path, case, key, members, pins):
+    """E1 for each block of one run that plans rows; then E2, E3 and E4 on the run's whole record, labelled by the
+    run. Returns the record's figures, or None when the engine would not play it."""
+    only, setting = key
+    label = name + ("[%s]" % ",".join(x for x in key if x) if only or setting else "")
+    try:
+        got, again = run(path, only, setting), run(path, only, setting)
+    except Exception as e:
+        say("FAIL", "E1", "%s: %s" % (label, e))
+        return None
+    for tag, block in members:
+        if block.get("rows"):
+            for ok, text in J.judge(case, KIT["names"], block, got["events"], got["rows"]):
+                say("PASS" if ok else "FAIL", "E1", "%s[%s]: %s" % (name, tag, text))
+    got["digest"], tags = J.digest(got["rows"]), ["%s[%s]" % (name, t) for t, _ in members]
+    for suffix, field, what in (("", "digest", "record"), ("#record", "record", "every event")):
+        pinned = [pins[t + suffix] for t in tags if t + suffix in pins]
+        if pinned:
+            same = all(p == got[field] for p in pinned)
+            say("PASS" if same else "FAIL", "E2", "%s: %s %s the pin" % (label, what, "matches" if same else "DIFFERS from"))
+    still_open = got["still_open"]
+    say("FAIL" if still_open else "PASS", "E3", "%s: %s" % (
+        label, "holdings never released: %s" % still_open if still_open else "every holding closed"))
+    twice = got["rows"] == again["rows"] and got["record"] == again["record"]
+    say("PASS" if twice else "FAIL", "E4", "%s: second run %s" % (label, "identical" if twice else "differs"))
+    return got
+
+
+def unwritten(name, case, pins, pinning):
+    """WAITING lines, and how many: each block with no rows, and in a hand case each casualty no block names. A
+    regression pin's empty block waits only while it is not pinned. Returns the count."""
+    lines, regress = [], regression(case)
+    for label, b in blocks(case):
+        tag = "%s[%s]" % (name, label)
+        if not b.get("rows") and not (regress and (tag in pins or pinning)):
+            lines.append("%s: the owner has not written expected rows" % tag)
+    named = {J.who_of(case, b) for _, b in blocks(case)}
+    if not regress:
+        lines += ["%s[%s]: no expected block of its own" % (name, c.get("id")) for c in case.get("casualty", ())
+                  if c.get("id") not in named]
+    for line in lines:
+        say("WAITING", "E1", line)
+    return len(lines)
+
+
+def check_case(path, name, pin_name, stand_in):
+    """Every line for one case: each run its blocks name, what is still WAITING, and its self-checks (E8). Writes
+    the case's pins when the owner asks. Returns how many lines say WAITING."""
+    case = J.load_case(path)
+    pin_path = os.path.join(ROOT, "cases", name + ".pin.json")
+    pins = json.load(open(pin_path)) if os.path.exists(pin_path) else {}
+    new_pins, ran, waiting = {}, False, 0
+    if not case.get("expected"):
+        waiting += 1
+        say("WAITING", "E1", "%s: the case has no [[expected]] block" % name)
+    for key, members in runs(case, stand_in).items():
+        tags = ["%s[%s]" % (name, label) for label, _ in members]
+        if not any(b.get("rows") for _, b in members) and not any(t in pins for t in tags) and pin_name != name:
+            continue
+        ran = True
+        got = check_run(name, path, case, key, members, pins)
+        for tag in tags if got else ():
+            new_pins[tag], new_pins[tag + "#record"] = got["digest"], got["record"]
+    waiting += unwritten(name, case, pins, pin_name == name)
+    if ran and not stand_in:
+        selfchecks(path, name)
+    if pin_name == name:
+        json.dump(new_pins, open(pin_path, "w"), indent=1, sort_keys=True)
+        print("PINNED  %s: %d records written to %s (owner action)" % (name, len(new_pins) // 2, os.path.relpath(pin_path, ROOT)))
+    return waiting
+
+
 IDENT = re.compile(r"[A-Za-z_]\w*")
 
 
@@ -167,52 +258,8 @@ def main():
     waiting = 0
     for path in sorted(glob.glob(os.path.join(ROOT, "cases", "*.toml"))):
         name = os.path.splitext(os.path.basename(path))[0]
-        if only_cases and name not in only_cases:
-            continue
-        case = J.load_case(path)
-        pin_path = os.path.join(ROOT, "cases", name + ".pin.json")
-        pins = json.load(open(pin_path)) if os.path.exists(pin_path) else {}
-        new_pins = {}
-        ran = False
-        if not case.get("expected"):
-            waiting += 1
-            say("WAITING", "E1", "%s: the case has no [[expected]] block" % name)
-        for label, block in blocks(case):
-            only = block.get("casualty", "") if stand_in else ""
-            setting = block.get("platform_setting", "")
-            tag = "%s[%s]" % (name, label)
-            ap = J.planned(case, KIT["names"], block)
-            if not ap and tag not in pins and pin_name != name:
-                waiting += 1
-                say("WAITING", "E1", "%s: the owner has not written expected rows" % tag)
-                continue
-            ran = True
-            try:
-                got, again = run(path, only, setting), run(path, only, setting)
-            except Exception as e:
-                say("FAIL", "E1", "%s: %s" % (tag, e))
-                continue
-            rows, still_open, record = got["rows"], got["still_open"], got["record"]
-            if ap:
-                for ok, text in J.judge(case, KIT["names"], block, got["events"], rows):
-                    say("PASS" if ok else "FAIL", "E1", "%s: %s" % (tag, text))
-            if tag in pins:
-                same = pins[tag] == J.digest(rows)
-                say("PASS" if same else "FAIL", "E2", "%s: record %s the pin" % (tag, "matches" if same else "DIFFERS from"))
-            if tag + "#record" in pins:
-                same = pins[tag + "#record"] == record
-                say("PASS" if same else "FAIL", "E2", "%s: every event %s the pin" % (tag, "matches" if same else "DIFFERS from"))
-            say("FAIL" if still_open else "PASS", "E3", "%s: %s" % (
-                tag, "holdings never released: %s" % still_open if still_open else "every holding closed"))
-            twice = rows == again["rows"] and record == again["record"]
-            say("PASS" if twice else "FAIL", "E4", "%s: second run %s" % (tag, "identical" if twice else "differs"))
-            new_pins[tag] = J.digest(rows)
-            new_pins[tag + "#record"] = record
-        if ran and not stand_in:
-            selfchecks(path, name)
-        if pin_name == name:
-            json.dump(new_pins, open(pin_path, "w"), indent=1, sort_keys=True)
-            print("PINNED  %s: %d records written to %s (owner action)" % (name, len(new_pins) // 2, os.path.relpath(pin_path, ROOT)))
+        if not only_cases or name in only_cases:
+            waiting += check_case(path, name, pin_name, stand_in)
     engine_dir = os.path.join(ROOT, KIT["engine"]["dir"])
     n = sum(1 for p in glob.glob(os.path.join(engine_dir, "**", "*.py"), recursive=True)
             for line in open(p) if line.strip() and not line.strip().startswith("#"))
