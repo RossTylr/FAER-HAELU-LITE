@@ -1,6 +1,7 @@
 """The kit's own tests. They prove the evaluator and its parts can pass AND can fail. Standard library + pytest."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,17 @@ def copy_kit(tmp_path):
     dst = tmp_path / "kit"
     shutil.copytree(ROOT, dst, ignore=shutil.ignore_patterns("__pycache__", ".git", "scratch", "ledger.jsonl"))
     return str(dst)
+
+
+STANDIN = 'run = "python3 -I reference/standin/run_case.py {case} --save {out} {only} {setting}"'
+
+
+def use_standin(kit):
+    """Point a copied kit at the stand-in, whatever engine the live kit.toml names, so a test that breaks the
+    stand-in breaks the engine the copy's evaluator actually runs."""
+    p = os.path.join(kit, "kit.toml")
+    text = re.sub(r"(?m)^run = .*$", lambda _: STANDIN, open(p).read())
+    open(p, "w").write(re.sub(r"(?m)^stand_in = \w+", "stand_in = true", text))
 
 
 def standin_rows(tmp_path, only="A"):
@@ -67,6 +79,7 @@ def test_evaluator_passes_as_delivered_and_reports_waiting():
 
 def test_evaluator_fails_when_the_engine_is_broken(tmp_path):
     kit = copy_kit(tmp_path)
+    use_standin(kit)
     p = os.path.join(kit, "reference", "standin", "tables.json")
     text = open(p).read()
     data = json.loads(text)
@@ -88,8 +101,9 @@ def test_pin_then_drift_is_caught(tmp_path):
     assert done.returncode == 1 and "DIFFERS from the pin" in done.stdout
 
 
-def test_next_turn_waits_for_the_owner():
-    first = json.loads(run("scripts/next.py", "--json").stdout)
+def test_next_turn_waits_for_the_owner(tmp_path):
+    kit = copy_kit(tmp_path)                               # a fresh copy has no ledger, so T00 is next
+    first = json.loads(run("scripts/next.py", "--json", cwd=kit).stdout)
     assert first["id"] == "T00" and first["ready"] is False
 
 
