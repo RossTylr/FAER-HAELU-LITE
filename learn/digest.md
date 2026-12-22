@@ -3,6 +3,18 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## T02
+
+Round 1, fresh skeptic: **VERDICT: PASS**. Nothing stands. No U-lines.
+Checks run: E-LINE (32 pass, 0 fail, 5 waiting; same lines as HEAD but E5 1015 to 1016), TAMPER (only
+data/route.toml and engine/flow.py changed; laws.py, readback.py untouched), SPECIAL, NAMES (no name added to engine
+code; ratchet.json absent so gates.py not armed), MUTATE (data holds dropped, class read as working, blocked as
+working, turnaround as blocked, first holding only: each fails 10 lines at laws.py's resource contract; units fixed
+at 1 or code holdings listed first change no row), GENERAL (7 one-figure changes in 01_110, r_alone, r_margin move
+the record, identical to HEAD), LEFTOVER, CLOSED, ORDER (step rows or hold rows reversed: rows and readback report
+unchanged on 4000 worlds), LOCK (48 of 4000 runs end locked and are marked locked, as on HEAD), OUTCOME, CHOICE,
+STAFF-BLOCK; whole records and compiled routes byte-identical to HEAD on 8000 random worlds.
+
 ## T01
 
 Round 2, fresh skeptic: **VERDICT: PASS**. Nothing stands.

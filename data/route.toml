@@ -1,12 +1,20 @@
-# The route every casualty takes through the facility: its steps, the request each step joins when it is done, and
-# the timers each step starts. Read by engine/flow.py. What each step takes and gives back, what each request asks
-# for and what the casualty leaves with are still written in engine/flow.py, by step name, until later turns.
+# The route every casualty takes through the facility: its steps, the request each step joins when it is done, the
+# places each step takes and gives back, and the timers each step starts. Read by engine/flow.py. What staff and
+# ventilator each step draws, what each request asks for and what the casualty leaves with are still written in
+# engine/flow.py, by step name, until later turns.
 #
 # [[step]]  one step. The order of the rows changes nothing: a step starts only when a timer that names it runs out,
 #           or when a request that names it is granted. The casualty's first step is the one named "entry".
 #   name    the step.
 #   ask     optional. When this step is done the casualty joins the request of this name; when the request is
 #           granted, the step of the same name starts.
+#   hold    optional. The places this step takes or gives back, each [pool, class, units]: from this step on the
+#           casualty holds that many units of the pool (here always 1) in that class, "working", "reserved",
+#           "blocked" or "turnaround"; class "free" with units 0 gives back what the casualty held of that pool.
+#           A pool the step does not name stays as it was. They are applied whole, together with what engine/flow.py
+#           still writes for the step, and written first in the record, in the order given here.
+#           pool names one of the facility's pools: table = the theatre's places, team = the theatre's
+#           surgical_team, bay = the critical care module's places, vehicle = the platform's count.
 #   timer   optional. The timers this step starts, each { after = [whose, which], then = step }. The timer runs
 #           for the figure [whose, which], in minutes; when it runs out, the step named in then starts.
 #           whose is "casualty" (a draw fixed at the door) or "facility" (a setting of the facility), and which
@@ -21,14 +29,17 @@ ask = "operate"
 
 [[step]]
 name = "operate"
+hold = [["table", "working", 1], ["team", "working", 1], ["bay", "reserved", 1]]
 timer = [{ after = ["casualty", "surgery"], then = "finished" }]
 
 [[step]]
 name = "finished"
 ask = "admit"
+hold = [["table", "blocked", 1], ["team", "blocked", 1]]
 
 [[step]]
 name = "admit"
+hold = [["table", "turnaround", 1], ["team", "free", 0], ["bay", "working", 1]]
 timer = [
   { after = ["facility", "table_reset"], then = "table_ready" },
   { after = ["facility", "settle"], then = "fit" },
@@ -36,13 +47,16 @@ timer = [
 
 [[step]]
 name = "table_ready"
+hold = [["table", "free", 0]]
 
 [[step]]
 name = "fit"
 ask = "package"
+hold = [["bay", "blocked", 1]]
 
 [[step]]
 name = "package"
+hold = [["vehicle", "reserved", 1], ["bay", "working", 1]]
 timer = [{ after = ["casualty", "pack"], then = "handover" }]
 
 [[step]]
@@ -51,6 +65,7 @@ timer = [{ after = ["casualty", "handover"], then = "exit" }]
 
 [[step]]
 name = "exit"
+hold = [["bay", "turnaround", 1], ["vehicle", "working", 1]]
 timer = [
   { after = ["facility", "bay_reset"], then = "bay_ready" },
   { after = ["facility", "trip"], then = "returned" },
@@ -58,6 +73,8 @@ timer = [
 
 [[step]]
 name = "returned"
+hold = [["vehicle", "free", 0]]
 
 [[step]]
 name = "bay_ready"
+hold = [["bay", "free", 0]]

@@ -1,8 +1,8 @@
 """The only workflow in this release. A timed action releases or replaces named commitments.
 
-The steps, the request each step joins when it is done and the timers each step starts are data
-(data/route.toml). What each step takes and gives back, the bills and the leaving record are still
-written here.
+The steps, the request each step joins when it is done, the timers each step starts and the place
+holdings (which place each step takes or gives back, and in which class) are data (data/route.toml).
+The other holdings, the bills and the leaving record are still written here.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ class Step:
     name: str
     ask: str
     timers: tuple[tuple[str, str, str], ...]  # (whose figure, which figure, the step it starts)
+    hold: tuple[Edit, ...]  # the place holdings it changes, as written: (pool, class, units)
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,12 @@ def read_timer(row: dict) -> tuple[str, str, str]:
     return label(source[0], "whose"), label(source[1], "which"), label(row["then"], "then")
 
 
+def read_hold(row: list) -> Edit:
+    """One place holding: the pool, the class it is held in from this step on, and the units."""
+    require(isinstance(row, list) and len(row) == 3, "Holding needs [pool, class, units]")
+    return label(row[0], "pool"), label(row[1], "class"), number(row[2], "units", 0)
+
+
 def read_route(path: Path = ROUTE) -> tuple[Step, ...]:
     """Read the route's steps. Requests and timers may start only the steps listed."""
     raw = read(path)
@@ -53,11 +60,13 @@ def read_route(path: Path = ROUTE) -> tuple[Step, ...]:
     require(isinstance(raw["step"], list) and len(raw["step"]) > 0, "Expected a list of steps")
     found = []
     for row in raw["step"]:
-        schema(row, "name", "step", "ask timer")
-        timers = row.get("timer", [])
+        schema(row, "name", "step", "ask hold timer")
+        timers, holds = row.get("timer", []), row.get("hold", [])
         require(isinstance(timers, list), "Expected a list of timers")
+        require(isinstance(holds, list), "Expected a list of holdings")
         ask = label(row["ask"], "ask") if "ask" in row else ""
-        found.append(Step(label(row["name"], "step"), ask, tuple(read_timer(t) for t in timers)))
+        timed = tuple(read_timer(t) for t in timers)
+        found.append(Step(label(row["name"], "step"), ask, timed, tuple(read_hold(h) for h in holds)))
     names = {s.name for s in found}
     starts = {s.ask for s in found if s.ask} | {then for s in found for _, _, then in s.timers}
     require(len(names) == len(found), "Duplicate step")
@@ -73,13 +82,14 @@ def delay(world: Plan, j: Person, whose: str, which: str) -> int:
 
 
 def route(world: Plan, j: Person, sequence: tuple[Step, ...]) -> Route:
-    """Compile the resolved needs once. The route's steps say which timer or request starts each."""
+    """Compile the resolved needs once. The route's steps say which timer or request starts each, and which
+    place holdings each changes; the holdings still written here follow those, in one change."""
     holds, billed = holdings(world, j), bills(world, j)
     require(holds.keys() <= {s.name for s in sequence}, "Holdings for a step not in the route")
     require({s.ask for s in sequence if s.ask} <= billed.keys(), "Request with no bill")
     actions = {
         s.name: Action(
-            holds.get(s.name, ()),
+            s.hold + holds.get(s.name, ()),
             tuple((delay(world, j, whose, which), then) for whose, which, then in s.timers),
             s.ask,
         )
@@ -96,7 +106,8 @@ def draws(world: Plan, j: Person) -> tuple[int, int, int, int]:
 
 
 def holdings(world: Plan, j: Person) -> dict[str, tuple[Edit, ...]]:
-    """What each step takes and gives back. Extra units at a handoff are increments."""
+    """What each step takes and gives back besides its place holdings, which the route's steps give.
+    Extra units at a handoff are increments."""
     n, doctor, packing, packaging_nurse = draws(world, j)
     vent = (("vent", "reserved", 1),) if j.vent else ()
     active = (("vent", "working", 1),) if j.vent else ()
@@ -106,20 +117,12 @@ def holdings(world: Plan, j: Person) -> dict[str, tuple[Edit, ...]]:
         return (("nurse", "working", nurse),) + ((("doctor", "working", doc),) if doc else ())
 
     return {
-        "operate": (("table", "working", 1), ("team", "working", 1), ("bay", "reserved", 1)) + vent,
-        "finished": (("table", "blocked", 1), ("team", "blocked", 1)) + active,
-        "admit": (("table", "turnaround", 1), ("team", "free", 0), ("bay", "working", 1))
-        + staff(n, doctor),
-        "table_ready": (("table", "free", 0),),
-        "fit": (("bay", "blocked", 1),),
-        "package": (("vehicle", "reserved", 1), ("bay", "working", 1))
-        + staff(packaging_nurse, packing),
+        "operate": vent,
+        "finished": active,
+        "admit": staff(n, doctor),
+        "package": staff(packaging_nurse, packing),
         "handover": staff(n, doctor),
-        "exit": (("bay", "turnaround", 1), ("vehicle", "working", 1), ("nurse", "free", 0))
-        + release
-        + ((("doctor", "free", 0),) if j.vent else ()),
-        "returned": (("vehicle", "free", 0),),
-        "bay_ready": (("bay", "free", 0),),
+        "exit": (("nurse", "free", 0),) + release + ((("doctor", "free", 0),) if j.vent else ()),
     }
 
 
