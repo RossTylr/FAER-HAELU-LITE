@@ -10,7 +10,7 @@ The engine plays a case and writes its record (engine/case.py). These are checks
                     what is still owed by one figure in place of another unseen
   scarce            each casualty alone, in its facility with none of one pool (the field data/pools.toml says counts
                     the pool written as nought), is refused exactly when the laws bill it for some of that pool
-  refusals          each change data/refusals.toml puts into the case's world is refused, in the words that row gives
+  refusals          each change scripts/refusals.toml puts into the case's world is refused, in the words that row gives
   opened            the record is opened at each minute it writes something, as a planner may open it: each report,
                     and the summary printed from it, must say what the record has written by then
   rows reversed     the case played again by a copy of the engine whose data tables have every list of tables in
@@ -45,7 +45,7 @@ from engine.readback import observe  # noqa: E402
 
 ERRORS = (ValueError, TypeError, KeyError, IndexError, UnicodeError, OSError)
 POOLS = Path(ROOT, "data", "pools.toml")
-REFUSALS = Path(ROOT, "data", "refusals.toml")
+REFUSALS = Path(ROOT, "scripts", "refusals.toml")
 LIMIT = 5   # seconds for the reversed play, half the evaluator's limit, so that a play that never ends is named here
 
 
@@ -151,7 +151,7 @@ def put(into: object, given: object) -> None:
 
 
 def refused(raw: dict) -> None:
-    """With what each row of data/refusals.toml puts in place, the world is refused in the words that row gives."""
+    """With what each row of scripts/refusals.toml puts in place, the world is refused in the words that row gives."""
     for row in read(REFUSALS)["refusal"]:
         put(changed := copy.deepcopy(raw), row["put"])
         try:

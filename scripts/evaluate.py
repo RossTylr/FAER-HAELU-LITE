@@ -20,7 +20,7 @@ Checks
                      every turn the ledger shows as built, and for the turn named by --building
   E8  self-checks    scripts/selfcheck.py holds the engine to its own laws, once for each case that is run: timers and
                      bills with every figure set apart, refusal when a pool is scarce, refusal of each change
-                     data/refusals.toml makes, the record opened at each minute, and the same events with every data
+                     scripts/refusals.toml makes, the record opened at each minute, and the same events with every data
                      table's rows in reverse order
 
 A case whose [[expected]] rows are still empty is WAITING for the owner. WAITING is not a pass and not a fail:

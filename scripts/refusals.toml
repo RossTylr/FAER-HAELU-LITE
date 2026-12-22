@@ -1,8 +1,8 @@
 # What the engine must refuse, written apart from data/facility.toml, which says how a facility file is read, so that a
 # wrong edit to either is caught by the other. A facility the engine cannot play is refused by field, with the same
-# message a planner can act on. Read by engine/case.py only: before a case is played, each change below is put in
-# place in the case's own world, and the engine must refuse what that makes, in the words given. engine/contract.py,
-# which refuses, never reads this file.
+# message a planner can act on. Read by scripts/selfcheck.py only (the check "refusals", which the evaluator runs as
+# E8): each change below is put in place in the case's own world, and the engine must refuse what that makes, in the
+# words given. The engine, which refuses, never reads this file, and the loop may not edit it.
 #
 # [[refusal]]  one change, and the refusal it must draw. The order of the rows changes nothing.
 #   put        the settings to put in place, written as a case writes them. Each takes the place of the setting of the

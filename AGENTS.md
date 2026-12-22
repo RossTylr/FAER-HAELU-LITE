@@ -20,8 +20,7 @@ readouts, trackers, plans or evidence folders. `turns.toml` is the plan; the eva
 | `cases/` (hand cases: the specification) | the owner | read |
 | `kit.toml`, `ratchet.json` | the owner | read |
 | `scripts/` (evaluator, gates, ledger) | the owner | run |
-| `data/refusals.toml` (what the self-checks expect refused) | the owner | read |
-| the engine directory, the rest of `data/` | the builder | edit |
+| the engine directory, `data/` | the builder | edit |
 | `ledger.jsonl`, `learn/digest.md` | the loop | append |
 
 A hand case is a small facility, a few casualties with every draw fixed, and the rows the owner expects, written
@@ -119,10 +118,10 @@ R7. `line_ceiling` stays at 1,300. The owner is not raising it.
   each above both 60 and the doctor's scale and at most the nurse's. Every case plays under `data/`, so this needs
   either a way to pin a case under data of its own, which the kit does not have, or those scales written into
   `data/pools.toml` and every pin recorded again.
-- Four refusals of the facility's form that no case and no row of `data/refusals.toml` holds (N05's F1, the owner's
+- Four refusals of the facility's form that no case and no row of `scripts/refusals.toml` holds (N05's F1, the owner's
   under R4): `contract.py:147` (a module or the platform written with a field not listed), `:150` (a field that must
   hold exactly the keys listed), `:179` (a staff ratio that does not divide its pool's scale) and `:183` (a staff
-  figure over its pool's scale). Open. A row of `data/refusals.toml` closes each. On 01_110,
+  figure over its pool's scale). Open. A row of `scripts/refusals.toml` closes each. On 01_110,
   `put.facility.module = { staff = 5 }` is refused `Expected theatre.staff = {...}` (`:150`);
   `put.facility.module = { patients_per = { nurse_not_ventilated = 7 } }` is refused
   `Non-integral points for nurse_not_ventilated` (`:179`); and `put.facility.policy = { ward_nurse_points = 90 }` is
@@ -139,6 +138,7 @@ data/                    what the engine reads: facility, types, tables (grows a
 engine/                  the engine (the owner brings the existing one in at turn T00)
 scripts/evaluate.py      the fixed evaluator: E1 to E8
 scripts/selfcheck.py     the self-checks on the engine, one case at a time; the evaluator runs them as E8
+scripts/refusals.toml    what the self-checks require the engine to refuse
 scripts/gates.py         modularity requirements M1 to M5 and the ratchet
 scripts/journal.py       record -> rows; plan -> rows; compare
 scripts/next.py          the next turn, and whether it is ready

@@ -3,12 +3,12 @@
 # of staff points, and the care a casualty may need here after surgery with the place that gives it. Read by
 # engine/contract.py, which names no kind, no field of a kind and no place: a facility the engine cannot play is
 # refused by field, in the words written here. The policy and the casualty's other fields are read in the engine.
-# data/refusals.toml states these refusals again, apart from this file: before a case is played, engine/case.py
-# requires the engine to refuse each change written there, in its words, so a wrong edit to either file is caught.
+# The owner's self-checks (scripts/selfcheck.py, which the evaluator runs as E8) state these refusals again, apart
+# from this file, and require the engine to refuse each change they list, in their words, so a wrong edit is caught.
 #
 # [[module]]  one module kind. A facility holds exactly count modules of each kind listed here, and none of another
 #             kind. The order of the rows changes no run: it says only the order the kinds are named in a refusal
-#             (data/refusals.toml holds those words), and which refusal a facility that writes two kinds wrongly is
+#             (the self-checks hold those words), and which refusal a facility that writes two kinds wrongly is
 #             given, the first in the order written.
 #   kind      the kind, as the facility file names it: [[facility.module]] kind = "...".
 #   count     how many modules of the kind a facility holds. A facility holding the wrong number of modules in all is

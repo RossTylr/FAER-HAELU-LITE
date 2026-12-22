@@ -114,16 +114,16 @@ def pool_rows(path: Path = POOLS) -> tuple[list[dict], dict[str, int]]:
     return raw["pool"], scale
 
 
-def pools(given: dict[str, dict], rows: list[dict], without: str = "") -> tuple[dict[str, int], tuple[str, ...]]:
+def pools(given: dict[str, dict], rows: list[dict]) -> tuple[dict[str, int], tuple[str, ...]]:
     """The facility's capacities by pool: what one field of one module (given holds them by kind, with the platform)
-    counts, or nought for the pool named without, times the pool's scale; and the pools a ventilated casualty needs."""
+    counts, times the pool's scale; and the pools a ventilated casualty needs."""
     capacities = {}
     for row in rows:
         name, part = row["name"], given
         for key in [row["module"], *row["field"]]:
             require(isinstance(part, dict) and label(key, "module or field") in part, f"The pool {name} has no {key}")
             part = part[key]
-        capacities[name] = row["scale"] * number(0 if name == without else part, row["counts"], row["least"])
+        capacities[name] = row["scale"] * number(part, row["counts"], row["least"])
     return capacities, tuple(row["name"] for row in rows if row.get("ventilated", False))
 
 
@@ -184,8 +184,7 @@ def staffing(figures: list[dict], ratio: dict, policy: dict, scale: dict[str, in
     return {k: tuple(v) for k, v in found.items()}
 
 
-def resolve(raw: dict, without: str = "") -> Plan:
-    # without names a pool the facility is taken to give none of, as engine/case.py asks before a case is played
+def resolve(raw: dict) -> Plan:
     (rows, scale), spec = pool_rows(), facility_rows()
     schema(raw, "name facility casualty", "world")
     title = label(raw["name"], "name")
@@ -210,7 +209,7 @@ def resolve(raw: dict, without: str = "") -> Plan:
     require(type(f["platform"]) is list and len(f["platform"]) == 1, "Expected one platform")
     v = f["platform"][0]
     written(v, spec["platform"], "platform")
-    capacities, ventilation = pools({**found, "platform": v}, rows, without)
+    capacities, ventilation = pools({**found, "platform": v}, rows)
     for k in v["places"]:
         number(v["places"][k], k, 0)
     # the kinds of place the facility gives care in: each module's own kind, and each kind it stands in for
