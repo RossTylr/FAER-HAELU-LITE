@@ -1,0 +1,15 @@
+{
+"res": {"ward_nurse": {"n": 3}},
+"ivs": {
+ "dressing": {"bill": {"cc_doc": 60, "ward_nurse": 120}, "dur": 30}},
+"types": {
+ "burn_ward": {"prio": 2, "s": {"dep": 1}, "route": [
+  {"kind": "bay", "on": [{"at": 0, "iv": "resus", "dur": 20}]},
+  {"kind": "ward", "care": 2880, "on": [
+   {"at": 480, "iv": "dressing", "label": "dressing 1"},
+   {"at": 960, "iv": "dressing", "label": "dressing 2"},
+   {"at": 1440, "iv": "dressing", "label": "dressing 3"},
+   {"at": 1920, "iv": "dressing", "label": "dressing 4"},
+   {"at": 2400, "iv": "dressing", "label": "dressing 5"}]},
+  {"kind": "platform", "pre": ["package", "handover"], "time": 180}]}}
+}

@@ -1,0 +1,58 @@
+# Role 2 reference: 2 bays / 1 table / 2 critical care beds / 16 ward beds.
+# Every number is a placeholder until sourced.
+name      = "Role 2 reference 2/1/2/16"
+catalogue = "lite-1"
+
+[door_in]
+stream  = "battle_and_non_battle"
+accepts = ["surgical", "medical", "minor"]
+
+[[module]]
+kind  = "resuscitation"
+name  = "resus"
+places = 2                                   # bays
+staff = { nurse = 2, emergency_doctor = 1 }  # emergency medicine medical officer leads; outside the surgical team
+patients_per = { nurse = 1, emergency_doctor = 2 }
+turnaround_min = 15
+
+[[module]]
+kind  = "minor_treatment"
+name  = "minors"
+places = 2                                   # couches
+staff = { medic = 1 }
+patients_per = { medic = 2 }
+
+[[module]]
+kind  = "theatre"
+name  = "theatre"
+places = 1
+staff = { surgical_team = 1 }
+team_is = ["trauma and orthopaedic surgeon", "general surgeon", "anaesthetist"]
+turnaround_min = 30
+
+[[module]]
+kind  = "critical_care"
+name  = "critical care"
+places = 2
+ventilators = 2
+staff = { nurse = 2, doctor = 1 }
+patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, doctor_cover = 4, doctor_packaging = 2 }
+turnaround_min = 30
+
+[[module]]
+kind  = "ward"
+name  = "ward"
+places = 16
+staff = { nurse = 3 }
+patients_per = { nurse = 6 }
+offers_also = ["observation"]                # observation patients use ward beds and ward nurses
+
+[policy]
+holding_h     = { critical_care = 24, ward = 48 }
+fit_to_move_h = 4
+
+[[platform]]
+name = "ambulance"
+count = 2
+round_trip_h = 3
+places = { critical_care = 1, stretcher = 2, sitting = 4 }

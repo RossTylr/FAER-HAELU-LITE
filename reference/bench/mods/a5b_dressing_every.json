@@ -1,0 +1,7 @@
+{
+"types": {
+ "burn_ward_every": {"prio": 2, "s": {"dep": 1}, "route": [
+  {"kind": "bay", "on": [{"at": 0, "iv": "resus", "dur": 20}]},
+  {"kind": "ward", "care": 2880, "on": [{"at": 480, "every": 480, "iv": "dressing", "label": "dressing"}]},
+  {"kind": "platform", "pre": ["package", "handover"], "time": 180}]}}
+}

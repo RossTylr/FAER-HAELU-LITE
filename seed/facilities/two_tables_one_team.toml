@@ -1,0 +1,43 @@
+# A deliberately unusual design: two tables but one team, four ITU bays, no ward, no resuscitation.
+# HAELU-lite runs it as written. It does not say whether it is wise.
+# Every number is a placeholder until sourced.
+name      = "Two tables, one team, four ITU bays"
+catalogue = "lite-1"
+
+[door_in]
+stream  = "surgical_only"
+accepts = ["surgical"]
+
+[[module]]
+kind  = "theatre"
+name  = "theatre"
+places = 2                       # the second table is laid up while the first is turned round
+staff = { surgical_team = 1 }    # still one case at a time
+team_is = ["trauma and orthopaedic surgeon", "general surgeon", "anaesthetist"]
+turnaround_min = 30
+
+[[module]]
+kind  = "critical_care"
+name  = "itu"
+places = 4
+ventilators = 2                  # only two of the four bays can hold a ventilated patient at once
+staff = { nurse = 3, doctor = 1 }
+patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, nurse_ward_care = 4, doctor_cover = 4, doctor_packaging = 2 }
+stands_in_for = ["ward"]
+turnaround_min = 30
+
+[policy]
+holding_h     = { critical_care = 48 }
+fit_to_move_h = 6
+
+[[platform]]
+name = "helicopter"
+count = 1
+round_trip_h = 2
+places = { critical_care = 2, stretcher = 2, sitting = 0 }
+
+[[platform]]
+name = "ambulance"
+count = 2
+round_trip_h = 6
+places = { critical_care = 0, stretcher = 4, sitting = 0 }

@@ -1,0 +1,7 @@
+{
+"res": {
+ "cc_bed_b": {"place": 1, "n": 1, "turn": 30},
+ "cc_nurse_b": {"n": 1, "pts": 60}},
+"standing": [
+ {"kind": "cc", "when": {}, "place": {"cc_bed_b": 1}, "bill": {"cc_nurse_b": 30}, "level": "L1"}]
+}

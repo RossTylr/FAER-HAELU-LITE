@@ -1,0 +1,5 @@
+{
+"ivs": {
+ "airway": {"bill": {"em_doc": 60}, "dur": 20, "sets": {"dep": 3}, "required": 1},
+ "package": {"bill": {"em_doc": ["by", "dep", [0, 0, 15, 15]]}, "dur": ["by", "dep", [10, 15, 15, 45]]}}
+}

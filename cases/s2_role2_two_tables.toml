@@ -1,0 +1,13 @@
+# Same-engine hand case S2: two tables, one surgical team, two ITU bays and a ward.
+name = "s2_role2_two_tables"
+kind = "same_engine"
+facility = "role2_two_tables.toml" # the owner adds this file under data/ in the same change
+
+# What it must show:
+#   two like places sharing one indivisible team (the second table is not usable while the team operates);
+#   a place kind the 1/1/0 does not have (the ward), with step-down from the ITU bay.
+
+[[expected]]                       # FOR THE OWNER
+casualty = "A"
+rows = []
+state = []

@@ -1,0 +1,78 @@
+# HAELU-lite hand case 02: one casualty, evacuation on time against evacuation held.
+# Purpose: fix by hand what happens to a patient, and to the node's resources, while the patient is fit to move but
+# cannot leave. The owner writes the expected timeline BEFORE any code changes.
+# Source marks: M = MYRDDIN workbook cell, N = MYRDDIN narrative (figure authored), P = planner placeholder.
+# MYRDDIN gives no figure for time on a ventilator, weaning, or when a return to theatre falls due: all P.
+name = "02_held"
+facility = "01_110.toml"            # the same 1/1/0: one table, one ITU bay, one ventilator, one nurse, one doctor
+
+[rules_under_test]
+care_counts_while_blocked = true    # care received keeps counting while the patient waits to move, in a place that gives it
+care_counts_on_table_after_surgery = true   # TO CONFIRM (clinical seat: yes; red team: no)
+care_counts_while_short = true      # a shortfall is printed beside the table and changes nothing else
+extubate_here = false               # TO CONFIRM: a node that intends to evacuate keeps the patient ventilated
+return_to_theatre = "if_still_here" # done if the patient is still here when due; never delays loading
+holding_capability_min = 2880       # P: beyond this the time prints as "held beyond capability"
+
+[[platform_setting]]
+id = "on_time"
+available_from_min = 390
+brings_ventilator = true            # owner's ruling: platforms carry their own staff; kit taken as the same
+
+[[platform_setting]]
+id = "on_time_node_ventilator"
+available_from_min = 390
+brings_ventilator = false           # the node's ventilator goes with the patient
+round_trip_min = 180                # P: the ventilator is back when the platform is
+
+[[platform_setting]]
+id = "held"
+available_from_min = 7000           # the delay test: nothing can leave before this
+brings_ventilator = true
+
+[[casualty]]
+id = "A"
+type = "D1 blast polytrauma"
+arrives_min = 0
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 150                   # M: 'Table min' BT-03
+ventilated_after_surgery = true     # P
+critical_care_need_min = 5760       # M: 'Stay critical care d' BT-03 = 4 d
+ward_need_min = 8640                # M: 'Stay ward d' BT-03 = 6 d
+return_to_theatre_after_care_min = 1440   # P (the workbook's "24 to 48 h" is narrative, not a schedule)
+return_to_theatre_min = 150         # M: re-look at full table length
+fit_to_move_after_min = 240         # P: settling time after an operation
+packaging_min = 45                  # P
+handover_min = 15                   # P
+
+# ---------------------------------------------------------------- expected, for the owner to write
+# For each platform setting: one row per holding (resource, units, from, to, class), the state changes with their
+# minute and cause, and what the leaving record says. Questions the timeline must answer:
+#   on_time                 : identical to hand case 01, casualty A?
+#   on_time_node_ventilator : when is the node's ventilator back, and what class is that time?
+#   held                    : when does the return to theatre fall due and what does it hold? Is the patient fit to
+#                             move again afterwards, and when? What does the ITU bay print between 390 and 7000
+#                             (blocked, with staff working)? From what minute is it "held beyond capability"?
+#                             What does the patient leave with still owed?
+# Two bench runs disagree on details because their placeholders differ; neither is the answer:
+#   bench: return to theatre due 1590; fit again 1950; loaded 7030.
+#   red team's arithmetic: table 1590 to 1740; fit again 1980.
+
+[[expected]]
+platform_setting = "on_time"
+rows = []
+state = []
+leaves_with = ""
+
+[[expected]]
+platform_setting = "on_time_node_ventilator"
+rows = []
+state = []
+leaves_with = ""
+
+[[expected]]
+platform_setting = "held"
+rows = []
+state = []
+leaves_with = ""

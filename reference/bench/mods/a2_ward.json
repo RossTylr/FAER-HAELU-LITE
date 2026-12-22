@@ -1,0 +1,18 @@
+{
+"res": {
+ "ward_bed": {"place": 1, "n": 4},
+ "ward_nurse": {"n": 2, "pts": 60}},
+"standing": [
+ {"kind": "ward", "when": {"dep": 3}, "place": {"ward_bed": 1}, "bill": {"ward_nurse": 60, "vent": 1}, "level": "L3"},
+ {"kind": "ward", "when": {"dep": 2}, "place": {"ward_bed": 1}, "bill": {"ward_nurse": 30}, "level": "L2"},
+ {"kind": "ward", "when": {}, "place": {"ward_bed": 1}, "bill": {"ward_nurse": 10}, "level": "L1"}],
+"types": {
+ "surg_full": {"prio": 1, "s": {"dep": 2}, "route": [
+  {"kind": "bay", "on": [{"at": 0, "iv": "resus", "dur": 40}]},
+  {"kind": "table", "ahead": 1, "on": [{"at": 0, "iv": "surgery", "dur": 120, "with": 1, "sets": {"dep": 3}}]},
+  {"kind": "cc", "care": 1500, "on": [
+   {"at": 600, "if": ["dep", 3], "sets": {"dep": 2}, "label": "extubated"},
+   {"at": 1500, "sets": {"dep": 1}, "label": "steps down to ward level"}]},
+  {"kind": "ward", "care": 1440},
+  {"kind": "platform", "pre": ["package", "handover"], "time": 180}]}}
+}

@@ -1,0 +1,27 @@
+{
+"base": ["m0_110.json", "m0_catalogue.json", "m0_types.json"],
+"hand": {"stream": [[0, "A", "surg_vent"]], "until": 2000,
+ "toml": {"table": "table", "surgical_team": "team", "itu bay": "cc_bed", "ventilator": "vent", "nurse points": "cc_nurse", "doctor points": "cc_doc", "platform critical care place": "plat_crit"},
+ "class": {"working": "work", "reserved": "reserved", "turnaround": "turnaround"}},
+"onward": [{"kind": "platform", "pre": ["package", "handover"], "time": 180}],
+"cases": [
+ {"id": "A0", "what": "1/1/0 surgical only (start point)", "add": [], "hand": 1, "stream": [[0, "A", "surg_vent"], [30, "B", "surg_limb"], [60, "C", "surg_vent"]]},
+ {"id": "A1", "what": "second department: resuscitation", "add": ["a1_resus.json"], "hand": 1, "stream": [[0, "R1", "surg_raw"], [20, "R2", "surg_raw_airway"], [50, "R3", "surg_raw"]]},
+ {"id": "A2", "what": "third department: ward, step-down", "add": ["a2_ward.json"], "hand": 1, "stream": [[0, "W1", "surg_full"], [60, "W2", "surg_full"], [200, "W3", "surg_full"]]},
+ {"id": "A3x", "what": "a second, separately staffed ITU module of the same kind (probe)", "add": ["x_second_cc_module.json"], "branch": 1, "stream": [[0, "T1", "surg_limb"], [10, "T2", "surg_limb"]]},
+ {"id": "A3a", "what": "two ITU bays", "add": ["a3a_two_bays.json"], "hand": 1, "stream": [[0, "W1", "surg_full"], [60, "W2", "surg_full"], [200, "W3", "surg_full"]]},
+ {"id": "A3b", "what": "two tables, ONE team", "add": ["a3b_two_tables.json"], "hand": 1, "stream": [[0, "T1", "surg_limb"], [10, "T2", "surg_limb"], [20, "T3", "surg_limb"]]},
+ {"id": "A3c", "what": "two tables, two teams", "add": ["a3c_two_teams.json"], "hand": 1, "stream": [[0, "T1", "surg_limb"], [10, "T2", "surg_limb"], [20, "T3", "surg_limb"]]},
+ {"id": "A4", "what": "types: critical care only; ward only", "add": ["a4_types.json"], "hand": 1, "stream": [[0, "K1", "cc_only"], [5, "V1", "ward_only"], [10, "W1", "surg_full"], [300, "K2", "cc_only"]]},
+ {"id": "A5", "what": "new intervention: sedated dressing change (enumerated)", "add": ["a5_dressing.json"], "hand": 1, "stream": [[0, "D1", "burn_ward"], [50, "V1", "ward_only"], [100, "D2", "burn_ward"]]},
+ {"id": "A5n", "what": "the same with two ward nurses, one casualty (probe)", "add": ["x_two_ward_nurses.json"], "branch": 1, "stream": [[0, "D1", "burn_ward"]]},
+ {"id": "A5h", "what": "the same, platforms held to 6,000", "add": ["x_late_platforms.json"], "branch": 1, "stream": [[0, "D1", "burn_ward"]]},
+ {"id": "A5e", "what": "dressing by an 'every' trigger, platforms held to 6,000", "add": ["x_late_platforms.json", "a5b_dressing_every.json"], "branch": 1, "stream": [[0, "D1", "burn_ward_every"]]},
+ {"id": "A6", "what": "new department kind: minor treatment", "add": ["a6_minor.json"], "hand": 1, "stream": [[0, "M1", "minor_only"], [5, "W1", "surg_full"], [10, "M2", "minor_only"], [20, "M3", "minor_only"]]},
+ {"id": "A7", "what": "Role 1+ (no theatre), catalogue as it stands", "files": ["a1_resus.json", "a6_minor.json", "a7_role1plus.json", "m0_catalogue.json", "m0_types.json"], "stream": [[0, "S1", "surg_raw"], [5, "M1", "minor_only"], [30, "S2", "surg_raw_airway"]]},
+ {"id": "A7s", "what": "Role 1+ with its own staff named for airway and packaging", "files": ["a1_resus.json", "a6_minor.json", "a7_role1plus.json", "m0_catalogue.json", "m0_types.json", "a7_role1plus_staff.json"], "stream": [[0, "S1", "surg_raw"], [5, "M1", "minor_only"], [30, "S2", "surg_raw_airway"]]},
+ {"id": "A8", "what": "fully resourced bays, one flag", "full_of": ["A0", "A1", "A2", "A4", "A5", "A6", "A7s"]},
+ {"id": "A9a", "what": "Role 1+ feeding a 1/1/0", "chain": ["A7s", "A0"], "transit": 60},
+ {"id": "A9b", "what": "1/1/0 feeding a 1/1/0", "chain": ["A0", "A0"], "transit": 60}
+]
+}

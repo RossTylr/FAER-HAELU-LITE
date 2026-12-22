@@ -1,0 +1,1857 @@
+{
+ "note": "HAELU-lite deep types, interventions and state. Flow and capacity only. Every number is a placeholder with its source named. No clinical outcome claim.",
+ "resource_kinds": {
+  "resus_bay": {
+   "kind": "place",
+   "plain": "resuscitation bay"
+  },
+  "resus_lead": {
+   "kind": "staff_points",
+   "plain": "emergency medicine medical officer leading resuscitation; 60 points each"
+  },
+  "resus_nurse": {
+   "kind": "staff_points",
+   "plain": "resuscitation nurse; 60 points each"
+  },
+  "airway_doctor": {
+   "kind": "staff_points",
+   "plain": "anaesthetist or intensive care doctor outside the surgical team; 60 points each"
+  },
+  "table": {
+   "kind": "place",
+   "plain": "operating table"
+  },
+  "surgical_team": {
+   "kind": "staff_whole",
+   "plain": "indivisible surgical team"
+  },
+  "cc_bed": {
+   "kind": "place",
+   "plain": "critical care bed or ITU bay"
+  },
+  "ventilator": {
+   "kind": "equipment",
+   "plain": "ventilator, counted across the facility"
+  },
+  "cc_nurse": {
+   "kind": "staff_points",
+   "plain": "critical care nurse; 60 points each"
+  },
+  "ward_bed": {
+   "kind": "place",
+   "plain": "ward or observation bed"
+  },
+  "ward_nurse": {
+   "kind": "staff_points",
+   "plain": "ward nurse; 60 points each"
+  },
+  "couch": {
+   "kind": "place",
+   "plain": "minor treatment couch"
+  },
+  "medic": {
+   "kind": "staff_whole",
+   "plain": "medic giving minor treatment"
+  },
+  "platform_cc_place": {
+   "kind": "platform_place",
+   "plain": "critical care place on an evacuation platform"
+  },
+  "platform_stretcher_place": {
+   "kind": "platform_place",
+   "plain": "stretcher place"
+  },
+  "platform_seat": {
+   "kind": "platform_place",
+   "plain": "sitting place"
+  }
+ },
+ "module_kinds": [
+  "resuscitation",
+  "theatre",
+  "critical_care",
+  "ward",
+  "minor_treatment",
+  "out_door"
+ ],
+ "mechanisms": [
+  "surgery",
+  "critical care ventilated",
+  "step from ventilated to not ventilated",
+  "ward",
+  "observation with escalation",
+  "minor treatment",
+  "return to theatre",
+  "intervention alongside a bed",
+  "drawn deterioration",
+  "drawn improvement",
+  "priority change",
+  "packaging dependency 0",
+  "packaging dependency 1",
+  "packaging dependency 2",
+  "packaging dependency 3",
+  "need the 1/1/0 cannot meet"
+ ],
+ "state": {
+  "fields": {
+   "priority": {
+    "values": [
+     "T1",
+     "T2",
+     "T3"
+    ],
+    "changes": "order of grants in every queue (table, critical care bed, airway doctor, ventilator, platform place); never the size of a bill after arrival"
+   },
+   "dependency": {
+    "values": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "changes": "nursing points, ventilator and doctor cover (3 only), packaging bill, transfer class; 3 means ventilated, so there is no separate ventilated field"
+   },
+   "fit_to_move": {
+    "values": [
+     "no",
+     "yes"
+    ],
+    "changes": "whether packaging may be requested and whether a holding policy may cut the route"
+   },
+   "disposition": {
+    "values": [
+     "undecided",
+     "evacuate",
+     "return to duty"
+    ],
+    "changes": "leaving route: platform place, or collection"
+   },
+   "route": {
+    "values": "ordered remaining needs",
+    "changes": "the next request; drawn events may insert or remove needs"
+   }
+  },
+  "derived_not_stored": {
+   "transfer_class": "dependency 3 or 2 critical care place, 1 stretcher, 0 sitting"
+  },
+  "care_clock_rule": "A stage's care clock counts minutes from that stage's grant while the patient holds its bill. It pauses while the patient is away in theatre. Minutes before the grant never count, and no transition reads a waiting time.",
+  "transitions": {
+   "intubated": {
+    "field": "dependency",
+    "from": "0-2",
+    "to": "3",
+    "cause": "a",
+    "by": "advanced_airway completes (or surgery completes for a patient drawn ventilated)",
+    "effect": "ventilator holding starts; airway_doctor cover 15 points; nursing rises to 60 points; transfer class critical care place; fit_to_move set to no",
+    "chance_source": "no source: planner placeholder"
+   },
+   "operated": {
+    "field": "fit_to_move",
+    "from": "any",
+    "to": "no",
+    "cause": "a",
+    "by": "index_surgery or return_to_theatre completes",
+    "effect": "settle clock restarts; packaging cannot start; route advances to the next need",
+    "chance_source": "no source: planner placeholder"
+   },
+   "extubated": {
+    "field": "dependency",
+    "from": "3",
+    "to": "2",
+    "cause": "b",
+    "by": "ventilated minutes of care completed at dependency 3",
+    "effect": "ventilator and doctor cover released; nursing falls from 60 to 30 points; same bed",
+    "chance_source": "no source: planner placeholder"
+   },
+   "stepped_down": {
+    "field": "dependency",
+    "from": "2",
+    "to": "1",
+    "cause": "b",
+    "by": "critical care minutes of care completed",
+    "effect": "next need becomes ward; nursing falls to 10 points times the ward dependency multiplier; transfer class stretcher",
+    "chance_source": "no source: planner placeholder"
+   },
+   "settled": {
+    "field": "fit_to_move",
+    "from": "no",
+    "to": "yes",
+    "cause": "b",
+    "by": "settle minutes of care since the last intubated, operated or deteriorated",
+    "effect": "packaging may be requested; a holding policy may now cut the route to leave",
+    "chance_source": "no source: planner placeholder"
+   },
+   "care_complete": {
+    "field": "route",
+    "from": "ward or observation or minor first",
+    "to": "leave first",
+    "cause": "b",
+    "by": "the stage's minutes of care completed",
+    "effect": "next need is leave by disposition: platform place by dependency, or collection",
+    "chance_source": "no source: planner placeholder"
+   },
+   "deteriorated": {
+    "field": "priority,route,fit_to_move",
+    "from": "T2 or T1; cc not ventilated",
+    "to": "T1; advanced_airway inserted; no",
+    "cause": "c",
+    "by": "drawn once at a drawn point of the dependency 2 stay",
+    "effect": "queues at T1 for airway_doctor and ventilator at the bedside; on completion 'intubated' applies; ventilated minutes added to the stay",
+    "chance_source": "no source: planner placeholder"
+   },
+   "escalated": {
+    "field": "priority,route,dependency",
+    "from": "T3; observation",
+    "to": "T1; critical care then leave; 2",
+    "cause": "c",
+    "by": "drawn once at a drawn point of the observation stay",
+    "effect": "queues at T1 for a cc_bed; observation bed kept until granted (blocked); a share then draws advanced_airway; need 'neurosurgery' is offered nowhere so the route is cut to package and send on",
+    "chance_source": "MYRDDIN 'G1: P(confirmed | gate entry)' and 'G2: P(critical care | confirmed)', borrowed from BT-04 (0.10, 0.80); BT-09 has none"
+   },
+   "improved": {
+    "field": "priority,route",
+    "from": "T1; critical care in route",
+    "to": "T2; critical care removed",
+    "cause": "c",
+    "by": "drawn once when resuscitation completes",
+    "effect": "queues at T2 for the table; any critical care reservation is released; next need after surgery is ward",
+    "chance_source": "no source: planner placeholder"
+   },
+   "resolved": {
+    "field": "disposition",
+    "from": "undecided",
+    "to": "return to duty",
+    "cause": "c",
+    "by": "drawn at the end of observation (complement of escalated)",
+    "effect": "leaves by collection, no platform place",
+    "chance_source": "MYRDDIN 'RTD share' of BT-04 (0.90)"
+   },
+   "released": {
+    "field": "disposition",
+    "from": "undecided",
+    "to": "return to duty or evacuate sitting",
+    "cause": "a",
+    "by": "minor_treatment completes",
+    "effect": "couch released at collection or loading; sitting place if evacuated",
+    "chance_source": "no source: planner placeholder"
+   },
+   "policy_cut": {
+    "field": "route",
+    "from": "any",
+    "to": "leave first; unmet needs recorded",
+    "cause": "b",
+    "by": "fit_to_move is yes and care at this level has reached the planner's holding limit, or the next need is not offered",
+    "effect": "remaining needs go on the leaving record; packaging at the current dependency",
+    "chance_source": "no source: planner placeholder"
+   }
+  }
+ },
+ "interventions": {
+  "resuscitation": {
+   "class": "STAGE",
+   "families": [
+    "INT-01",
+    "INT-02",
+    "INT-04",
+    "INT-06",
+    "INT-12",
+    "INT-03 basic"
+   ],
+   "plain": "Trauma team in a bay. The leader, not the bay, is the scarce item.",
+   "draws": [
+    {
+     "resource": "resus_bay",
+     "units": 1,
+     "note": ""
+    },
+    {
+     "resource": "resus_lead",
+     "units": "60 if T1 else 30",
+     "note": ""
+    },
+    {
+     "resource": "resus_nurse",
+     "units": "60 if T1 else 30",
+     "note": ""
+    }
+   ],
+   "minutes": {
+    "T1": 40,
+    "other": 20
+   },
+   "minutes_source": "no source: bench placeholder (bench/settings.py)",
+   "where": [
+    "resuscitation"
+   ],
+   "patient_bed_held_meanwhile": "n/a: the bay is the bed",
+   "moves_patient": true,
+   "can_run_while_patient_waits_for_something_else": false,
+   "recurs": null,
+   "on_complete": [],
+   "if_absent": "skip (done upstream)"
+  },
+  "advanced_airway": {
+   "class": "EVENT",
+   "families": [
+    "INT-03 advanced",
+    "INT-10 anaesthesia"
+   ],
+   "plain": "Intubation outside theatre. In theatre it is inside the surgery bill.",
+   "draws": [
+    {
+     "resource": "airway_doctor",
+     "units": 60,
+     "note": ""
+    },
+    {
+     "resource": "ventilator",
+     "units": 1,
+     "note": "kept afterwards as the ventilation holding"
+    }
+   ],
+   "minutes": 20,
+   "minutes_source": "no source: planner placeholder; storyboard B line 44 shows 10",
+   "where": [
+    "resuscitation",
+    "critical_care",
+    "ward"
+   ],
+   "patient_bed_held_meanwhile": true,
+   "moves_patient": false,
+   "can_run_while_patient_waits_for_something_else": true,
+   "recurs": null,
+   "on_complete": [
+    "intubated"
+   ]
+  },
+  "index_surgery": {
+   "class": "EVENT",
+   "families": [
+    "INT-14",
+    "INT-10 anaesthesia"
+   ],
+   "plain": "First operation. The place left behind is released at the grant.",
+   "draws": [
+    {
+     "resource": "table",
+     "units": 1,
+     "note": ""
+    },
+    {
+     "resource": "surgical_team",
+     "units": 1,
+     "note": ""
+    },
+    {
+     "resource": "cc_bed",
+     "units": "1 reserved if critical care is in the route",
+     "note": ""
+    },
+    {
+     "resource": "ventilator",
+     "units": "1 reserved if drawn ventilated and none held",
+     "note": ""
+    }
+   ],
+   "minutes": "per type",
+   "minutes_source": "MYRDDIN 'Table min'",
+   "where": [
+    "theatre"
+   ],
+   "patient_bed_held_meanwhile": false,
+   "moves_patient": true,
+   "can_run_while_patient_waits_for_something_else": false,
+   "recurs": null,
+   "on_complete": [
+    "operated"
+   ]
+  },
+  "return_to_theatre": {
+   "class": "EVENT",
+   "families": [
+    "INT-15",
+    "INT-10 anaesthesia"
+   ],
+   "plain": "Planned second operation. The critical care bed is kept, shown as reserved; its nurse points and doctor cover are released while away; the ventilator goes with the patient.",
+   "draws": [
+    {
+     "resource": "table",
+     "units": 1,
+     "note": ""
+    },
+    {
+     "resource": "surgical_team",
+     "units": 1,
+     "note": ""
+    }
+   ],
+   "minutes": "per type, full table length",
+   "minutes_source": "MYRDDIN 'Re-look share (of cases; second table at full length)'",
+   "where": [
+    "theatre"
+   ],
+   "patient_bed_held_meanwhile": true,
+   "moves_patient": true,
+   "can_run_while_patient_waits_for_something_else": false,
+   "recurs": null,
+   "on_complete": [
+    "operated"
+   ],
+   "due_after_minutes_of_critical_care": 1440,
+   "due_source": "no source: planner placeholder; journeys line 42 says 24 to 48 h; storyboard B line 58"
+  },
+  "sedated_dressing": {
+   "class": "EVENT",
+   "families": [
+    "INT-10 procedural sedation",
+    "INT-17 burn dressing"
+   ],
+   "plain": "Burn or complex dressing under sedation at the bedside. Draws an anaesthetist the bed's bill does not.",
+   "draws": [
+    {
+     "resource": "airway_doctor",
+     "units": 60,
+     "note": ""
+    },
+    {
+     "resource": "cc_nurse|ward_nurse",
+     "units": "raised to 120 points for the duration",
+     "note": "nurse kind of the module the bed is in"
+    }
+   ],
+   "minutes": 60,
+   "minutes_source": "no source: planner placeholder; journeys line 142 'dressing-anaesthesia minutes to-pin'",
+   "where": [
+    "critical_care",
+    "ward"
+   ],
+   "patient_bed_held_meanwhile": true,
+   "moves_patient": false,
+   "can_run_while_patient_waits_for_something_else": true,
+   "recurs": {
+    "every_minutes": 2880,
+    "source": "no source: planner placeholder"
+   },
+   "on_complete": []
+  },
+  "packaging": {
+   "class": "EVENT",
+   "families": [
+    "INT-18 transfer readiness"
+   ],
+   "plain": "Preparing for transfer, then a 15 minute handover. Needs fit_to_move yes and a platform place.",
+   "draws": [
+    {
+     "resource": "airway_doctor",
+     "units": "30 at dependency 3, else 0",
+     "note": ""
+    },
+    {
+     "resource": "cc_nurse|ward_nurse",
+     "units": "raised to 60 points at dependency 1 or 2",
+     "note": ""
+    },
+    {
+     "resource": "platform_cc_place|platform_stretcher_place|platform_seat",
+     "units": "1 by dependency, reserved before packaging starts",
+     "note": ""
+    }
+   ],
+   "minutes": {
+    "dep0": 10,
+    "dep1": 15,
+    "dep2": 45,
+    "dep3": 45
+   },
+   "minutes_source": "no source: bench placeholder (bench/settings.py)",
+   "where": [
+    "resuscitation",
+    "critical_care",
+    "ward",
+    "minor_treatment"
+   ],
+   "patient_bed_held_meanwhile": true,
+   "moves_patient": false,
+   "can_run_while_patient_waits_for_something_else": false,
+   "recurs": null,
+   "on_complete": [
+    "care_complete"
+   ],
+   "handover_minutes": 15,
+   "requires": {
+    "fit_to_move": "yes"
+   }
+  },
+  "minor_treatment": {
+   "class": "EVENT",
+   "families": [
+    "INT-17 minor procedure",
+    "INT-01",
+    "INT-10 analgesia"
+   ],
+   "plain": "Assess, treat, decide.",
+   "draws": [
+    {
+     "resource": "couch",
+     "units": 1,
+     "note": ""
+    },
+    {
+     "resource": "medic",
+     "units": 1,
+     "note": ""
+    }
+   ],
+   "minutes": 30,
+   "minutes_source": "storyboard E lines 142-143 (assessment 0-10, wound care 10-30)",
+   "where": [
+    "minor_treatment"
+   ],
+   "patient_bed_held_meanwhile": "n/a: the couch is the place",
+   "moves_patient": true,
+   "can_run_while_patient_waits_for_something_else": false,
+   "recurs": null,
+   "on_complete": [
+    "released"
+   ]
+  },
+  "ventilation": {
+   "class": "HOLDING",
+   "families": [
+    "INT-05 mechanical"
+   ],
+   "plain": "Starts at intubated, ends at extubated or loading.",
+   "draws": [
+    {
+     "resource": "ventilator",
+     "units": 1,
+     "note": ""
+    },
+    {
+     "resource": "airway_doctor",
+     "units": 15,
+     "note": "cover, 1 doctor to 4; none while in theatre"
+    }
+   ],
+   "minutes": "until extubated or loaded",
+   "minutes_source": "n/a",
+   "where": [
+    "resuscitation",
+    "critical_care",
+    "ward"
+   ],
+   "patient_bed_held_meanwhile": true,
+   "moves_patient": false,
+   "can_run_while_patient_waits_for_something_else": true,
+   "recurs": null,
+   "on_complete": []
+  },
+  "nursing_care": {
+   "class": "HOLDING",
+   "families": [
+    "INT-16",
+    "INT-01",
+    "INT-09",
+    "INT-11",
+    "INT-17 routine dressing"
+   ],
+   "plain": "A bed and a share of a nurse. Routine dressings are already inside the ward dependency multiplier.",
+   "draws": [
+    {
+     "resource": "cc_bed|ward_bed",
+     "units": 1,
+     "note": ""
+    },
+    {
+     "resource": "cc_nurse|ward_nurse",
+     "units": "by dependency: 3 = 60, 2 = 30, 1 = 10 x ward dependency multiplier",
+     "note": ""
+    }
+   ],
+   "minutes": "per type: stay minutes",
+   "minutes_source": "MYRDDIN 'Stay critical care d', 'Stay ward d', 'Obs bed-days', 'Ward dependency x'",
+   "where": [
+    "critical_care",
+    "ward"
+   ],
+   "patient_bed_held_meanwhile": true,
+   "moves_patient": false,
+   "can_run_while_patient_waits_for_something_else": true,
+   "recurs": null,
+   "on_complete": [
+    "extubated",
+    "stepped_down",
+    "care_complete"
+   ]
+  }
+ },
+ "families": {
+  "INT-01": {
+   "class": "NOTE",
+   "landing": "inside every nursing and resuscitation bill; reassessment is where a drawn change is recorded"
+  },
+  "INT-02": {
+   "class": "INSIDE A STAGE",
+   "landing": "resuscitation"
+  },
+  "INT-03": {
+   "class": "EVENT",
+   "landing": "advanced variant only: advanced_airway; basic variant inside resuscitation"
+  },
+  "INT-04": {
+   "class": "INSIDE A STAGE",
+   "landing": "resuscitation; done by the team already billed"
+  },
+  "INT-05": {
+   "class": "HOLDING",
+   "landing": "mechanical ventilation: ventilation. Oxygen LATER: litres per minute as a bill item on ventilation"
+  },
+  "INT-06": {
+   "class": "INSIDE A STAGE",
+   "landing": "resuscitation"
+  },
+  "INT-07": {
+   "class": "LATER",
+   "landing": "units as extra bill items on resuscitation, index_surgery, return_to_theatre and the first critical care day"
+  },
+  "INT-08": {
+   "class": "NOTE",
+   "landing": "a drug given; nothing countable here"
+  },
+  "INT-09": {
+   "class": "NOTE",
+   "landing": "inside nursing; a warmer count could attach to nursing_care LATER"
+  },
+  "INT-10": {
+   "class": "EVENT",
+   "landing": "outside theatre only: advanced_airway and sedated_dressing; in theatre inside the surgery bill; analgesia is a NOTE"
+  },
+  "INT-11": {
+   "class": "NOTE",
+   "landing": "inside nursing"
+  },
+  "INT-12": {
+   "class": "INSIDE A STAGE",
+   "landing": "resuscitation"
+  },
+  "INT-13": {
+   "class": "LATER",
+   "landing": "imaging as an event alongside the resuscitation bay (scanner, radiographer); laboratory as bill items"
+  },
+  "INT-14": {
+   "class": "EVENT",
+   "landing": "index_surgery"
+  },
+  "INT-15": {
+   "class": "EVENT",
+   "landing": "return_to_theatre"
+  },
+  "INT-16": {
+   "class": "HOLDING",
+   "landing": "nursing_care"
+  },
+  "INT-17": {
+   "class": "INSIDE A STAGE",
+   "landing": "routine dressing inside nursing_care (MYRDDIN 'Ward dependency x' already prices it); minor procedure is minor_treatment; burn dressing under sedation is sedated_dressing"
+  },
+  "INT-18": {
+   "class": "EVENT",
+   "landing": "transfer readiness only: packaging; functional and duty review are NOTES"
+  }
+ },
+ "types": [
+  {
+   "id": "D1",
+   "name": "Blast polytrauma: the full chain",
+   "storyboard": "B",
+   "bands": [
+    "BT-03",
+    "BT-05a",
+    "BT-05b"
+   ],
+   "arrival": {
+    "priority": "T1",
+    "dependency": 2,
+    "fit_to_move": "no",
+    "disposition": "evacuate"
+   },
+   "timeline": [
+    {
+     "do": "resuscitation",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 40,
+     "minutes_source": "no source: bench placeholder (bench/settings.py)",
+     "events": [
+      {
+       "do": "advanced_airway",
+       "share": 0.25,
+       "share_source": "no source: planner placeholder (T_types: 0.5 ventilated x 0.5 airway before theatre)"
+      }
+     ],
+     "transitions": [
+      "intubated"
+     ]
+    },
+    {
+     "do": "index_surgery",
+     "share": 1.0,
+     "share_source": "'P(surgery)'",
+     "minutes": 150,
+     "minutes_source": "'Table min' BT-03",
+     "events": [],
+     "transitions": [
+      "operated",
+      "intubated"
+     ]
+    },
+    {
+     "do": "nursing_care",
+     "share": 0.9,
+     "share_source": "'P(critical care)' BT-03",
+     "minutes": 2880,
+     "minutes_source": "'Stay critical care d' BT-03 = 4 d, half ventilated (no source: planner placeholder)",
+     "events": [
+      {
+       "do": "ventilation",
+       "share": 0.5,
+       "share_source": "no source: planner placeholder"
+      },
+      {
+       "do": "return_to_theatre",
+       "share": 1.0,
+       "share_source": "'Re-look share' BT-03"
+      }
+     ],
+     "transitions": [
+      "extubated",
+      "settled"
+     ],
+     "level": 3
+    },
+    {
+     "do": "nursing_care",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 2880,
+     "minutes_source": "remainder of 'Stay critical care d'",
+     "events": [],
+     "transitions": [
+      "stepped_down"
+     ],
+     "level": 2
+    },
+    {
+     "do": "nursing_care",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 8640,
+     "minutes_source": "'Stay ward d' BT-03 = 6",
+     "events": [],
+     "transitions": [
+      "care_complete"
+     ],
+     "level": 1,
+     "nursing_multiplier": 1.0
+    },
+    {
+     "do": "packaging",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 15,
+     "minutes_source": "no source: bench placeholder (bench/settings.py)",
+     "events": [],
+     "transitions": []
+    }
+   ],
+   "branches": [
+    {
+     "at": "door",
+     "what": "critical care or not",
+     "chance": 0.9,
+     "source": "'P(critical care)'"
+    },
+    {
+     "at": "door",
+     "what": "ventilated",
+     "chance": 0.5,
+     "source": "no source: planner placeholder"
+    },
+    {
+     "at": "any",
+     "what": "policy_cut",
+     "chance": "facility policy",
+     "source": "facility file"
+    }
+   ],
+   "leaves_with": "dependency 1, stretcher; or dependency 3 or 2, critical care place, if cut by policy",
+   "mechanisms": [
+    "surgery",
+    "critical care ventilated",
+    "step from ventilated to not ventilated",
+    "ward",
+    "return to theatre",
+    "intervention alongside a bed",
+    "packaging dependency 1",
+    "packaging dependency 3",
+    "need the 1/1/0 cannot meet"
+   ]
+  },
+  {
+   "id": "D2",
+   "name": "Cavity wound that worsens after surgery",
+   "storyboard": "C (shape only; C is authored on BT-03)",
+   "bands": [
+    "BT-01b"
+   ],
+   "arrival": {
+    "priority": "T1",
+    "dependency": 2,
+    "fit_to_move": "no",
+    "disposition": "evacuate"
+   },
+   "timeline": [
+    {
+     "do": "resuscitation",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 40,
+     "minutes_source": "no source: bench placeholder (bench/settings.py)",
+     "events": [],
+     "transitions": []
+    },
+    {
+     "do": "index_surgery",
+     "share": 0.9,
+     "share_source": "'P(surgery)'",
+     "minutes": 120,
+     "minutes_source": "'Table min' BT-01b",
+     "events": [],
+     "transitions": [
+      "operated"
+     ]
+    },
+    {
+     "do": "nursing_care",
+     "share": 0.7,
+     "share_source": "'P(critical care)'",
+     "minutes": 3600,
+     "minutes_source": "'Stay critical care d' BT-01b = 2.5",
+     "events": [
+      {
+       "do": "advanced_airway",
+       "share": 0.2,
+       "share_source": "no source: planner placeholder",
+       "when": "on deteriorated"
+      },
+      {
+       "do": "ventilation",
+       "share": 0.2,
+       "share_source": "no source: planner placeholder"
+      },
+      {
+       "do": "return_to_theatre",
+       "share": 1.0,
+       "share_source": "'Re-look share' BT-01b"
+      }
+     ],
+     "transitions": [
+      "deteriorated",
+      "intubated",
+      "extubated",
+      "settled",
+      "stepped_down"
+     ],
+     "level": 2
+    },
+    {
+     "do": "nursing_care",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 5760,
+     "minutes_source": "'Stay ward d' BT-01b = 4",
+     "events": [],
+     "transitions": [
+      "care_complete"
+     ],
+     "level": 1,
+     "nursing_multiplier": 1.0
+    },
+    {
+     "do": "packaging",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 45,
+     "minutes_source": "no source: bench placeholder (bench/settings.py)",
+     "events": [],
+     "transitions": []
+    }
+   ],
+   "branches": [
+    {
+     "at": "critical care, not ventilated",
+     "what": "deteriorated",
+     "chance": 0.2,
+     "source": "no source: planner placeholder",
+     "adds_ventilated_minutes": 1440
+    }
+   ],
+   "leaves_with": "dependency 2, critical care place, if cut by policy; else stretcher",
+   "mechanisms": [
+    "surgery",
+    "drawn deterioration",
+    "priority change",
+    "intervention alongside a bed",
+    "return to theatre",
+    "packaging dependency 2"
+   ]
+  },
+  {
+   "id": "D3",
+   "name": "Limb gunshot wound waiting for the table",
+   "storyboard": "D",
+   "bands": [
+    "BT-01a"
+   ],
+   "arrival": {
+    "priority": "T2",
+    "dependency": 1,
+    "fit_to_move": "no",
+    "disposition": "evacuate"
+   },
+   "timeline": [
+    {
+     "do": "resuscitation",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 20,
+     "minutes_source": "no source: bench placeholder (bench/settings.py)",
+     "events": [],
+     "transitions": []
+    },
+    {
+     "do": "index_surgery",
+     "share": 0.9,
+     "share_source": "'P(surgery)'",
+     "minutes": 60,
+     "minutes_source": "'Table min' BT-01a; storyboard D line 119",
+     "events": [],
+     "transitions": [
+      "operated"
+     ]
+    },
+    {
+     "do": "nursing_care",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 4320,
+     "minutes_source": "'Stay ward d' BT-01a = 3",
+     "events": [],
+     "transitions": [
+      "settled",
+      "care_complete"
+     ],
+     "level": 1,
+     "nursing_multiplier": 1.0
+    },
+    {
+     "do": "packaging",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 15,
+     "minutes_source": "no source: bench placeholder (bench/settings.py)",
+     "events": [],
+     "transitions": []
+    }
+   ],
+   "branches": [
+    {
+     "at": "door",
+     "what": "no surgery",
+     "chance": 0.1,
+     "source": "1 - 'P(surgery)'"
+    }
+   ],
+   "leaves_with": "dependency 1, stretcher",
+   "mechanisms": [
+    "surgery",
+    "ward",
+    "packaging dependency 1",
+    "need the 1/1/0 cannot meet"
+   ]
+  },
+  {
+   "id": "D4",
+   "name": "Blunt polytrauma that settles",
+   "storyboard": "A",
+   "bands": [
+    "BT-17b"
+   ],
+   "arrival": {
+    "priority": "T1 (share 0.5) else T2",
+    "priority_source": "'T1 reception share' BT-17b",
+    "dependency": 2,
+    "fit_to_move": "no",
+    "disposition": "evacuate"
+   },
+   "timeline": [
+    {
+     "do": "resuscitation",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 40,
+     "minutes_source": "no source: bench placeholder (bench/settings.py)",
+     "events": [],
+     "transitions": [
+      "improved"
+     ]
+    },
+    {
+     "do": "index_surgery",
+     "share": 0.6,
+     "share_source": "'P(surgery)'",
+     "minutes": 120,
+     "minutes_source": "'Table min' BT-17b",
+     "events": [],
+     "transitions": [
+      "operated"
+     ]
+    },
+    {
+     "do": "nursing_care",
+     "share": 0.5,
+     "share_source": "'P(critical care)'",
+     "minutes": 4320,
+     "minutes_source": "'Stay critical care d' BT-17b = 3",
+     "events": [],
+     "transitions": [
+      "settled",
+      "stepped_down"
+     ],
+     "level": 2
+    },
+    {
+     "do": "nursing_care",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 7200,
+     "minutes_source": "'Stay ward d' BT-17b = 5",
+     "events": [],
+     "transitions": [
+      "care_complete"
+     ],
+     "level": 1,
+     "nursing_multiplier": 1.0
+    },
+    {
+     "do": "packaging",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 15,
+     "minutes_source": "no source: bench placeholder (bench/settings.py)",
+     "events": [],
+     "transitions": []
+    }
+   ],
+   "branches": [
+    {
+     "at": "end of resuscitation, T1 arrivals",
+     "what": "improved",
+     "chance": 0.3,
+     "source": "no source: planner placeholder"
+    }
+   ],
+   "leaves_with": "dependency 1, stretcher",
+   "mechanisms": [
+    "surgery",
+    "drawn improvement",
+    "priority change",
+    "ward",
+    "packaging dependency 1"
+   ]
+  },
+  {
+   "id": "D5",
+   "name": "Major burns",
+   "storyboard": "none (journey 4)",
+   "bands": [
+    "BT-15a",
+    "BT-15b"
+   ],
+   "arrival": {
+    "priority": "T1",
+    "dependency": 2,
+    "fit_to_move": "no",
+    "disposition": "evacuate"
+   },
+   "timeline": [
+    {
+     "do": "resuscitation",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 40,
+     "minutes_source": "no source: bench placeholder (bench/settings.py)",
+     "events": [],
+     "transitions": []
+    },
+    {
+     "do": "index_surgery",
+     "share": 1.0,
+     "share_source": "'P(surgery)'",
+     "minutes": 105,
+     "minutes_source": "'Table min' BT-15a 90, BT-15b 120",
+     "events": [],
+     "transitions": [
+      "operated"
+     ]
+    },
+    {
+     "do": "nursing_care",
+     "share": 0.82,
+     "share_source": "'P(critical care)' 0.75, 0.9",
+     "minutes": 5040,
+     "minutes_source": "'Stay critical care d' 3 to 4",
+     "events": [
+      {
+       "do": "sedated_dressing",
+       "share": 1.0,
+       "share_source": "no source: planner placeholder"
+      },
+      {
+       "do": "return_to_theatre",
+       "share": 0.5,
+       "share_source": "'Re-look share'"
+      }
+     ],
+     "transitions": [
+      "settled",
+      "stepped_down"
+     ],
+     "level": 2
+    },
+    {
+     "do": "nursing_care",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 1800,
+     "minutes_source": "'Stay ward d' 1 to 1.5",
+     "events": [
+      {
+       "do": "sedated_dressing",
+       "share": 1.0,
+       "share_source": "no source: planner placeholder"
+      }
+     ],
+     "transitions": [
+      "care_complete"
+     ],
+     "level": 1,
+     "nursing_multiplier": 2.25,
+     "nursing_multiplier_source": "'Ward dependency x' 2, 2.5"
+    },
+    {
+     "do": "packaging",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 45,
+     "minutes_source": "no source: bench placeholder (bench/settings.py)",
+     "events": [],
+     "transitions": []
+    }
+   ],
+   "branches": [],
+   "leaves_with": "dependency 2, critical care place, when cut by policy ('move early', journey 4); else stretcher",
+   "mechanisms": [
+    "surgery",
+    "intervention alongside a bed",
+    "return to theatre",
+    "packaging dependency 2"
+   ]
+  },
+  {
+   "id": "D6",
+   "name": "Head injury under observation",
+   "storyboard": "F",
+   "bands": [
+    "BT-09 (gate shares borrowed from BT-04)"
+   ],
+   "arrival": {
+    "priority": "T3",
+    "dependency": 1,
+    "fit_to_move": "yes",
+    "disposition": "undecided"
+   },
+   "timeline": [
+    {
+     "do": "nursing_care",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 720,
+     "minutes_source": "'Stay ward d' BT-09 = 0.5",
+     "events": [],
+     "transitions": [
+      "escalated",
+      "resolved",
+      "care_complete"
+     ],
+     "level": 1,
+     "nursing_multiplier": 1.0,
+     "as_need": "observation"
+    },
+    {
+     "do": "nursing_care",
+     "share": 0.08,
+     "share_source": "G1 x G2",
+     "minutes": "until packaged",
+     "minutes_source": "no source: planner placeholder",
+     "events": [
+      {
+       "do": "advanced_airway",
+       "share": 0.5,
+       "share_source": "no source: planner placeholder",
+       "when": "on escalated"
+      },
+      {
+       "do": "ventilation",
+       "share": 0.5,
+       "share_source": "no source: planner placeholder"
+      }
+     ],
+     "transitions": [
+      "intubated",
+      "policy_cut"
+     ],
+     "level": 2,
+     "only_if": "escalated"
+    },
+    {
+     "do": "packaging",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 45,
+     "minutes_source": "no source: bench placeholder (bench/settings.py)",
+     "events": [],
+     "transitions": [],
+     "only_if": "escalated"
+    }
+   ],
+   "branches": [
+    {
+     "at": "observation",
+     "what": "escalated",
+     "chance": 0.1,
+     "source": "'G1' BT-04"
+    },
+    {
+     "at": "escalated",
+     "what": "needs critical care",
+     "chance": 0.8,
+     "source": "'G2' BT-04"
+    },
+    {
+     "at": "end of observation",
+     "what": "resolved",
+     "chance": 0.9,
+     "source": "'RTD share' BT-04"
+    }
+   ],
+   "leaves_with": "return to duty by collection; or dependency 3 or 2, critical care place, unmet need 'neurosurgery'",
+   "mechanisms": [
+    "observation with escalation",
+    "drawn deterioration",
+    "drawn improvement",
+    "priority change",
+    "intervention alongside a bed",
+    "packaging dependency 3",
+    "need the 1/1/0 cannot meet"
+   ]
+  },
+  {
+   "id": "D7",
+   "name": "Minor wound",
+   "storyboard": "E",
+   "bands": [
+    "BT-19"
+   ],
+   "arrival": {
+    "priority": "T3",
+    "dependency": 0,
+    "fit_to_move": "yes",
+    "disposition": "undecided"
+   },
+   "timeline": [
+    {
+     "do": "minor_treatment",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 30,
+     "minutes_source": "storyboard E lines 142-143",
+     "events": [],
+     "transitions": [
+      "released"
+     ]
+    },
+    {
+     "do": "packaging",
+     "share": 1.0,
+     "share_source": "",
+     "minutes": 10,
+     "minutes_source": "no source: bench placeholder (bench/settings.py)",
+     "events": [],
+     "transitions": [],
+     "only_if": "evacuate"
+    }
+   ],
+   "branches": [
+    {
+     "at": "end of minor treatment",
+     "what": "return to duty",
+     "chance": 0.7,
+     "source": "no source: bench placeholder (bench/settings.py)"
+    }
+   ],
+   "leaves_with": "return to duty by collection, or dependency 0, sitting place",
+   "mechanisms": [
+    "minor treatment",
+    "packaging dependency 0",
+    "need the 1/1/0 cannot meet"
+   ]
+  }
+ ],
+ "hand_case": {
+  "role2_reference": {
+   "facility": "Role 2 reference",
+   "policy": "full stays (no holding limit); settle 240; reserve critical care before surgery",
+   "capacity": {
+    "resus_bay": 2,
+    "resus_lead": 60,
+    "resus_nurse": 120,
+    "airway_doctor": 60,
+    "table": 1,
+    "surgical_team": 1,
+    "cc_bed": 2,
+    "ventilator": 2,
+    "cc_nurse": 120,
+    "ward_bed": 16,
+    "ward_nurse": 180,
+    "platform_stretcher_place": 2
+   },
+   "draws": "D1: critical care yes, ventilated yes, airway before theatre yes, return to theatre yes",
+   "intervals": [
+    {
+     "resource": "resus_bay",
+     "units": 1,
+     "from": 0,
+     "to": 40,
+     "class": "working",
+     "why": "resuscitation"
+    },
+    {
+     "resource": "resus_bay",
+     "units": 1,
+     "from": 40,
+     "to": 55,
+     "class": "turnaround",
+     "why": "bay reset"
+    },
+    {
+     "resource": "resus_lead",
+     "units": 60,
+     "from": 0,
+     "to": 40,
+     "class": "working",
+     "why": "resuscitation"
+    },
+    {
+     "resource": "resus_nurse",
+     "units": 60,
+     "from": 0,
+     "to": 40,
+     "class": "working",
+     "why": "resuscitation"
+    },
+    {
+     "resource": "airway_doctor",
+     "units": 60,
+     "from": 0,
+     "to": 20,
+     "class": "working",
+     "why": "advanced_airway"
+    },
+    {
+     "resource": "airway_doctor",
+     "units": 15,
+     "from": 20,
+     "to": 40,
+     "class": "working",
+     "why": "ventilation cover in the bay"
+    },
+    {
+     "resource": "ventilator",
+     "units": 1,
+     "from": 0,
+     "to": 3220,
+     "class": "working",
+     "why": "advanced_airway then ventilation"
+    },
+    {
+     "resource": "table",
+     "units": 1,
+     "from": 40,
+     "to": 190,
+     "class": "working",
+     "why": "index_surgery"
+    },
+    {
+     "resource": "table",
+     "units": 1,
+     "from": 190,
+     "to": 220,
+     "class": "turnaround",
+     "why": "table reset"
+    },
+    {
+     "resource": "surgical_team",
+     "units": 1,
+     "from": 40,
+     "to": 190,
+     "class": "working",
+     "why": "index_surgery"
+    },
+    {
+     "resource": "cc_bed",
+     "units": 1,
+     "from": 40,
+     "to": 190,
+     "class": "reserved",
+     "why": "reserved before surgery"
+    },
+    {
+     "resource": "cc_bed",
+     "units": 1,
+     "from": 190,
+     "to": 1630,
+     "class": "working",
+     "why": "critical care, dependency 3"
+    },
+    {
+     "resource": "cc_nurse",
+     "units": 60,
+     "from": 190,
+     "to": 1630,
+     "class": "working",
+     "why": "1 to 1"
+    },
+    {
+     "resource": "airway_doctor",
+     "units": 15,
+     "from": 190,
+     "to": 1630,
+     "class": "working",
+     "why": "ventilation cover"
+    },
+    {
+     "resource": "table",
+     "units": 1,
+     "from": 1630,
+     "to": 1780,
+     "class": "working",
+     "why": "return_to_theatre"
+    },
+    {
+     "resource": "table",
+     "units": 1,
+     "from": 1780,
+     "to": 1810,
+     "class": "turnaround",
+     "why": "table reset"
+    },
+    {
+     "resource": "surgical_team",
+     "units": 1,
+     "from": 1630,
+     "to": 1780,
+     "class": "working",
+     "why": "return_to_theatre"
+    },
+    {
+     "resource": "cc_bed",
+     "units": 1,
+     "from": 1630,
+     "to": 1780,
+     "class": "reserved",
+     "why": "kept while the patient is in theatre"
+    },
+    {
+     "resource": "cc_bed",
+     "units": 1,
+     "from": 1780,
+     "to": 3220,
+     "class": "working",
+     "why": "critical care, dependency 3"
+    },
+    {
+     "resource": "cc_nurse",
+     "units": 60,
+     "from": 1780,
+     "to": 3220,
+     "class": "working",
+     "why": "1 to 1"
+    },
+    {
+     "resource": "airway_doctor",
+     "units": 15,
+     "from": 1780,
+     "to": 3220,
+     "class": "working",
+     "why": "ventilation cover"
+    },
+    {
+     "resource": "cc_bed",
+     "units": 1,
+     "from": 3220,
+     "to": 6100,
+     "class": "working",
+     "why": "critical care, dependency 2"
+    },
+    {
+     "resource": "cc_nurse",
+     "units": 30,
+     "from": 3220,
+     "to": 6100,
+     "class": "working",
+     "why": "1 to 2"
+    },
+    {
+     "resource": "cc_bed",
+     "units": 1,
+     "from": 6100,
+     "to": 6130,
+     "class": "turnaround",
+     "why": "bed reset"
+    },
+    {
+     "resource": "ward_bed",
+     "units": 1,
+     "from": 6100,
+     "to": 14770,
+     "class": "working",
+     "why": "ward, then packaging and handover"
+    },
+    {
+     "resource": "ward_nurse",
+     "units": 10,
+     "from": 6100,
+     "to": 14740,
+     "class": "working",
+     "why": "1 to 6"
+    },
+    {
+     "resource": "ward_nurse",
+     "units": 60,
+     "from": 14740,
+     "to": 14755,
+     "class": "working",
+     "why": "packaging"
+    },
+    {
+     "resource": "ward_nurse",
+     "units": 10,
+     "from": 14755,
+     "to": 14770,
+     "class": "working",
+     "why": "handover"
+    },
+    {
+     "resource": "platform_stretcher_place",
+     "units": 1,
+     "from": 14740,
+     "to": 14770,
+     "class": "reserved",
+     "why": "place held from the request to loading"
+    }
+   ],
+   "patient_place": [
+    [
+     "resus_bay",
+     0,
+     40
+    ],
+    [
+     "table",
+     40,
+     190
+    ],
+    [
+     "cc_bed",
+     190,
+     1630
+    ],
+    [
+     "table",
+     1630,
+     1780
+    ],
+    [
+     "cc_bed",
+     1780,
+     3220
+    ],
+    [
+     "cc_bed",
+     3220,
+     6100
+    ],
+    [
+     "ward_bed",
+     6100,
+     14770
+    ]
+   ],
+   "state_log": [
+    [
+     0,
+     "arrives: T1, dependency 2, fit no, evacuate"
+    ],
+    [
+     20,
+     "intubated: dependency 3"
+    ],
+    [
+     190,
+     "operated: settle clock starts"
+    ],
+    [
+     430,
+     "settled: fit yes"
+    ],
+    [
+     1630,
+     "return to theatre granted: fit no at its end"
+    ],
+    [
+     1780,
+     "operated: settle clock restarts"
+    ],
+    [
+     2020,
+     "settled: fit yes"
+    ],
+    [
+     3220,
+     "extubated: dependency 2 (2,880 ventilated minutes of care: 190-1630 and 1780-3220)"
+    ],
+    [
+     6100,
+     "stepped_down: dependency 1"
+    ],
+    [
+     14740,
+     "care_complete: 8,640 ward minutes"
+    ],
+    [
+     14770,
+     "loaded: stretcher, no unmet need"
+    ]
+   ],
+   "expected_totals": {
+    "table": {
+     "working": 300,
+     "turnaround": 60
+    },
+    "surgical_team": {
+     "working": 300
+    },
+    "cc_bed": {
+     "working": 5760,
+     "reserved": 300,
+     "turnaround": 30
+    },
+    "ventilator": {
+     "working": 3220
+    },
+    "ward_bed": {
+     "working": 8670
+    },
+    "resus_bay": {
+     "working": 40,
+     "turnaround": 15
+    }
+   },
+   "blocked_minutes": 0
+  },
+  "one_one_zero": {
+   "facility": "1/1/0",
+   "policy": "no resuscitation (skipped: done upstream); send on when fit to move; settle 240; reserve the ITU bay and ventilator before surgery",
+   "assumption": "surgical team for the bill = two surgeons and one anaesthetist; the second anaesthetist is the airway_doctor (60 points); one ITU nurse (concept section 9)",
+   "capacity": {
+    "table": 1,
+    "surgical_team": 1,
+    "cc_bed": 1,
+    "ventilator": 1,
+    "cc_nurse": 60,
+    "airway_doctor": 60,
+    "platform_cc_place": 1
+   },
+   "draws": "D1: critical care yes, ventilated yes (intubated on the table, inside the surgery bill)",
+   "intervals": [
+    {
+     "resource": "table",
+     "units": 1,
+     "from": 0,
+     "to": 150,
+     "class": "working",
+     "why": "index_surgery"
+    },
+    {
+     "resource": "table",
+     "units": 1,
+     "from": 150,
+     "to": 180,
+     "class": "turnaround",
+     "why": "table reset"
+    },
+    {
+     "resource": "surgical_team",
+     "units": 1,
+     "from": 0,
+     "to": 150,
+     "class": "working",
+     "why": "index_surgery"
+    },
+    {
+     "resource": "cc_bed",
+     "units": 1,
+     "from": 0,
+     "to": 150,
+     "class": "reserved",
+     "why": "reserved before surgery"
+    },
+    {
+     "resource": "ventilator",
+     "units": 1,
+     "from": 0,
+     "to": 150,
+     "class": "reserved",
+     "why": "reserved before surgery"
+    },
+    {
+     "resource": "cc_bed",
+     "units": 1,
+     "from": 150,
+     "to": 450,
+     "class": "working",
+     "why": "critical care, then packaging and handover"
+    },
+    {
+     "resource": "cc_bed",
+     "units": 1,
+     "from": 450,
+     "to": 480,
+     "class": "turnaround",
+     "why": "bay reset"
+    },
+    {
+     "resource": "ventilator",
+     "units": 1,
+     "from": 150,
+     "to": 450,
+     "class": "working",
+     "why": "ventilation until loaded"
+    },
+    {
+     "resource": "cc_nurse",
+     "units": 60,
+     "from": 150,
+     "to": 450,
+     "class": "working",
+     "why": "1 to 1"
+    },
+    {
+     "resource": "airway_doctor",
+     "units": 15,
+     "from": 150,
+     "to": 390,
+     "class": "working",
+     "why": "ventilation cover"
+    },
+    {
+     "resource": "airway_doctor",
+     "units": 30,
+     "from": 390,
+     "to": 435,
+     "class": "working",
+     "why": "packaging"
+    },
+    {
+     "resource": "airway_doctor",
+     "units": 15,
+     "from": 435,
+     "to": 450,
+     "class": "working",
+     "why": "cover during handover"
+    },
+    {
+     "resource": "platform_cc_place",
+     "units": 1,
+     "from": 390,
+     "to": 450,
+     "class": "reserved",
+     "why": "place held from the request to loading"
+    }
+   ],
+   "patient_place": [
+    [
+     "table",
+     0,
+     150
+    ],
+    [
+     "cc_bed",
+     150,
+     450
+    ]
+   ],
+   "state_log": [
+    [
+     0,
+     "arrives: T1, dependency 2, fit no, evacuate; route resolved to surgery, critical care, leave"
+    ],
+    [
+     150,
+     "operated and intubated: dependency 3; settle clock starts"
+    ],
+    [
+     390,
+     "settled: fit yes; policy_cut: route is leave"
+    ],
+    [
+     435,
+     "packaged"
+    ],
+    [
+     450,
+     "loaded: critical care place; unmet: 5,520 critical care minutes, return to theatre, 8,640 ward minutes"
+    ]
+   ],
+   "expected_totals": {
+    "table": {
+     "working": 150,
+     "turnaround": 30
+    },
+    "cc_bed": {
+     "working": 300,
+     "reserved": 150,
+     "turnaround": 30
+    },
+    "ventilator": {
+     "working": 300,
+     "reserved": 150
+    }
+   },
+   "blocked_minutes": 0,
+   "consequence": "The bay and ventilator are not free to reserve until minute 480, so the next such patient's surgery cannot be granted before 480: the table works 150 minutes in 480 (31%)."
+  }
+ },
+ "types_left_as_rows": "the other tonight's types (T_types.json T07 to T12) stay as data rows; they add no mechanism"
+}

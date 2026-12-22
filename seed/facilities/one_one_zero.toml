@@ -1,0 +1,37 @@
+# 1/1/0: one table, one ITU bay, nothing else (owner's ruling 7).
+# Every number is a placeholder until sourced.
+name      = "1/1/0"
+catalogue = "lite-1"
+
+[door_in]
+stream  = "surgical_only"        # arrival stream, by name; casualties a day is set on the run
+accepts = ["surgical"]           # patient groups this facility receives
+# No resuscitation here: a casualty waits aboard until the table is free. That wait is counted.
+
+[[module]]
+kind  = "theatre"
+name  = "theatre"
+places = 1                       # tables
+staff = { surgical_team = 1 }    # one indivisible unit
+team_is = ["trauma and orthopaedic surgeon", "general surgeon", "anaesthetist"]   # label only
+turnaround_min = 30
+
+[[module]]
+kind  = "critical_care"
+name  = "itu bay"
+places = 1
+ventilators = 1
+staff = { nurse = 1, doctor = 1 }           # doctor = the second anaesthetist (reading to confirm)
+patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, nurse_ward_care = 2, doctor_cover = 4, doctor_packaging = 2 }
+stands_in_for = ["ward"]                    # the bay may hold a patient who needs only ward care
+turnaround_min = 30
+
+[policy]
+holding_h     = { critical_care = 12 }      # longer need than this: nominated for evacuation on entry
+fit_to_move_h = 4                           # settling time after the last operation
+
+[[platform]]
+name = "ambulance"
+count = 2
+round_trip_h = 3
+places = { critical_care = 1, stretcher = 2, sitting = 0 }   # carried per trip; brings its own staff

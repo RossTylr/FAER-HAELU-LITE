@@ -1,0 +1,112 @@
+# HAELU-lite hand case 01: a 1/1/0 with three surgical casualties.
+# Purpose: the first case the engine must reproduce. The owner writes the expected timeline BEFORE any code.
+# Every number is a placeholder. Source marks: M = MYRDDIN workbook cell, N = MYRDDIN narrative (figure authored),
+# P = planner placeholder with no source.
+name = "01_110"
+
+# ---------------------------------------------------------------- the facility (owner's rulings, 15 Dec 2026)
+[facility]
+name = "1/1/0"                     # one table, one ITU bay, nothing else; surgical casualties only
+
+[[facility.module]]
+kind = "theatre"
+places = 1
+staff = { surgical_team = 1 }      # one indivisible unit
+turnaround_min = 30                # P
+
+[[facility.module]]
+kind = "critical_care"
+name = "itu bay"
+places = 1
+ventilators = 1
+staff = { nurse = 1, doctor = 1 }  # TO CONFIRM: nurse count; doctor taken as the second anaesthetist
+patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, doctor_cover = 4, doctor_packaging = 2 }   # P
+stands_in_for = ["ward"]
+turnaround_min = 30                # P
+
+[facility.policy]
+fit_to_move_min = 240              # P: settling time after the last operation
+send_on_when_fit = true            # no need is held here longer than it takes to be fit to move
+surgery_reserves_itu_bay = true    # TO CONFIRM: surgery does not start until the bay is reserved
+
+[[facility.platform]]
+name = "ambulance"
+count = 2
+round_trip_min = 180               # P
+places = { critical_care = 1, stretcher = 2 }
+
+# ---------------------------------------------------------------- the casualties (all draws fixed by hand)
+[[casualty]]
+id = "A"
+type = "D1 blast polytrauma"       # storyboard B; bands BT-03, BT-05a/b
+arrives_min = 0
+arrives_resuscitated = true        # no resuscitation at a 1/1/0
+priority = "T1"
+surgery_min = 150                  # M: 'Table min' BT-03
+ventilated_after_surgery = true    # P
+critical_care_need_min = 5760      # M: 'Stay critical care d' BT-03 = 4 d
+ward_need_min = 8640               # M: 'Stay ward d' BT-03 = 6 d
+return_to_theatre_due_min = 1440   # N: "24 to 48 h"; will not fall due here if sent on when fit
+packaging_min = 45                 # P
+handover_min = 15                  # P
+
+[[casualty]]
+id = "B"
+type = "D3 limb gunshot wound"     # storyboard D; band BT-01a
+arrives_min = 30
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 60                   # M: 'Table min' BT-01a
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 4320               # M: 'Stay ward d' BT-01a = 3 d; the ITU bay stands in
+packaging_min = 15                 # P
+handover_min = 15                  # P
+
+[[casualty]]
+id = "C"
+type = "D1 blast polytrauma"
+arrives_min = 60
+arrives_resuscitated = true
+priority = "T1"                    # arrives after B but outranks B in the queue for the table
+surgery_min = 150
+ventilated_after_surgery = false   # P: critical care, not ventilated
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15                 # P
+handover_min = 15                  # P
+
+# ---------------------------------------------------------------- expected timeline
+# One row per holding: who, what, units, from, to, class (working | blocked | reserved | turnaround).
+# Casualty A alone is a DRAFT from the clinical seat (checked for capacity and totals, not by the owner).
+# B and C are left for the owner: they decide who gets the table at minute 180, what waits aboard, and what the
+# bay is doing while A is packaged. Overwrite A's rows if they are wrong.
+
+[[expected]]   # DRAFT
+casualty = "A"
+rows = [
+  ["table",            1,  0,   150, "working"],
+  ["surgical_team",    1,  0,   150, "working"],
+  ["itu bay",          1,  0,   150, "reserved"],
+  ["ventilator",       1,  0,   150, "reserved"],
+  ["table",            1,  150, 180, "turnaround"],
+  ["itu bay",          1,  150, 450, "working"],
+  ["ventilator",       1,  150, 450, "working"],
+  ["nurse points",     60, 150, 450, "working"],
+  ["doctor points",    15, 150, 390, "working"],
+  ["doctor points",    30, 390, 435, "working"],     # packaging
+  ["doctor points",    15, 435, 450, "working"],     # handover
+  ["platform critical care place", 1, 390, 450, "reserved"],
+  ["itu bay",          1,  450, 480, "turnaround"],
+]
+state = [[150, "ventilated"], [390, "fit to move; nominated to leave"], [450, "loaded; leaves with unmet: remaining critical care, return to theatre, ward"]]
+
+[[expected]]   # FOR THE OWNER
+casualty = "B"
+rows = []
+state = []
+
+[[expected]]   # FOR THE OWNER
+casualty = "C"
+rows = []
+state = []

@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(python3 scripts/ledger.py clear-halt*)",
+      "Bash(python scripts/ledger.py clear-halt*)",
+      "Bash(python3 scripts/gates.py * --record*)",
+      "Bash(python3 scripts/evaluate.py --pin*)",
+      "Edit(/cases/**)",
+      "Edit(/scripts/**)",
+      "Edit(/turns.toml)",
+      "Edit(/kit.toml)",
+      "Edit(/ratchet.json)",
+      "Edit(/.claude/**)"
+    ]
+  }
+}

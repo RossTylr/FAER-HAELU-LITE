@@ -1,0 +1,14 @@
+{
+"types": {
+ "cc_only": {"prio": 1, "s": {"dep": 2}, "route": [
+  {"kind": "bay", "on": [{"at": 0, "iv": "resus", "dur": 30}, {"at": 0, "iv": "airway"}]},
+  {"kind": "cc", "care": 1800, "on": [
+   {"at": 900, "if": ["dep", 3], "sets": {"dep": 2}, "label": "extubated"},
+   {"at": 1800, "sets": {"dep": 1}, "label": "steps down to ward level"}]},
+  {"kind": "ward", "care": 1440},
+  {"kind": "platform", "pre": ["package", "handover"], "time": 180}]},
+ "ward_only": {"prio": 2, "s": {"dep": 1}, "route": [
+  {"kind": "bay", "on": [{"at": 0, "iv": "resus", "dur": 20}]},
+  {"kind": "ward", "care": 2000},
+  {"kind": "platform", "pre": ["package", "handover"], "time": 180}]}}
+}

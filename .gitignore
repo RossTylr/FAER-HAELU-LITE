@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+scratch/
+viewer/.uploaded.json
+.claude/settings.local.json
+.venv/

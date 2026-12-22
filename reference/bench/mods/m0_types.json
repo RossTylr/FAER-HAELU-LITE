@@ -1,0 +1,14 @@
+{
+"types": {
+ "surg_vent": {"prio": 1, "s": {"dep": 2}, "route": [
+  {"kind": "table", "ahead": 1, "on": [{"at": 0, "iv": "surgery", "dur": 150, "with": 1, "sets": {"dep": 3}}]},
+  {"kind": "cc", "care": 14400, "until": ["since_op", 240], "on": [
+   {"at": 1250, "if": ["dep", 3], "sets": {"dep": 2}, "label": "extubated"},
+   {"at": 1440, "iv": "rtt", "dur": 120, "label": "return to theatre"},
+   {"at": 5760, "sets": {"dep": 1}, "label": "steps down to ward level"}]},
+  {"kind": "platform", "gate": ["since_op", 240], "pre": ["package", "handover"], "time": 180}]},
+ "surg_limb": {"prio": 2, "s": {"dep": 1}, "route": [
+  {"kind": "table", "ahead": 1, "on": [{"at": 0, "iv": "surgery", "dur": 60, "with": 1}]},
+  {"kind": "cc", "care": 4320, "until": ["since_op", 240]},
+  {"kind": "platform", "gate": ["since_op", 240], "pre": ["package", "handover"], "time": 180}]}}
+}

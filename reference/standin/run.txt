@@ -1,0 +1,84 @@
+== 1 HARNESS
+grid cases: 9216 | distinct reference outputs: 1056
+REFERENCE sha256 (pin this): 8300e9d9016b0057
+cases with a NEGATIVE amount in a bill: 1152
+cases with NEGATIVE remaining critical care in onward: 1536
+ventilated cases whose onward class is 'stretcher': 1536
+
+== 2 EXTRACTION (each step: one more facet from data, rest from the old route)
+step 1 sequence and timers | step code lines: 6 | data lines this step: 13 | data cumulative: 13 | IDENTICAL on 9216
+step 2 place holdings | step code lines: 9 | data lines this step: 11 | data cumulative: 24 | IDENTICAL on 9216
+step 3 staff draws by lookup | step code lines: 9 | data lines this step: 17 | data cumulative: 41 | IDENTICAL on 9216
+step 4 bills | step code lines: 4 | data lines this step: 6 | data cumulative: 47 | IDENTICAL on 9216
+step 5 onward record | step code lines: 2 | data lines this step: 7 | data cumulative: 54 | IDENTICAL on 9216
+TABLES is plain data: json round-trip equal: True
+name grep (case-insensitive, substring) in interp.py -> none
+name grep (case-insensitive, substring) in interp_changed.py -> none
+name grep (case-insensitive, substring) in check.py -> none
+name grep (case-insensitive, substring) in sim.py -> none
+name grep (case-insensitive, substring) in shapes.py -> none
+
+== 3 RULE CHANGES, BOTH WAYS
+(a) care clocks keep running, due repeat asks again
+   (i) hard-coded route(): lines added/rewritten 18, removed/replaced 11
+   (ii) TABLES: lines added/rewritten 19, removed/replaced 7 | generic compiler: added 9, replaced 2
+(b) brings_ventilator
+   (i) hard-coded route(): lines added/rewritten 3, removed/replaced 0
+   (ii) TABLES: lines added/rewritten 4, removed/replaced 0 | generic compiler: added 0, replaced 0
+changes OFF, hard-coded vs REFERENCE: 9216 identical of 9216
+changes OFF, data vs REFERENCE: 9216 identical of 9216
+changes ON care_runs=True brings_ventilator=True: data vs hard-coded identical on 9216 of 9216; differ from REFERENCE: 9216
+changes ON care_runs=False brings_ventilator=False: data vs hard-coded identical on 9216 of 9216; differ from REFERENCE: 4608
+changes ON care_runs=True brings_ventilator=False: data vs hard-coded identical on 9216 of 9216; differ from REFERENCE: 9216
+names in the changed generic compiler: none
+
+-- hand case 02_held, casualty A, on the STAND-IN one-patient executor (not the real engine)
+today (both OFF), vehicle free | hard-coded and data records equal: True
+   steps: entry@0 operate@0 finished@150 admit@150 table_ready@180 fit@390 package@390 handover@435 exit@450 bay_ready@480 returned@630
+   ventilator: [('reserved', 0, 150), ('working', 150, 450)] | held at end: []
+   leaves with: {'critical': 5520, 'ward': 8640, 'repeat_after_care': 1200, 'class': 'critical_care'}
+today (both OFF), vehicle from 7000 | hard-coded and data records equal: True
+   steps: entry@0 operate@0 finished@150 admit@150 table_ready@180 fit@390 package@7000 handover@7045 exit@7060 bay_ready@7090 returned@7240
+   ventilator: [('reserved', 0, 150), ('working', 150, 7060)] | held at end: []
+   leaves with: {'critical': 5520, 'ward': 8640, 'repeat_after_care': 1200, 'class': 'critical_care'}
+on_time, platform brings ventilator | hard-coded and data records equal: True
+   steps: entry@0 operate@0 finished@150 admit@150 table_ready@180 fit@390 package@390 handover@435 exit@450 bay_ready@480 returned@630
+   ventilator: [('reserved', 0, 150), ('working', 150, 450)] | held at end: []
+   leaves with: {'critical': 5460, 'ward': 8640, 'repeat_after_care': 1140, 'class': 'critical_care', 'care_minutes': 300}
+on_time, node ventilator | hard-coded and data records equal: True
+   steps: entry@0 operate@0 finished@150 admit@150 table_ready@180 fit@390 package@390 handover@435 exit@450 bay_ready@480 returned@630
+   ventilator: [('reserved', 0, 150), ('working', 150, 630)] | held at end: []
+   leaves with: {'critical': 5460, 'ward': 8640, 'repeat_after_care': 1140, 'class': 'critical_care', 'care_minutes': 300}
+held to 7000 | hard-coded and data records equal: True
+   steps: entry@0 operate@0 finished@150 admit@150 table_ready@180 fit@390 due@1590 reoperate@1590 finished@1740 admit@1740 table_ready@1770 fit@1980 package@7000 handover@7045 exit@7060 bay_ready@7090 returned@7240
+   ventilator: [('reserved', 0, 150), ('working', 150, 1590), ('reserved', 1590, 1740), ('working', 1740, 7060)] | held at end: []
+   leaves with: {'critical': 0, 'ward': 7640, 'repeat_after_care': -5320, 'class': 'critical_care', 'care_minutes': 6760}
+repeat due (10) before the table reset (30) ends: entry@0 operate@0 finished@150 admit@150 due@160 reoperate@160 table_ready@180 finished@310 | table: [('working', 0, 150), ('turnaround', 150, 160), ('working', 160, 180), ('turnaround', 310, 340)]
+
+== 4 CHECKER (raw tables + record; backward lookup, conservation, bill bound) and the hand anchor
+plans with packing points BELOW cover points (medical=(15,0)): 17 of 62 sampled runs break a law; first: ('L3 took more than its bill', 150, 'admit', 'doctor', 15)
+all other plans:
+clean, changes OFF: runs with a law violation 0 of 376 | hand rows of 01_110 A not reproduced: 0 of 13
+clean, both changes ON: runs with a law violation 0 of 376
+ENGINE executor never frees one pool                 table-derived laws: CAUGHT | hand anchor: CAUGHT
+ENGINE executor records blocked as working           table-derived laws: CAUGHT | hand anchor: missed
+ENGINE executor fires timers one minute late         table-derived laws: missed | hand anchor: CAUGHT
+ENGINE compiler drops the last edit of each action   table-derived laws: CAUGHT | hand anchor: CAUGHT
+ENGINE compiler adds a unit to staff holdings        table-derived laws: CAUGHT | hand anchor: CAUGHT
+TABLE handover keeps the packaging nurse figure      table-derived laws: missed | hand anchor: missed
+TABLE exit row forgets to free the nurse             table-derived laws: CAUGHT | hand anchor: CAUGHT
+TABLE admit marks the bay reserved, not working      table-derived laws: missed | hand anchor: CAUGHT
+TABLE fit timer reads the trip time, not settle      table-derived laws: missed | hand anchor: CAUGHT
+TABLE package bill omits the vehicle                 table-derived laws: CAUGHT | hand anchor: missed
+
+== 5 A SECOND DEPARTMENT IN SERIES, DATA ONLY (compiler, executor and checker files untouched)
+rows added: 2 steps, 1 bill, 1 edit, 1 changed request = 5 data lines; code lines changed: 0; source hash 19b8981271b6 == 19b8981271b6
+runs with a law violation: 0 of 188
+casualty A, table busy until 90: entry@0 resus@0 resus_done@20 operate@90 finished@240 | resus bay: [('working', 0, 20), ('blocked', 20, 90)]
+
+== 6 SIZE (non-blank, non-comment lines)
+original flow.py: 85 lines reported; transcription of route() body: 43
+interp.py (value + route_from_data + imports): 36 | after the rule changes: 43
+tables.py data: 58 | after the rule changes: 74
+route_changed.py route(): 53
+check.py: 43 | sim.py stand-in executor: 77 | shapes.py: 14

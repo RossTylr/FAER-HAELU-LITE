@@ -1,0 +1,23 @@
+{
+"res": {
+ "bay": {"place": 1, "n": 2, "turn": 15},
+ "resus_nurse": {"n": 2, "pts": 60},
+ "em_doc": {"n": 1, "pts": 60}},
+"standing": [
+ {"kind": "bay", "when": {"dep": 3}, "place": {"bay": 1}, "bill": {"resus_nurse": 60, "vent": 1}, "level": "L3"},
+ {"kind": "bay", "when": {}, "place": {"bay": 1}, "bill": {"resus_nurse": 30}, "level": "L1"}],
+"ivs": {
+ "resus": {"bill": {"em_doc": 30}, "dur": ["step"], "required": 1},
+ "airway": {"bill": {"cc_doc": 60}, "dur": 20, "sets": {"dep": 3}, "required": 1}},
+"types": {
+ "surg_raw": {"prio": 1, "s": {"dep": 2}, "route": [
+  {"kind": "bay", "on": [{"at": 0, "iv": "resus", "dur": 40}]},
+  {"kind": "table", "ahead": 1, "on": [{"at": 0, "iv": "surgery", "dur": 120, "with": 1}]},
+  {"kind": "cc", "care": 6000, "until": ["since_op", 240]},
+  {"kind": "platform", "pre": ["package", "handover"], "time": 180}]},
+ "surg_raw_airway": {"prio": 1, "s": {"dep": 2}, "route": [
+  {"kind": "bay", "on": [{"at": 0, "iv": "resus", "dur": 40}, {"at": 0, "iv": "airway"}]},
+  {"kind": "table", "ahead": 1, "on": [{"at": 0, "iv": "surgery", "dur": 150, "with": 1}]},
+  {"kind": "cc", "care": 9000, "until": ["since_op", 240], "on": [{"at": 1250, "if": ["dep", 3], "sets": {"dep": 2}, "label": "extubated"}]},
+  {"kind": "platform", "pre": ["package", "handover"], "time": 180}]}}
+}

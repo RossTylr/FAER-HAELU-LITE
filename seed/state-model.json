@@ -1,0 +1,1245 @@
+{
+ "note": "HAELU-lite state model, re-proposed by the clinical seat, 19 December 2026. Flow and capacity only. No outcome claim. Every number is a placeholder.",
+ "source_marks": {
+  "M": "MYRDDIN workbook cell",
+  "N": "MYRDDIN narrative; figure authored",
+  "P": "planner placeholder, no source"
+ },
+ "resources": {
+  "resus_bay": {
+   "kind": "place",
+   "plain": "resuscitation bay"
+  },
+  "resus_lead": {
+   "kind": "staff_points",
+   "plain": "emergency medicine medical officer leading resuscitation; 60 points each; shared across bays"
+  },
+  "resus_nurse": {
+   "kind": "staff_points",
+   "plain": "resuscitation nurse; 60 points each"
+  },
+  "table": {
+   "kind": "place",
+   "plain": "operating table with its anaesthetic machine and monitor"
+  },
+  "surgical_team": {
+   "kind": "staff_whole",
+   "plain": "indivisible surgical team; includes the anaesthetist who gives the anaesthetic"
+  },
+  "cc_bed": {
+   "kind": "place",
+   "plain": "critical care bed or ITU bay"
+  },
+  "ventilator": {
+   "kind": "equipment",
+   "plain": "node ventilator, counted across the facility"
+  },
+  "cc_nurse": {
+   "kind": "staff_points",
+   "plain": "critical care nurse; 60 points each"
+  },
+  "cc_doctor": {
+   "kind": "staff_points",
+   "plain": "covering doctor of the critical care module (at a 1/1/0 the second anaesthetist, if the owner rules him outside the team); 60 points each; shared across bays"
+  },
+  "ward_bed": {
+   "kind": "place",
+   "plain": "ward bed"
+  },
+  "ward_nurse": {
+   "kind": "staff_points",
+   "plain": "ward nurse; 60 points each"
+  },
+  "holding_place": {
+   "kind": "place",
+   "plain": "evacuation holding place for patients at dependency 0 or 1"
+  },
+  "transfer_set": {
+   "kind": "equipment",
+   "plain": "one transfer set: transport ventilator, transport monitor, pumps and oxygen cylinders, counted as one item. A facility may declare its ventilators transfer-capable, in which case a ventilator serves as the set"
+  },
+  "platform_cc_place": {
+   "kind": "platform_place",
+   "plain": "critical care place on a platform"
+  },
+  "platform_stretcher_place": {
+   "kind": "platform_place",
+   "plain": "stretcher place"
+  },
+  "platform_seat": {
+   "kind": "platform_place",
+   "plain": "sitting place"
+  },
+  "escort_doctor": {
+   "kind": "role",
+   "plain": "doctor escorting in transit; supplied by the platform class, or by the node as cc_doctor 60 points",
+   "node_supplies_as": {
+    "resource": "cc_doctor",
+    "units": 60,
+    "class": "working",
+    "who": "node",
+    "src": "P"
+   }
+  },
+  "escort_nurse": {
+   "kind": "role",
+   "plain": "nurse or paramedic escorting in transit; supplied by the platform class, or by the node as cc_nurse 60 points",
+   "node_supplies_as": {
+    "resource": "cc_nurse",
+    "units": 60,
+    "class": "working",
+    "who": "node",
+    "src": "P"
+   }
+  }
+ },
+ "state_fields": {
+  "priority": {
+   "values": [
+    "T1",
+    "T2",
+    "T3"
+   ],
+   "plain": "place in every queue. Fixed at the door unless a drawn event changes it. Never changes a bill.",
+   "changes": "queue order only",
+   "src": "P"
+  },
+  "dependency": {
+   "values": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "plain": {
+    "0": "ward patient",
+    "1": "enhanced ward patient: more nursing, no critical care bed",
+    "2": "critical care, breathing for themselves",
+    "3": "ventilated"
+   },
+   "changes": "the standing need row; packaging bill; platform place class; escort",
+   "note": "One number is enough for the first build. 3 means ventilated and nothing else; no kit for other organ support exists at these nodes, so a second 'organ support' fact would change no bill. Sedated, one-to-one observation and isolation are not fields: the first two are a type's nursing multiplier at its level; isolation is a place kind to attach later.",
+   "src": "P"
+  },
+  "fit_to_move": {
+   "values": [
+    "no",
+    "yes"
+   ],
+   "plain": "settled enough since the last operation or emergency airway to be packaged",
+   "changes": "whether packaging may be requested; whether the holding policy may cut the route",
+   "src": "P"
+  },
+  "packaged": {
+   "values": [
+    "no",
+    "yes"
+   ],
+   "plain": "in transfer configuration: on the transfer set, on a stretcher, escort named. NEW field.",
+   "changes": "standing need switches ventilator for transfer_set; gates loading; set only while a platform place is reserved",
+   "src": "P"
+  },
+  "disposition": {
+   "values": [
+    "undecided",
+    "evacuate",
+    "return to duty"
+   ],
+   "plain": "how the patient leaves",
+   "changes": "platform place or collection",
+   "src": "P"
+  },
+  "route": {
+   "values": "ordered remaining needs, including any intervention still owed",
+   "plain": "what the patient still needs, in order",
+   "changes": "the next request; a drawn event may insert or remove an item",
+   "src": "P"
+  },
+  "care_received": {
+   "values": "minutes, one counter per dependency level, plus one counter since the last operation",
+   "plain": "minutes during which the standing need was met in full, anywhere, by anyone (bay staff, the surgical team on the table, a platform escort)",
+   "changes": "evaluates every care-received trigger; capped per node by holding_capability_min",
+   "src": "P"
+  }
+ },
+ "derived_not_stored": {
+  "platform_place_class": "dependency 3 or 2: platform_cc_place; 1: platform_stretcher_place; 0: platform_seat or stretcher",
+  "ventilated": "dependency == 3",
+  "support_provider": "NOT patient state: it is a property of each holding (who and what is meeting the need); it is written to the leaving record"
+ },
+ "standing_need": {
+  "resus_bay": {
+   "0": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "resus_bay",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "resus_lead",
+      "units": 30,
+      "who": "emergency medicine medical officer",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "resus_nurse",
+      "units": 30,
+      "who": "resuscitation nurse",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": ""
+   },
+   "1": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "resus_bay",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "resus_lead",
+      "units": 30,
+      "who": "emergency medicine medical officer",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "resus_nurse",
+      "units": 30,
+      "who": "resuscitation nurse",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": ""
+   },
+   "2": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "resus_bay",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "resus_lead",
+      "units": 60,
+      "who": "emergency medicine medical officer",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "resus_nurse",
+      "units": 60,
+      "who": "resuscitation nurse",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": ""
+   },
+   "3": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "resus_bay",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "resus_lead",
+      "units": 60,
+      "who": "emergency medicine medical officer",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "resus_nurse",
+      "units": 60,
+      "who": "resuscitation nurse",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "ventilator",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "cc_doctor",
+      "units": 15,
+      "who": "anaesthetist or critical care doctor, within call",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": "The leader leads; the ventilated patient's airway and ventilator are the anaesthetist's."
+   }
+  },
+  "table_during_surgery": {
+   "0": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "table",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "M"
+     },
+     {
+      "resource": "surgical_team",
+      "units": 1,
+      "who": "whole team; the team's anaesthetist meets the standing need",
+      "class": "working",
+      "src": "M"
+     }
+    ],
+    "note": "Met entirely by the surgical team: its anaesthetist and the table's own anaesthetic machine. No node ventilator, nurse or covering doctor is drawn. If the patient will leave the table at dependency 3, a cc_bed and ventilator may be held as RESERVED under facility policy; reserved is not working."
+   },
+   "1": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "table",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "M"
+     },
+     {
+      "resource": "surgical_team",
+      "units": 1,
+      "who": "whole team; the team's anaesthetist meets the standing need",
+      "class": "working",
+      "src": "M"
+     }
+    ],
+    "note": "Met entirely by the surgical team: its anaesthetist and the table's own anaesthetic machine. No node ventilator, nurse or covering doctor is drawn. If the patient will leave the table at dependency 3, a cc_bed and ventilator may be held as RESERVED under facility policy; reserved is not working."
+   },
+   "2": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "table",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "M"
+     },
+     {
+      "resource": "surgical_team",
+      "units": 1,
+      "who": "whole team; the team's anaesthetist meets the standing need",
+      "class": "working",
+      "src": "M"
+     }
+    ],
+    "note": "Met entirely by the surgical team: its anaesthetist and the table's own anaesthetic machine. No node ventilator, nurse or covering doctor is drawn. If the patient will leave the table at dependency 3, a cc_bed and ventilator may be held as RESERVED under facility policy; reserved is not working."
+   },
+   "3": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "table",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "M"
+     },
+     {
+      "resource": "surgical_team",
+      "units": 1,
+      "who": "whole team; the team's anaesthetist meets the standing need",
+      "class": "working",
+      "src": "M"
+     }
+    ],
+    "note": "Met entirely by the surgical team: its anaesthetist and the table's own anaesthetic machine. No node ventilator, nurse or covering doctor is drawn. If the patient will leave the table at dependency 3, a cc_bed and ventilator may be held as RESERVED under facility policy; reserved is not working."
+   }
+  },
+  "table_after_surgery_waiting": {
+   "0": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "table",
+      "units": 1,
+      "who": "-",
+      "class": "blocked",
+      "src": "P"
+     },
+     {
+      "resource": "surgical_team",
+      "units": 1,
+      "who": "the team's anaesthetist (and theatre staff) recover or ventilate the patient on the table",
+      "class": "blocked",
+      "src": "P"
+     }
+    ],
+    "note": "Met entirely by the surgical team: its anaesthetist and the table's own anaesthetic machine. No node ventilator, nurse or covering doctor is drawn. The whole team is blocked because it is indivisible and has no table. care_received RUNS here."
+   },
+   "1": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "table",
+      "units": 1,
+      "who": "-",
+      "class": "blocked",
+      "src": "P"
+     },
+     {
+      "resource": "surgical_team",
+      "units": 1,
+      "who": "the team's anaesthetist (and theatre staff) recover or ventilate the patient on the table",
+      "class": "blocked",
+      "src": "P"
+     }
+    ],
+    "note": "Met entirely by the surgical team: its anaesthetist and the table's own anaesthetic machine. No node ventilator, nurse or covering doctor is drawn. The whole team is blocked because it is indivisible and has no table. care_received RUNS here."
+   },
+   "2": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "table",
+      "units": 1,
+      "who": "-",
+      "class": "blocked",
+      "src": "P"
+     },
+     {
+      "resource": "surgical_team",
+      "units": 1,
+      "who": "the team's anaesthetist (and theatre staff) recover or ventilate the patient on the table",
+      "class": "blocked",
+      "src": "P"
+     }
+    ],
+    "note": "Met entirely by the surgical team: its anaesthetist and the table's own anaesthetic machine. No node ventilator, nurse or covering doctor is drawn. The whole team is blocked because it is indivisible and has no table. care_received RUNS here."
+   },
+   "3": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "table",
+      "units": 1,
+      "who": "-",
+      "class": "blocked",
+      "src": "P"
+     },
+     {
+      "resource": "surgical_team",
+      "units": 1,
+      "who": "the team's anaesthetist (and theatre staff) recover or ventilate the patient on the table",
+      "class": "blocked",
+      "src": "P"
+     }
+    ],
+    "note": "Met entirely by the surgical team: its anaesthetist and the table's own anaesthetic machine. No node ventilator, nurse or covering doctor is drawn. The whole team is blocked because it is indivisible and has no table. care_received RUNS here."
+   }
+  },
+  "cc_bed": {
+   "0": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "cc_bed",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "cc_nurse",
+      "units": 10,
+      "who": "critical care nurse",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": "Bay standing in for a ward."
+   },
+   "1": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "cc_bed",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "cc_nurse",
+      "units": 15,
+      "who": "critical care nurse",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": "Bay standing in for a ward."
+   },
+   "2": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "cc_bed",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "cc_nurse",
+      "units": 30,
+      "who": "critical care nurse, one to two",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "cc_doctor",
+      "units": 10,
+      "who": "covering doctor, within call",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": "Change from the earlier round, which gave a non-ventilated critical care patient no doctor at all."
+   },
+   "3": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "cc_bed",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "ventilator",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "cc_nurse",
+      "units": 60,
+      "who": "critical care nurse, one to one",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "cc_doctor",
+      "units": 15,
+      "who": "covering doctor, within call",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": ""
+   }
+  },
+  "ward_bed": {
+   "0": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "ward_bed",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "ward_nurse",
+      "units": 10,
+      "who": "ward nurse",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": "Multiply nurse points by the type's ward dependency multiplier (M)."
+   },
+   "1": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "ward_bed",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "ward_nurse",
+      "units": 15,
+      "who": "ward nurse",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": "Multiply by the type's multiplier (M)."
+   },
+   "2": {
+    "supportable": false,
+    "bill": [
+     {
+      "resource": "ward_bed",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "ward_nurse",
+      "units": 30,
+      "who": "ward nurse",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "cc_doctor",
+      "units": 10,
+      "who": "covering doctor",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": "A ward cannot be chosen as a destination at 2. This row applies only to a patient whose need rose while already here; they also request a cc_bed."
+   },
+   "3": {
+    "supportable": false,
+    "bill": [
+     {
+      "resource": "ward_bed",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "ventilator",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "ward_nurse",
+      "units": 60,
+      "who": "ward nurse",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "cc_doctor",
+      "units": 60,
+      "who": "the doctor who intubated stays at the bedside",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": "Never a destination. After an emergency airway on the ward the doctor is held whole until a cc_bed is granted."
+   }
+  },
+  "evacuation_holding": {
+   "0": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "holding_place",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "ward_nurse",
+      "units": 10,
+      "who": "holding nurse",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": ""
+   },
+   "1": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "holding_place",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "ward_nurse",
+      "units": 15,
+      "who": "holding nurse",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": ""
+   },
+   "2": {
+    "supportable": false,
+    "bill": [],
+    "note": "Not a place for dependency 2 or 3. They wait for the platform in their own bed, on that bed's row; once packaged=yes at 3 the ventilator in the bill is replaced by transfer_set."
+   },
+   "3": {
+    "supportable": false,
+    "bill": [],
+    "note": "As dependency 2."
+   }
+  },
+  "platform_in_transit": {
+   "0": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "platform_seat",
+      "units": 1,
+      "who": "platform crew",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": "Platform crew only."
+   },
+   "1": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "platform_stretcher_place",
+      "units": 1,
+      "who": "platform crew",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": "Platform crew only."
+   },
+   "2": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "platform_cc_place",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "escort_nurse",
+      "units": 1,
+      "who": "escort: nurse or paramedic",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "transfer_set",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": "Who supplies escort and set is read from the platform class."
+   },
+   "3": {
+    "supportable": true,
+    "bill": [
+     {
+      "resource": "platform_cc_place",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "escort_doctor",
+      "units": 1,
+      "who": "escort: anaesthetist or critical care doctor",
+      "class": "working",
+      "src": "N"
+     },
+     {
+      "resource": "escort_nurse",
+      "units": 1,
+      "who": "escort: nurse or paramedic",
+      "class": "working",
+      "src": "N"
+     },
+     {
+      "resource": "transfer_set",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "note": "N: myrddin_journeys.md lines 27 and 155 name escorting clinicians by acuity; counts authored."
+   }
+  }
+ },
+ "packaged_modifier": {
+  "applies_when": "packaged == yes and dependency == 3",
+  "replace": {
+   "ventilator": "transfer_set"
+  },
+  "skip_if": "facility declares ventilators_transfer_capable",
+  "src": "P"
+ },
+ "interventions": {
+  "advanced_airway": {
+   "plain": "intubation outside theatre",
+   "bill": [
+    {
+     "resource": "cc_doctor",
+     "units": 60,
+     "who": "anaesthetist or critical care doctor; the nurse already at the bedside assists",
+     "class": "working",
+     "src": "P"
+    }
+   ],
+   "minutes": 20,
+   "minutes_src": "P (storyboard B shows 10: N)",
+   "where": [
+    "resus_bay",
+    "cc_bed",
+    "ward_bed",
+    "evacuation_holding"
+   ],
+   "trigger": {
+    "emergency": "drawn at the door, anchored to care_received in a named place",
+    "planned": "entering the leave step, for a type flagged 'ventilate for transfer'"
+   },
+   "required": "emergency: always proceeds as soon as its own bill is free; planned: required before packaging",
+   "must_hold_beforehand": {
+    "emergency": [
+     "its own bill only"
+    ],
+    "planned": [
+     "platform_cc_place reserved",
+     "transfer_set or ventilator"
+    ]
+   },
+   "on_complete": {
+    "dependency": 3,
+    "fit_to_move": "emergency: no, and the since-last-operation counter restarts; planned: unchanged"
+   },
+   "if_consequence_unmet": "state changes anyway; the place's dependency-3 row is requested; every missing item prints as unmet need; the patient holds the place",
+   "pre_empts": "standing cc_doctor cover of other patients in the same module (their cover prints as unmet for the minutes)"
+  },
+  "index_surgery": {
+   "plain": "first operation",
+   "bill": [
+    {
+     "resource": "table",
+     "units": 1,
+     "who": "-",
+     "class": "working",
+     "src": "M"
+    },
+    {
+     "resource": "surgical_team",
+     "units": 1,
+     "who": "whole team",
+     "class": "working",
+     "src": "M"
+    }
+   ],
+   "minutes": "type's table minutes",
+   "minutes_src": "M ('Table min')",
+   "where": [
+    "table_during_surgery"
+   ],
+   "trigger": {
+    "entering": "route step 'surgery' reached"
+   },
+   "required": "required",
+   "must_hold_beforehand": {
+    "policy reserve_before_surgery = bay": [
+     "cc_bed (reserved)",
+     "ventilator (reserved) if leaving at 3"
+    ],
+    "policy = none": [
+     "its own bill only; the patient then waits on table_after_surgery_waiting"
+    ]
+   },
+   "on_complete": {
+    "dependency": "the level drawn at the door for after surgery",
+    "fit_to_move": "no",
+    "care_received.since_last_operation": 0,
+    "route": "surgery removed"
+   }
+  },
+  "return_to_theatre": {
+   "plain": "planned re-look, full table length",
+   "bill": [
+    {
+     "resource": "table",
+     "units": 1,
+     "who": "-",
+     "class": "working",
+     "src": "M"
+    },
+    {
+     "resource": "surgical_team",
+     "units": 1,
+     "who": "whole team",
+     "class": "working",
+     "src": "M"
+    }
+   ],
+   "minutes": "type's table minutes",
+   "minutes_src": "M ('Re-look share ... second table at full length')",
+   "where": [
+    "table_during_surgery"
+   ],
+   "trigger": {
+    "care_received": "since_last_operation reaches 1440",
+    "src": "N ('re-look 24-48 h')"
+   },
+   "required": "facility policy return_to_theatre_here: required | if_still_here | never. Under if_still_here it is never requested once a platform place is reserved, and is carried as owed in the leaving record",
+   "must_hold_beforehand": [
+    "the patient's own bed stays held as reserved; its nurse and cover are released for the operation"
+   ],
+   "on_complete": {
+    "fit_to_move": "no",
+    "care_received.since_last_operation": 0,
+    "route": "return to theatre removed"
+   }
+  },
+  "packaging": {
+   "plain": "making the patient ready to travel: BOTH an intervention (timed staff work) and a change of standing need (packaged = yes)",
+   "bill_by_dependency": {
+    "0": [
+     {
+      "resource": "ward_nurse",
+      "units": 30,
+      "who": "nurse",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "1": [
+     {
+      "resource": "ward_nurse",
+      "units": 60,
+      "who": "nurse",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "2": [
+     {
+      "resource": "cc_nurse",
+      "units": 60,
+      "who": "nurse",
+      "class": "working",
+      "src": "P"
+     }
+    ],
+    "3": [
+     {
+      "resource": "cc_nurse",
+      "units": 60,
+      "who": "nurse",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "cc_doctor",
+      "units": 60,
+      "who": "covering doctor",
+      "class": "working",
+      "src": "P"
+     },
+     {
+      "resource": "transfer_set",
+      "units": 1,
+      "who": "-",
+      "class": "working",
+      "src": "P"
+     }
+    ]
+   },
+   "minutes_by_dependency": {
+    "0": 10,
+    "1": 15,
+    "2": 45,
+    "3": 45
+   },
+   "minutes_src": "P",
+   "where": [
+    "cc_bed",
+    "ward_bed",
+    "evacuation_holding",
+    "resus_bay",
+    "table_after_surgery_waiting"
+   ],
+   "trigger": {
+    "entering": "route step 'leave' with fit_to_move yes (or route cut by holding policy)"
+   },
+   "required": "required for loading",
+   "must_hold_beforehand": [
+    "platform place of the right class, reserved",
+    "escort named, from the platform class or the node",
+    "transfer_set (platform's or node's) at 2 and 3"
+   ],
+   "on_complete": {
+    "packaged": "yes"
+   },
+   "pre_empts": "standing cc_doctor cover in the same module",
+   "handover_minutes": 15,
+   "handover_src": "P",
+   "at_loading": "platform class decides what the node releases"
+  }
+ },
+ "care_received_transitions": {
+  "settled": {
+   "when": "since_last_operation >= facility fit_to_move_min",
+   "sets": {
+    "fit_to_move": "yes"
+   },
+   "src": "P"
+  },
+  "extubated": {
+   "when": "care_received at 3 >= type's ventilated minutes AND facility policy extubate_here = yes AND no platform place reserved",
+   "sets": {
+    "dependency": 2
+   },
+   "src": "P"
+  },
+  "stepped_down": {
+   "when": "care_received at 2 >= type's figure",
+   "sets": {
+    "dependency": 1
+   },
+   "src": "M"
+  },
+  "care_complete": {
+   "when": "care_received at the last level >= type's figure",
+   "sets": {
+    "route": "leave"
+   },
+   "src": "M"
+  },
+  "held_beyond_capability": {
+   "when": "care_received at a level reaches the node's holding_capability_min for that level",
+   "sets": {},
+   "effect": "counters stop; standing need continues to be drawn; the time prints as 'held beyond capability'",
+   "src": "P"
+  }
+ },
+ "platform_classes": {
+  "critical_care_transfer_team": {
+   "plain": "road or rotary platform with its own doctor, nurse or paramedic and transfer set",
+   "meets_dependency": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "supplies": {
+    "escort_doctor": "platform",
+    "escort_nurse": "platform",
+    "transfer_set": "platform"
+   },
+   "node_releases_at_loading": "everything",
+   "node_loses": [],
+   "node_gets_back_after_min": 0,
+   "src": "N (myrddin_journeys.md line 27)"
+  },
+  "ambulance_node_escort_road": {
+   "plain": "general road ambulance; the node sends escort and transfer set; the vehicle shuttles back to the node",
+   "meets_dependency": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "supplies": {
+    "escort_doctor": "node",
+    "escort_nurse": "node",
+    "transfer_set": "node"
+   },
+   "node_releases_at_loading": "place and anything not travelling",
+   "node_loses": {
+    "3": [
+     "cc_doctor 60",
+     "cc_nurse 60",
+     "transfer_set 1"
+    ],
+    "2": [
+     "cc_nurse 60",
+     "transfer_set 1"
+    ],
+    "1": [],
+    "0": []
+   },
+   "node_gets_back_after_min": "round_trip_min + far-end handover 20",
+   "src": "P"
+  },
+  "lift_node_escort_no_return": {
+   "plain": "rotary or other lift of opportunity; the node sends escort and set; the airframe does not come back",
+   "meets_dependency": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "supplies": {
+    "escort_doctor": "node",
+    "escort_nurse": "node",
+    "transfer_set": "node"
+   },
+   "node_releases_at_loading": "place and anything not travelling",
+   "node_loses": {
+    "3": [
+     "cc_doctor 60",
+     "cc_nurse 60",
+     "transfer_set 1"
+    ],
+    "2": [
+     "cc_nurse 60",
+     "transfer_set 1"
+    ],
+    "1": [],
+    "0": []
+   },
+   "node_gets_back_after_min": "escort_return_min, set by the planner, independent of the platform",
+   "src": "P"
+  },
+  "ambulance_crew_only": {
+   "plain": "ambulance with a medic; no critical care place",
+   "meets_dependency": [
+    0,
+    1
+   ],
+   "supplies": {},
+   "node_releases_at_loading": "everything",
+   "node_loses": [],
+   "node_gets_back_after_min": 0,
+   "src": "P"
+  }
+ },
+ "leaving_record": [
+  "all state fields, including care_received counters",
+  "interventions done, and owed with the care_received figure at which each falls due",
+  "standing need at loading, row by row",
+  "for each row: provider (platform or sending node), so the receiver knows whose escort and set to send back",
+  "time loaded",
+  "unmet need carried"
+ ],
+ "bay_bundles": {
+  "_meaning": "A bundle is a facility-file preset that sets the listed resource counts so they can never limit (count = places x units). The resources still exist and are still recorded. Any table from a bundled facility prints: 'assumes <list> never limit'.",
+  "resus_bay_full": {
+   "per_place": {
+    "resus_bay": 1,
+    "resus_nurse": 60,
+    "ventilator": 1
+   },
+   "contents_not_counted": "monitor, suction, piped or cylinder oxygen, airway and access kit"
+  },
+  "theatre_full": {
+   "per_place": {
+    "table": 1
+   },
+   "contents_not_counted": "anaesthetic machine and monitor, scrub and circulating staff, operating sets (sterilisation attaches later)"
+  },
+  "itu_bay_full": {
+   "per_place": {
+    "cc_bed": 1,
+    "ventilator": 1,
+    "cc_nurse": 60
+   },
+   "contents_not_counted": "monitor, pumps, suction, oxygen"
+  },
+  "ward_bed_full": {
+   "per_place": {
+    "ward_bed": 1,
+    "ward_nurse": 15
+   },
+   "contents_not_counted": "none"
+  },
+  "holding_place_full": {
+   "per_place": {
+    "holding_place": 1,
+    "ward_nurse": 15
+   },
+   "contents_not_counted": "none"
+  },
+  "critical_care_ambulance_full": {
+   "platform_class": "critical_care_transfer_team",
+   "per_platform": {
+    "platform_cc_place": 1,
+    "platform_stretcher_place": 1
+   },
+   "contents_not_counted": "crew, escort doctor and nurse, transfer set, oxygen"
+  },
+  "never_bundled": [
+   "resus_lead",
+   "cc_doctor",
+   "surgical_team",
+   "transfer_set",
+   "escort_doctor",
+   "escort_nurse"
+  ],
+  "never_bundled_why": "each is shared across bays or modules, or leaves the node; bundling any of them hides the thing most likely to limit a small node"
+ },
+ "facility_policy_keys": {
+  "reserve_before_surgery": [
+   "none",
+   "bay"
+  ],
+  "return_to_theatre_here": [
+   "required",
+   "if_still_here",
+   "never"
+  ],
+  "extubate_here": [
+   "yes",
+   "no"
+  ],
+  "holding_capability_min": "per dependency level; P",
+  "ventilators_transfer_capable": [
+   "yes",
+   "no"
+  ],
+  "team_includes_second_anaesthetist": [
+   "yes",
+   "no"
+  ],
+  "escort_return_min": "P"
+ },
+ "rules": {
+  "hard": "Only a MOVE is hard: a patient is not placed anywhere whose row for their state is unsupportable or cannot be met in full; until then the place they are in keeps meeting the need and that time is blocked.",
+  "soft": "Every rise that happens to a patient where they are (drawn escalation, emergency airway completing) takes effect at once; the missing items print as unmet need.",
+  "cover": "Doctor cover is a standing need that an intervention by the same doctor pre-empts; the pre-empted minutes print as unmet cover.",
+  "clock": "care_received runs whenever the standing need is met in full, by anyone, anywhere, up to the node's holding capability."
+ }
+}

@@ -1,0 +1,7 @@
+{
+"ivs": {
+ "surgery": {"bill": {}, "dur": ["step"], "required": 1, "reset": ["since_op"]},
+ "rtt": {"bill": {"table": 1, "team": 1}, "dur": ["step"], "required": 1, "away": 1, "reset": ["since_op"]},
+ "package": {"bill": {"cc_doc": ["by", "dep", [0, 0, 15, 15]]}, "dur": ["by", "dep", [10, 15, 15, 45]]},
+ "handover": {"bill": {}, "dur": 15}}
+}

@@ -1,0 +1,86 @@
+# The plan. One turn adds ONE mechanism or moves ONE thing into data. The owner owns this file: the build loop
+# reads it and may never edit it. Reorder, cut or add turns freely; scripts/next.py takes the first unbuilt one.
+#
+# rule = "identical"  behaviour must not change: every pinned case must still match its pin (E2)
+# rule = "cases"      the named hand cases must pass (E1). A turn whose cases have no expected rows yet is
+#                     WAITING for the owner and the loop will not start it.
+#
+# The order below is the one the 19 to 22 December review found by doing it: pin first, move the route into data
+# in five behaviour-identical steps, then make the two rule changes as data, then add a department as data only.
+
+[[turn]]
+id = "T00"
+title = "Bring the engine in and pin it"
+mechanism = "Put the existing engine under engine/, point kit.toml at it, and record pins for every case it already passes. No behaviour change."
+rule = "identical"
+needs_engine = true
+owner = true                       # the owner does this turn by hand (BUILD.md, steps 1 to 6); the loop never does
+
+[[turn]]
+id = "T01"
+title = "Sequence and timers as data"
+mechanism = "The order of steps and their timers move from the route function into a data table."
+rule = "identical"
+needs_engine = true
+
+[[turn]]
+id = "T02"
+title = "Place holdings as data"
+mechanism = "Which places a step takes, and in which class, move into the table."
+rule = "identical"
+needs_engine = true
+
+[[turn]]
+id = "T03"
+title = "Staff draws by lookup"
+mechanism = "Staff points are looked up from patient state; the hard-coded staff lines are deleted. This is the standing-need table in embryo."
+rule = "identical"
+needs_engine = true
+
+[[turn]]
+id = "T04"
+title = "Bills as data"
+mechanism = "What each request asks for, including the admission policy variants, moves into the table. A bill names a role; the facility file says which pool gives that role."
+rule = "identical"
+needs_engine = true
+
+[[turn]]
+id = "T05"
+title = "Leaving record as data"
+mechanism = "What the patient leaves with still owed is computed from data. After this turn the route function names no pool, step or stage."
+rule = "identical"
+needs_engine = true
+
+[[turn]]
+id = "T06"
+title = "Platform says what it brings"
+mechanism = "A platform class carries a supplies list. What the node lends beyond that leaves with the patient and returns with the platform."
+rule = "cases"
+cases = ["02_held"]
+blocks = ["on_time", "on_time_node_ventilator"]
+needs_engine = true
+
+[[turn]]
+id = "T07"
+title = "Care keeps counting"
+mechanism = "Care received keeps counting while a patient is fit to move and cannot leave; a return to theatre falls due on care received."
+rule = "cases"
+cases = ["02_held"]
+blocks = ["held"]
+needs_engine = true
+
+[[turn]]
+id = "T08"
+title = "Same engine, new facility: Role 1+"
+mechanism = "A facility the engine was not built around runs with the engine files unchanged. This is the modularity test."
+rule = "cases"
+cases = ["s1_role1plus"]
+needs_engine = true
+
+[[turn]]
+id = "T09"
+title = "Same engine, new facility: two tables, one team"
+mechanism = "Two like places sharing one indivisible team, two ITU bays and a ward, with the engine files unchanged."
+rule = "cases"
+cases = ["s2_role2_two_tables"]
+needs_engine = true

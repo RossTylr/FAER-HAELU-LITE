@@ -1,0 +1,22 @@
+{
+"res": {
+ "table": {"place": 1, "n": 1, "turn": 30},
+ "team": {"place": 1, "n": 1},
+ "cc_bed": {"place": 1, "n": 1, "turn": 30},
+ "vent": {"n": 1},
+ "cc_nurse": {"n": 1, "pts": 60},
+ "cc_doc": {"n": 1, "pts": 60},
+ "plat_crit": {"place": 1, "n": 2},
+ "plat_str": {"place": 1, "n": 4}},
+"opt": {"ahead": 1, "exchange": 1, "clocks": ["since_op"], "hard": ["iv", "move"]},
+"kinds": {"table": {"noclock": 1}, "platform": {"away": 1, "noclock": 1}},
+"standing": [
+ {"kind": "table", "when": {"dep": 3}, "place": {"table": 1, "team": 1}, "bill": {"vent": 1}, "level": "L3"},
+ {"kind": "table", "when": {}, "place": {"table": 1, "team": 1}, "bill": {}, "level": "L0"},
+ {"kind": "cc", "when": {"dep": 3}, "place": {"cc_bed": 1}, "bill": {"vent": 1, "cc_nurse": 60, "cc_doc": 15}, "level": "L3"},
+ {"kind": "cc", "when": {"dep": 2}, "place": {"cc_bed": 1}, "bill": {"cc_nurse": 30}, "level": "L2"},
+ {"kind": "cc", "when": {}, "place": {"cc_bed": 1}, "bill": {"cc_nurse": 30}, "level": "L1"},
+ {"kind": "platform", "when": {"dep": 3}, "place": {"plat_crit": 1}, "bill": {}, "level": "aboard"},
+ {"kind": "platform", "when": {"dep": 2}, "place": {"plat_crit": 1}, "bill": {}, "level": "aboard"},
+ {"kind": "platform", "when": {}, "place": {"plat_str": 1}, "bill": {}, "level": "aboard"}]
+}

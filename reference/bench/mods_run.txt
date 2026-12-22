@@ -1,0 +1,659 @@
+MODULARITY BENCH. engine_frozen.py sha256 294ee44468abd6d229b288a6adcafedc262a2f1055aca64721762dcdbe10a504 (499 lines)
+state.py sha256 294ee44468abd6d229b288a6adcafedc262a2f1055aca64721762dcdbe10a504 (must equal the frozen engine)
+engine_v2.py sha256 f5ac1e1938afb6c1ae08fb88a18f8f8fa99e13e25e3bff01096b8ab5d8e04acb; tagged edit lines E1 7, E2 2, E3 3
+load_v1.py sha256 ece17fc6963b556644926e6eec4ab913b8d718816dad8cbc44e617fef00dc423; load_v2.py adds 3 lines tagged LOADER1; chain.py 10 lines
+
+== A0. 1/1/0 surgical only (start point)
+   files: m0_110.json m0_catalogue.json m0_types.json
+   new data files: none (0 lines)
+   frozen engine: ran
+     permanent lock: no
+     left: 3 of 3; still inside: []
+     A   table@0; cc@150; platform@450; loaded/left [450, 630]
+     B   table@960; cc@1020; platform@1290; loaded/left [1290, 1470]
+     C   table@480; cc@630; platform@930; loaded/left [930, 1110]
+        450 A   loaded state {'dep': 3}; leaves with unmet: care here 14100 min, not yet due: ['extubated', 'return to theatre', 'steps down to ward level']
+        930 C   loaded state {'dep': 3}; leaves with unmet: care here 14100 min, not yet due: ['extubated', 'return to theatre', 'steps down to ward level']
+       1290 B   loaded state {'dep': 1}; leaves with unmet: care here 4050 min, not yet due: nothing
+     interventions: due surgery 3, started surgery 3, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       cc_bed            870 /      0 /    360; peak    1 of 1; short 0
+       cc_doc          10350 /      0 /      0; peak   30 of 60; short 0
+       cc_nurse        44100 /      0 /      0; peak   60 of 60; short 0
+       plat_crit         360 /      0 /    120; peak    1 of 2; short 0
+       plat_str          180 /      0 /     30; peak    1 of 4; short 0
+       table             360 /      0 /      0; peak    1 of 1; short 0
+       team              360 /      0 /      0; peak    1 of 1; short 0
+       vent              600 /      0 /    300; peak    1 of 1; short 0
+   engine v2: ran; output IDENTICAL to frozen
+   hand case A alone in this facility: hand A identical, 11 toml sums agree, both engines
+
+== A1. second department: resuscitation
+   files: m0_110.json m0_catalogue.json m0_types.json a1_resus.json
+   new data files: a1_resus.json (23 lines)
+   frozen engine: ran
+     permanent lock: no
+     left: 3 of 3; still inside: []
+     R1  bay@0; table@40; cc@160; platform@430; loaded/left [430, 610]
+     R2  bay@20; table@460; cc@610; platform@910; loaded/left [910, 1090]
+     R3  bay@55; table@940; cc@1060; platform@1330; loaded/left [1330, 1510]
+        430 R1  loaded state {'dep': 2}; leaves with unmet: care here 5730 min, not yet due: nothing
+        910 R2  loaded state {'dep': 3}; leaves with unmet: care here 8700 min, not yet due: ['extubated']
+       1330 R3  loaded state {'dep': 2}; leaves with unmet: care here 5730 min, not yet due: nothing
+     interventions: due airway 1, due resus 3, due surgery 3, started airway 1, started resus 3, started surgery 3, waited min airway 0, waited min resus 0, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay               120 /   1245 /      0; peak    2 of 2; short 0
+       cc_bed            840 /      0 /    390; peak    1 of 1; short 0
+       cc_doc           6825 /      0 /      0; peak   60 of 60; short 0
+       cc_nurse        34200 /      0 /      0; peak   60 of 60; short 0
+       em_doc           3600 /      0 /      0; peak   60 of 60; short 0
+       plat_crit         540 /      0 /    120; peak    1 of 2; short 0
+       resus_nurse     53550 /      0 /    600; peak   90 of 120; short 0
+       table             390 /      0 /      0; peak    1 of 1; short 0
+       team              390 /      0 /      0; peak    1 of 1; short 0
+       vent              870 /      0 /     20; peak    1 of 1; short 0
+   engine v2: ran; output IDENTICAL to frozen
+   hand case A alone in this facility: hand A identical, 11 toml sums agree, both engines
+
+== A2. third department: ward, step-down
+   files: m0_110.json m0_catalogue.json m0_types.json a1_resus.json a2_ward.json
+   new data files: a2_ward.json (18 lines)
+   frozen engine: ran
+     permanent lock: no
+     left: 3 of 3; still inside: []
+     W1  bay@0; table@40; cc@160; ward@1660; platform@3130; loaded/left [3130, 3310]
+     W2  bay@60; table@1690; cc@1810; ward@3310; platform@4780; loaded/left [4780, 4960]
+     W3  bay@200; table@3340; cc@3460; ward@4960; platform@6430; loaded/left [6430, 6610]
+       3130 W1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+       4780 W2  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+       6430 W3  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+     interventions: care extubated 3, care steps down to ward level 3, due resus 3, due surgery 3, started resus 3, started surgery 3, waited min resus 0, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay               120 /   4690 /      0; peak    2 of 2; short 0
+       cc_bed           4500 /      0 /    360; peak    1 of 1; short 0
+       cc_doc          27000 /      0 /      0; peak   15 of 60; short 0
+       cc_nurse       189000 /      0 /      0; peak   60 of 60; short 0
+       em_doc           3600 /      0 /      0; peak   30 of 60; short 0
+       plat_str          540 /      0 /     90; peak    1 of 4; short 0
+       resus_nurse    144300 /      0 /      0; peak   60 of 120; short 0
+       table             360 /      0 /      0; peak    1 of 1; short 0
+       team              360 /      0 /      0; peak    1 of 1; short 0
+       vent             1800 /      0 /    360; peak    1 of 1; short 0
+       ward_bed         4410 /      0 /      0; peak    1 of 4; short 0
+       ward_nurse      44100 /      0 /      0; peak   10 of 120; short 0
+   engine v2: ran; output IDENTICAL to frozen
+   hand case A alone in this facility: hand A identical, 11 toml sums agree, both engines
+
+== A3x. a second, separately staffed ITU module of the same kind (probe)
+   files: m0_110.json m0_catalogue.json m0_types.json a1_resus.json a2_ward.json x_second_cc_module.json
+   new data files: x_second_cc_module.json (7 lines)
+   frozen engine: ran
+     permanent lock: no
+     left: 2 of 2; still inside: []
+     T1  table@0; cc@60; platform@330; loaded/left [330, 510]
+     T2  table@360; cc@420; platform@690; loaded/left [690, 870]
+        330 T1  loaded state {'dep': 1}; leaves with unmet: care here 4050 min, not yet due: nothing
+        690 T2  loaded state {'dep': 1}; leaves with unmet: care here 4050 min, not yet due: nothing
+     interventions: due surgery 2, started surgery 2, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       cc_bed            540 /      0 /    120; peak    1 of 1; short 0
+       cc_nurse        16200 /      0 /      0; peak   30 of 60; short 0
+       plat_str          360 /      0 /     60; peak    1 of 4; short 0
+       table             120 /      0 /      0; peak    1 of 1; short 0
+       team              120 /      0 /      0; peak    1 of 1; short 0
+   engine v2: ran; output IDENTICAL to frozen
+
+== A3a. two ITU bays
+   files: m0_110.json m0_catalogue.json m0_types.json a1_resus.json a2_ward.json a3a_two_bays.json
+   new data files: a3a_two_bays.json (1 lines)
+   frozen engine: ran
+     permanent lock: no
+     left: 3 of 3; still inside: []
+     W1  bay@0; table@40; cc@160; ward@1660; platform@3130; loaded/left [3130, 3310]
+     W2  bay@60; table@760; cc@1660; ward@3160; platform@4630; loaded/left [4630, 4810]
+     W3  bay@200; table@2260; cc@3160; ward@4660; platform@6130; loaded/left [6130, 6310]
+       3130 W1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+       4630 W2  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+       6130 W3  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+     interventions: care extubated 3, care steps down to ward level 3, due resus 3, due surgery 3, started resus 3, started surgery 3, waited min resus 0, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay               120 /   2680 /      0; peak    2 of 2; short 0
+       cc_bed           4500 /      0 /   1920; peak    2 of 2; short 0
+       cc_doc          27000 /      0 /      0; peak   15 of 60; short 0
+       cc_nurse       189000 /      0 /      0; peak   60 of 60; short 0
+       em_doc           3600 /      0 /      0; peak   30 of 60; short 0
+       plat_str          540 /      0 /     90; peak    1 of 4; short 0
+       resus_nurse     84000 /      0 /      0; peak   60 of 120; short 0
+       table             360 /   1560 /      0; peak    1 of 1; short 0
+       team              360 /   1560 /      0; peak    1 of 1; short 0
+       vent             3360 /      0 /    360; peak    1 of 1; short 0
+       ward_bed         4410 /      0 /      0; peak    1 of 4; short 0
+       ward_nurse      44100 /      0 /      0; peak   10 of 120; short 0
+   engine v2: ran; output IDENTICAL to frozen
+   hand case A alone in this facility: hand A identical, 11 toml sums agree, both engines
+
+== A3b. two tables, ONE team
+   files: m0_110.json m0_catalogue.json m0_types.json a1_resus.json a2_ward.json a3a_two_bays.json a3b_two_tables.json
+   new data files: a3b_two_tables.json (1 lines)
+   frozen engine: ran
+     permanent lock: no
+     left: 3 of 3; still inside: []
+     T1  table@0; cc@60; platform@330; loaded/left [330, 510]
+     T2  table@60; cc@120; platform@390; loaded/left [390, 570]
+     T3  table@360; cc@420; platform@690; loaded/left [690, 870]
+        330 T1  loaded state {'dep': 1}; leaves with unmet: care here 4050 min, not yet due: nothing
+        390 T2  loaded state {'dep': 1}; leaves with unmet: care here 4050 min, not yet due: nothing
+        690 T3  loaded state {'dep': 1}; leaves with unmet: care here 4050 min, not yet due: nothing
+     interventions: due surgery 3, started surgery 3, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       cc_bed            810 /      0 /    180; peak    2 of 2; short 0
+       cc_nurse        24300 /      0 /      0; peak   60 of 60; short 0
+       plat_str          540 /      0 /     90; peak    2 of 4; short 0
+       table             180 /      0 /      0; peak    2 of 2; short 0
+       team              180 /      0 /      0; peak    1 of 1; short 0
+   engine v2: ran; output IDENTICAL to frozen
+   hand case A alone in this facility: hand A identical, 11 toml sums agree, both engines
+
+== A3c. two tables, two teams
+   files: m0_110.json m0_catalogue.json m0_types.json a1_resus.json a2_ward.json a3a_two_bays.json a3b_two_tables.json a3c_two_teams.json
+   new data files: a3c_two_teams.json (1 lines)
+   frozen engine: ran
+     permanent lock: no
+     left: 3 of 3; still inside: []
+     T1  table@0; cc@60; platform@330; loaded/left [330, 510]
+     T2  table@10; cc@70; platform@340; loaded/left [340, 520]
+     T3  table@360; cc@420; platform@690; loaded/left [690, 870]
+        330 T1  loaded state {'dep': 1}; leaves with unmet: care here 4050 min, not yet due: nothing
+        340 T2  loaded state {'dep': 1}; leaves with unmet: care here 4050 min, not yet due: nothing
+        690 T3  loaded state {'dep': 1}; leaves with unmet: care here 4050 min, not yet due: nothing
+     interventions: due surgery 3, started surgery 3, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       cc_bed            810 /      0 /    180; peak    2 of 2; short 0
+       cc_nurse        24300 /      0 /      0; peak   60 of 60; short 0
+       plat_str          540 /      0 /     90; peak    2 of 4; short 0
+       table             180 /      0 /      0; peak    2 of 2; short 0
+       team              180 /      0 /      0; peak    2 of 2; short 0
+   engine v2: ran; output IDENTICAL to frozen
+   hand case A alone in this facility: hand A identical, 11 toml sums agree, both engines
+
+== A4. types: critical care only; ward only
+   files: m0_110.json m0_catalogue.json m0_types.json a1_resus.json a2_ward.json a3a_two_bays.json a3b_two_tables.json a3c_two_teams.json a4_types.json
+   new data files: a4_types.json (14 lines)
+   frozen engine: ran
+     permanent lock: no
+     left: 4 of 4; still inside: []
+     K1  bay@0; cc@30; ward@1830; platform@3300; loaded/left [3300, 3480]
+     K2  bay@300; cc@3330; ward@5130; platform@6600; loaded/left [6600, 6780]
+     V1  bay@5; ward@25; platform@2055; loaded/left [2055, 2235]
+     W1  bay@40; table@930; cc@1830; ward@3330; platform@4800; loaded/left [4800, 4980]
+       2055 V1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+       3300 K1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+       4800 W1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+       6600 K2  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+     interventions: care extubated 3, care steps down to ward level 3, due airway 2, due resus 4, due surgery 1, started airway 2, started resus 4, started surgery 1, waited min airway 2130, waited min resus 0, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay               140 /   3830 /      0; peak    2 of 2; short 0
+       cc_bed           5100 /      0 /    900; peak    2 of 2; short 0
+       cc_doc          38400 /      0 /      0; peak   60 of 60; short 0
+       cc_nurse       225000 /      0 /      0; peak   60 of 60; short 0
+       em_doc           3600 /      0 /      0; peak   60 of 60; short 0
+       plat_str          720 /      0 /    120; peak    1 of 4; short 0
+       resus_nurse    145800 /      0 /   1200; peak   90 of 120; short 0
+       table             120 /    780 /      0; peak    1 of 2; short 0
+       team              120 /    780 /      0; peak    1 of 2; short 0
+       vent             4070 /      0 /    160; peak    1 of 1; short 0
+       ward_bed         6440 /      0 /      0; peak    2 of 4; short 0
+       ward_nurse      64400 /      0 /      0; peak   20 of 120; short 0
+   engine v2: ran; output IDENTICAL to frozen
+   hand case A alone in this facility: hand A identical, 11 toml sums agree, both engines
+
+== A5. new intervention: sedated dressing change (enumerated)
+   files: m0_110.json m0_catalogue.json m0_types.json a1_resus.json a2_ward.json a3a_two_bays.json a3b_two_tables.json a3c_two_teams.json a4_types.json a5_dressing.json
+   new data files: a5_dressing.json (15 lines)
+   frozen engine: ran
+     permanent lock: no
+     left: 3 of 3; still inside: []
+     D1  bay@0; ward@20; platform@2930; loaded/left [2930, 3110]
+     D2  bay@100; ward@120; platform@3030; loaded/left [3030, 3210]
+     V1  bay@50; ward@70; platform@2100; loaded/left [2100, 2280]
+       2100 V1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+       2930 D1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+       3030 D2  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+     interventions: due dressing 10, due resus 3, started dressing 10, started resus 3, waited min dressing 0, waited min resus 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay                60 /      0 /      0; peak    1 of 2; short 0
+       cc_doc          18000 /      0 /      0; peak   60 of 60; short 0
+       em_doc           1800 /      0 /      0; peak   30 of 60; short 0
+       plat_str          540 /      0 /     90; peak    2 of 4; short 0
+       resus_nurse      1800 /      0 /      0; peak   30 of 120; short 0
+       ward_bed         7850 /      0 /      0; peak    3 of 4; short 0
+       ward_nurse     114500 /      0 /      0; peak  150 of 180; short 0
+   engine v2: ran; output IDENTICAL to frozen
+   hand case A alone in this facility: hand A identical, 11 toml sums agree, both engines
+
+== A5n. the same with two ward nurses, one casualty (probe)
+   files: m0_110.json m0_catalogue.json m0_types.json a1_resus.json a2_ward.json a3a_two_bays.json a3b_two_tables.json a3c_two_teams.json a4_types.json a5_dressing.json x_two_ward_nurses.json
+   new data files: x_two_ward_nurses.json (1 lines)
+   frozen engine: ran
+     permanent lock: YES ring: None
+     left: 0 of 1; still inside: [('D1', 'ward', None)]
+     D1  bay@0; ward@20; loaded/left []
+     interventions: due dressing 5, due resus 1, started resus 1, waited min resus 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay                20 /      0 /      0; peak    1 of 2; short 0
+       em_doc            600 /      0 /      0; peak   30 of 60; short 0
+       resus_nurse       600 /      0 /      0; peak   30 of 120; short 0
+       ward_bed          480 / 399500 /      0; peak    1 of 4; short 0
+       ward_nurse    3999800 /      0 /      0; peak   10 of 120; short 0
+   engine v2: ran; output IDENTICAL to frozen
+
+== A5h. the same, platforms held to 6,000
+   files: m0_110.json m0_catalogue.json m0_types.json a1_resus.json a2_ward.json a3a_two_bays.json a3b_two_tables.json a3c_two_teams.json a4_types.json a5_dressing.json x_late_platforms.json
+   new data files: x_late_platforms.json (1 lines)
+   frozen engine: ran
+     permanent lock: no
+     left: 1 of 1; still inside: []
+     D1  bay@0; ward@20; platform@6030; loaded/left [6030, 6210]
+       6030 D1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+     interventions: due dressing 5, due resus 1, started dressing 5, started resus 1, waited min dressing 0, waited min resus 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay                20 /      0 /      0; peak    1 of 2; short 0
+       cc_doc           9000 /      0 /      0; peak   60 of 60; short 0
+       em_doc            600 /      0 /      0; peak   30 of 60; short 0
+       plat_crit           0 /      0 /      0; peak    2 of 2; short 0
+       plat_str          180 /      0 /     30; peak    4 of 4; short 0
+       resus_nurse       600 /      0 /      0; peak   30 of 120; short 0
+       ward_bed         2910 /   3100 /      0; peak    1 of 4; short 0
+       ward_nurse      78100 /      0 /      0; peak  130 of 180; short 0
+   engine v2: ran; output IDENTICAL to frozen
+
+== A5e. dressing by an 'every' trigger, platforms held to 6,000
+   files: m0_110.json m0_catalogue.json m0_types.json a1_resus.json a2_ward.json a3a_two_bays.json a3b_two_tables.json a3c_two_teams.json a4_types.json a5_dressing.json x_late_platforms.json a5b_dressing_every.json
+   new data files: a5b_dressing_every.json (7 lines)
+   frozen engine: ran
+     permanent lock: no
+     left: 1 of 1; still inside: []
+     D1  bay@0; ward@20; platform@6030; loaded/left [6030, 6210]
+       6030 D1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+     interventions: due dressing 1, due resus 1, started dressing 1, started resus 1, waited min dressing 0, waited min resus 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay                20 /      0 /      0; peak    1 of 2; short 0
+       cc_doc           1800 /      0 /      0; peak   60 of 60; short 0
+       em_doc            600 /      0 /      0; peak   30 of 60; short 0
+       plat_crit           0 /      0 /      0; peak    2 of 2; short 0
+       plat_str          180 /      0 /     30; peak    4 of 4; short 0
+       resus_nurse       600 /      0 /      0; peak   30 of 120; short 0
+       ward_bed         2910 /   3100 /      0; peak    1 of 4; short 0
+       ward_nurse      63700 /      0 /      0; peak  130 of 180; short 0
+   engine v2: ran; output DIFFERS from frozen
+     permanent lock: no
+     left: 1 of 1; still inside: []
+     D1  bay@0; ward@20; platform@6030; loaded/left [6030, 6210]
+       6030 D1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: ['dressing']
+     interventions: due dressing 12, due resus 1, started dressing 12, started resus 1, waited min dressing 0, waited min resus 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay                20 /      0 /      0; peak    1 of 2; short 0
+       cc_doc          21600 /      0 /      0; peak   60 of 60; short 0
+       em_doc            600 /      0 /      0; peak   30 of 60; short 0
+       plat_crit           0 /      0 /      0; peak    2 of 2; short 0
+       plat_str          180 /      0 /     30; peak    4 of 4; short 0
+       resus_nurse       600 /      0 /      0; peak   30 of 120; short 0
+       ward_bed         2940 /   3070 /      0; peak    1 of 4; short 0
+       ward_nurse     103300 /      0 /      0; peak  130 of 180; short 0
+
+== A6. new department kind: minor treatment
+   files: m0_110.json m0_catalogue.json m0_types.json a1_resus.json a2_ward.json a3a_two_bays.json a3b_two_tables.json a3c_two_teams.json a4_types.json a5_dressing.json a6_minor.json
+   new data files: a6_minor.json (12 lines)
+   frozen engine: ran
+     permanent lock: no
+     left: 4 of 4; still inside: []
+     M1  minor@0; loaded/left [45]
+     M2  minor@45; loaded/left [90]
+     M3  minor@90; loaded/left [135]
+     W1  bay@5; table@45; cc@165; ward@1665; platform@3135; loaded/left [3135, 3315]
+       3135 W1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+     interventions: care extubated 1, care steps down to ward level 1, due minor_tx 3, due resus 1, due surgery 1, started minor_tx 3, started resus 1, started surgery 1, waited min minor_tx 0, waited min resus 0, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay                40 /      0 /      0; peak    1 of 2; short 0
+       cc_bed           1500 /      0 /    120; peak    1 of 2; short 0
+       cc_doc           9000 /      0 /      0; peak   15 of 60; short 0
+       cc_nurse        63000 /      0 /      0; peak   60 of 60; short 0
+       couch             135 /      0 /      0; peak    2 of 2; short 0
+       em_doc           1200 /      0 /      0; peak   30 of 60; short 0
+       medic            8100 /      0 /      0; peak   60 of 60; short 0
+       plat_str          180 /      0 /     30; peak    1 of 4; short 0
+       resus_nurse      1200 /      0 /      0; peak   30 of 120; short 0
+       table             120 /      0 /      0; peak    1 of 2; short 0
+       team              120 /      0 /      0; peak    1 of 2; short 0
+       vent              600 /      0 /    120; peak    1 of 1; short 0
+       ward_bed         1470 /      0 /      0; peak    1 of 4; short 0
+       ward_nurse      14700 /      0 /      0; peak   10 of 180; short 0
+   engine v2: ran; output IDENTICAL to frozen
+   hand case A alone in this facility: hand A identical, 11 toml sums agree, both engines
+
+== A7. Role 1+ (no theatre), catalogue as it stands
+   files: a1_resus.json a6_minor.json a7_role1plus.json m0_catalogue.json m0_types.json
+   new data files: a7_role1plus.json (12 lines)
+   frozen engine: ran, but 2 move(s) into a place that holds nothing
+     permanent lock: YES ring: None
+     left: 1 of 3; still inside: [('S1', 'cc', ['cc_doc']), ('S2', 'bay', None)]
+     M1  minor@5; loaded/left [50]
+     S1  bay@0; table@40; cc@160; loaded/left []
+     S2  bay@30; loaded/left []
+         40 S1  move   enters table holding {}, carrying standing {'resus_nurse': 30}
+        160 S1  move   enters cc holding {}, carrying standing {}
+     interventions: due airway 1, due minor_tx 1, due resus 2, due surgery 1, started minor_tx 1, started resus 2, started surgery 1, waited min minor_tx 0, waited min resus 0, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay                80 / 399930 /      0; peak    2 of 2; short 0
+       couch              45 /      0 /      0; peak    1 of 2; short 0
+       em_doc           2400 /      0 /      0; peak   60 of 60; short 0
+       medic            2700 /      0 /      0; peak   60 of 60; short 0
+       resus_nurse  12000300 /      0 /      0; peak   60 of 120; short 0
+   engine v2: ran; output DIFFERS from frozen
+     permanent lock: YES ring: None
+     left: 1 of 3; still inside: [('S1', 'bay', ['cc_doc']), ('S2', 'bay', None)]
+     M1  minor@5; loaded/left [50]
+     S1  bay@0; loaded/left []
+     S2  bay@30; loaded/left []
+          0 S1  owed   no table here: step carried forward
+          0 S1  owed   no cc here: step carried forward
+         30 S2  owed   no table here: step carried forward
+         30 S2  owed   no cc here: step carried forward
+     interventions: due airway 1, due minor_tx 1, due resus 2, started minor_tx 1, started resus 2, waited min minor_tx 0, waited min resus 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay                80 / 799890 /      0; peak    2 of 2; short 0
+       couch              45 /      0 /      0; peak    1 of 2; short 0
+       em_doc           2400 /      0 /      0; peak   60 of 60; short 0
+       medic            2700 /      0 /      0; peak   60 of 60; short 0
+       resus_nurse  23999100 /      0 /      0; peak   60 of 120; short 0
+
+== A7s. Role 1+ with its own staff named for airway and packaging
+   files: a1_resus.json a6_minor.json a7_role1plus.json m0_catalogue.json m0_types.json a7_role1plus_staff.json
+   new data files: a7_role1plus_staff.json (5 lines)
+   frozen engine: ran, but 4 move(s) into a place that holds nothing
+     permanent lock: no
+     left: 3 of 3; still inside: []
+     M1  minor@5; loaded/left [50]
+     S1  bay@0; table@40; cc@160; platform@430; loaded/left [430, 610]
+     S2  bay@30; table@90; cc@240; platform@540; loaded/left [540, 720]
+         40 S1  move   enters table holding {}, carrying standing {'resus_nurse': 30}
+         90 S2  move   enters table holding {}, carrying standing {'resus_nurse': 60, 'vent': 1}
+        160 S1  move   enters cc holding {}, carrying standing {}
+        240 S2  move   enters cc holding {}, carrying standing {}
+        430 S1  loaded state {'dep': 2}; leaves with unmet: care here 5730 min, not yet due: nothing
+        540 S2  loaded state {'dep': 3}; leaves with unmet: care here 8700 min, not yet due: ['extubated']
+     interventions: due airway 1, due minor_tx 1, due resus 2, due surgery 2, started airway 1, started minor_tx 1, started resus 2, started surgery 2, waited min airway 40, waited min minor_tx 0, waited min resus 0, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay               100 /      0 /      0; peak    2 of 2; short 0
+       couch              45 /      0 /      0; peak    1 of 2; short 0
+       em_doc           4500 /      0 /      0; peak   60 of 60; short 0
+       medic            2700 /      0 /      0; peak   60 of 60; short 0
+       plat_crit         360 /      0 /     90; peak    2 of 2; short 0
+       resus_nurse      3000 /      0 /    600; peak   60 of 120; short 0
+       vent                0 /      0 /     20; peak    1 of 1; short 0
+   engine v2: ran; output DIFFERS from frozen
+     permanent lock: no
+     left: 3 of 3; still inside: []
+     M1  minor@5; loaded/left [50]
+     S1  bay@0; platform@70; loaded/left [70, 250]
+     S2  bay@30; platform@150; loaded/left [150, 330]
+          0 S1  owed   no table here: step carried forward
+          0 S1  owed   no cc here: step carried forward
+         30 S2  owed   no table here: step carried forward
+         30 S2  owed   no cc here: step carried forward
+         70 S1  loaded state {'dep': 2}; leaves with unmet: care here 0 min, not yet due: nothing
+        150 S2  loaded state {'dep': 3}; leaves with unmet: care here 0 min, not yet due: nothing
+     interventions: due airway 1, due minor_tx 1, due resus 2, started airway 1, started minor_tx 1, started resus 2, waited min airway 40, waited min minor_tx 0, waited min resus 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay               190 /      0 /      0; peak    2 of 2; short 0
+       couch              45 /      0 /      0; peak    1 of 2; short 0
+       em_doc           4500 /      0 /      0; peak   60 of 60; short 0
+       medic            2700 /      0 /      0; peak   60 of 60; short 0
+       plat_crit         360 /      0 /     90; peak    2 of 2; short 0
+       resus_nurse      7500 /      0 /    600; peak   60 of 120; short 0
+       vent               60 /      0 /     20; peak    1 of 1; short 0
+
+== A8. fully resourced bays, one flag
+   A0 + flag, loader v1: ran; output IDENTICAL to no flag (flag ignored)
+   A0 + flag, loader v2: ran
+     permanent lock: no
+     left: 3 of 3; still inside: []
+     A   table@0; cc@150; platform@450; loaded/left [450, 630]
+     B   table@960; cc@1020; platform@1290; loaded/left [1290, 1470]
+     C   table@480; cc@630; platform@930; loaded/left [930, 1110]
+        450 A   loaded state {'dep': 3}; leaves with unmet: care here 14100 min, not yet due: ['extubated', 'return to theatre', 'steps down to ward level']
+        930 C   loaded state {'dep': 3}; leaves with unmet: care here 14100 min, not yet due: ['extubated', 'return to theatre', 'steps down to ward level']
+       1290 B   loaded state {'dep': 1}; leaves with unmet: care here 4050 min, not yet due: nothing
+     interventions: due surgery 3, started surgery 3, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       cc_bed            870 /      0 /    360; peak    1; short 0
+       cc_doc          10350 /      0 /      0; peak   30; short 0
+       cc_nurse        44100 /      0 /      0; peak   60; short 0
+       plat_crit         360 /      0 /    120; peak    1; short 0
+       plat_str          180 /      0 /     30; peak    1; short 0
+       table             360 /      0 /      0; peak    1; short 0
+       team              360 /      0 /      0; peak    1; short 0
+       vent              600 /      0 /    300; peak    1; short 0
+     hand case A under the flag: record IDENTICAL; rows disagreeing with the toml: none of 11
+   A1 + flag, loader v1: ran; output IDENTICAL to no flag (flag ignored)
+   A1 + flag, loader v2: ran
+     permanent lock: no
+     left: 3 of 3; still inside: []
+     R1  bay@0; table@40; cc@160; platform@430; loaded/left [430, 610]
+     R2  bay@20; table@460; cc@610; platform@910; loaded/left [910, 1090]
+     R3  bay@55; table@940; cc@1060; platform@1330; loaded/left [1330, 1510]
+        430 R1  loaded state {'dep': 2}; leaves with unmet: care here 5730 min, not yet due: nothing
+        910 R2  loaded state {'dep': 3}; leaves with unmet: care here 8700 min, not yet due: ['extubated']
+       1330 R3  loaded state {'dep': 2}; leaves with unmet: care here 5730 min, not yet due: nothing
+     interventions: due airway 1, due resus 3, due surgery 3, started airway 1, started resus 3, started surgery 3, waited min airway 0, waited min resus 0, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay               120 /   1245 /      0; peak    2; short 0
+       cc_bed            840 /      0 /    390; peak    1; short 0
+       cc_doc           6825 /      0 /      0; peak   60; short 0
+       cc_nurse        34200 /      0 /      0; peak   60; short 0
+       em_doc           3600 /      0 /      0; peak   60; short 0
+       plat_crit         540 /      0 /    120; peak    1; short 0
+       resus_nurse     53550 /      0 /    600; peak   90; short 0
+       table             390 /      0 /      0; peak    1; short 0
+       team              390 /      0 /      0; peak    1; short 0
+       vent              870 /      0 /     20; peak    1; short 0
+     hand case A under the flag: record IDENTICAL; rows disagreeing with the toml: none of 11
+   A2 + flag, loader v1: ran; output IDENTICAL to no flag (flag ignored)
+   A2 + flag, loader v2: ran
+     permanent lock: no
+     left: 3 of 3; still inside: []
+     W1  bay@0; table@40; cc@160; ward@1660; platform@3130; loaded/left [3130, 3310]
+     W2  bay@60; table@1690; cc@1810; ward@3310; platform@4780; loaded/left [4780, 4960]
+     W3  bay@200; table@3340; cc@3460; ward@4960; platform@6430; loaded/left [6430, 6610]
+       3130 W1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+       4780 W2  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+       6430 W3  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+     interventions: care extubated 3, care steps down to ward level 3, due resus 3, due surgery 3, started resus 3, started surgery 3, waited min resus 0, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay               120 /   4690 /      0; peak    2; short 0
+       cc_bed           4500 /      0 /    360; peak    1; short 0
+       cc_doc          27000 /      0 /      0; peak   15; short 0
+       cc_nurse       189000 /      0 /      0; peak   60; short 0
+       em_doc           3600 /      0 /      0; peak   30; short 0
+       plat_str          540 /      0 /     90; peak    1; short 0
+       resus_nurse    144300 /      0 /      0; peak   60; short 0
+       table             360 /      0 /      0; peak    1; short 0
+       team              360 /      0 /      0; peak    1; short 0
+       vent             1800 /      0 /    360; peak    1; short 0
+       ward_bed         4410 /      0 /      0; peak    1; short 0
+       ward_nurse      44100 /      0 /      0; peak   10; short 0
+     hand case A under the flag: record IDENTICAL; rows disagreeing with the toml: none of 11
+   A4 + flag, loader v1: ran; output IDENTICAL to no flag (flag ignored)
+   A4 + flag, loader v2: ran
+     permanent lock: no
+     left: 4 of 4; still inside: []
+     K1  bay@0; cc@30; ward@1830; platform@3300; loaded/left [3300, 3480]
+     K2  bay@300; cc@1730; ward@3530; platform@5000; loaded/left [5000, 5180]
+     V1  bay@5; ward@25; platform@2055; loaded/left [2055, 2235]
+     W1  bay@40; table@80; cc@200; ward@1700; platform@3170; loaded/left [3170, 3350]
+       2055 V1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+       3170 W1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+       3300 K1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+       5000 K2  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+     interventions: care extubated 3, care steps down to ward level 3, due airway 2, due resus 4, due surgery 1, started airway 2, started resus 4, started surgery 1, waited min airway 0, waited min resus 0, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay               120 /   1400 /      0; peak    2; short 0
+       cc_bed           5100 /      0 /    120; peak    2; short 0
+       cc_doc          38400 /      0 /      0; peak   90; short 0
+       cc_nurse       225000 /      0 /      0; peak  120; short 0
+       em_doc           3600 /      0 /      0; peak   60; short 0
+       plat_str          720 /      0 /    120; peak    2; short 0
+       resus_nurse     88200 /      0 /   1200; peak   90; short 0
+       table             120 /      0 /      0; peak    1; short 0
+       team              120 /      0 /      0; peak    1; short 0
+       vent             3820 /      0 /    160; peak    3; short 0
+       ward_bed         6440 /      0 /      0; peak    3; short 0
+       ward_nurse      64400 /      0 /      0; peak   30; short 0
+     hand case A under the flag: record IDENTICAL; rows disagreeing with the toml: none of 11
+   A5 + flag, loader v1: ran; output IDENTICAL to no flag (flag ignored)
+   A5 + flag, loader v2: ran
+     permanent lock: no
+     left: 3 of 3; still inside: []
+     D1  bay@0; ward@20; platform@2930; loaded/left [2930, 3110]
+     D2  bay@100; ward@120; platform@3030; loaded/left [3030, 3210]
+     V1  bay@50; ward@70; platform@2100; loaded/left [2100, 2280]
+       2100 V1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+       2930 D1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+       3030 D2  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+     interventions: due dressing 10, due resus 3, started dressing 10, started resus 3, waited min dressing 0, waited min resus 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay                60 /      0 /      0; peak    1; short 0
+       cc_doc          18000 /      0 /      0; peak   60; short 0
+       em_doc           1800 /      0 /      0; peak   30; short 0
+       plat_str          540 /      0 /     90; peak    2; short 0
+       resus_nurse      1800 /      0 /      0; peak   30; short 0
+       ward_bed         7850 /      0 /      0; peak    3; short 0
+       ward_nurse     114500 /      0 /      0; peak  150; short 0
+     hand case A under the flag: record IDENTICAL; rows disagreeing with the toml: none of 11
+   A6 + flag, loader v1: ran; output IDENTICAL to no flag (flag ignored)
+   A6 + flag, loader v2: ran
+     permanent lock: no
+     left: 4 of 4; still inside: []
+     M1  minor@0; loaded/left [45]
+     M2  minor@10; loaded/left [55]
+     M3  minor@50; loaded/left [95]
+     W1  bay@5; table@45; cc@165; ward@1665; platform@3135; loaded/left [3135, 3315]
+       3135 W1  loaded state {'dep': 1}; leaves with unmet: care here 0 min, not yet due: nothing
+     interventions: care extubated 1, care steps down to ward level 1, due minor_tx 3, due resus 1, due surgery 1, started minor_tx 3, started resus 1, started surgery 1, waited min minor_tx 0, waited min resus 0, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay                40 /      0 /      0; peak    1; short 0
+       cc_bed           1500 /      0 /    120; peak    1; short 0
+       cc_doc           9000 /      0 /      0; peak   15; short 0
+       cc_nurse        63000 /      0 /      0; peak   60; short 0
+       couch             135 /      0 /      0; peak    2; short 0
+       em_doc           1200 /      0 /      0; peak   30; short 0
+       medic            8100 /      0 /      0; peak  120; short 0
+       plat_str          180 /      0 /     30; peak    1; short 0
+       resus_nurse      1200 /      0 /      0; peak   30; short 0
+       table             120 /      0 /      0; peak    1; short 0
+       team              120 /      0 /      0; peak    1; short 0
+       vent              600 /      0 /    120; peak    1; short 0
+       ward_bed         1470 /      0 /      0; peak    1; short 0
+       ward_nurse      14700 /      0 /      0; peak   10; short 0
+     hand case A under the flag: record IDENTICAL; rows disagreeing with the toml: none of 11
+   A7s + flag, loader v1: ran, but 4 move(s) into a place that holds nothing; output IDENTICAL to no flag (flag ignored)
+   A7s + flag, loader v2: ran
+     permanent lock: no
+     left: 3 of 3; still inside: []
+     M1  minor@5; loaded/left [50]
+     S1  bay@0; platform@70; loaded/left [70, 250]
+     S2  bay@30; platform@130; loaded/left [130, 310]
+          0 S1  owed   no table here: step carried forward
+          0 S1  owed   no cc here: step carried forward
+         30 S2  owed   no table here: step carried forward
+         30 S2  owed   no cc here: step carried forward
+         70 S1  loaded state {'dep': 2}; leaves with unmet: care here 0 min, not yet due: nothing
+        130 S2  loaded state {'dep': 3}; leaves with unmet: care here 0 min, not yet due: nothing
+     interventions: due airway 1, due minor_tx 1, due resus 2, started airway 1, started minor_tx 1, started resus 2, waited min airway 0, waited min minor_tx 0, waited min resus 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       bay               170 /      0 /      0; peak    2; short 0
+       couch              45 /      0 /      0; peak    1; short 0
+       em_doc           4500 /      0 /      0; peak  120; short 0
+       medic            2700 /      0 /      0; peak   60; short 0
+       plat_crit         360 /      0 /     90; peak    2; short 0
+       resus_nurse      7500 /      0 /    600; peak   90; short 0
+       vent               80 /      0 /     20; peak    1; short 0
+
+== A9a. Role 1+ feeding a 1/1/0
+   engine frozen: DID NOT RUN: KeyError: 'owed'
+   engine v2: ran; node 2 received 2 arrivals at [(130, 'S1', {'dep': 2}, ['table', 'cc', 'platform']), (210, 'S2', {'dep': 3}, ['table', 'cc', 'platform'])]
+     S1 carries into table: care None, triggers [('surgery', 0)]
+     S2 carries into table: care None, triggers [('surgery', 0)]
+     S2 carries into cc: care 9000, triggers [('extubated', 1250)]
+     permanent lock: no
+     left: 2 of 2; still inside: []
+     S1  table@130; cc@250; platform@520; loaded/left [520, 700]
+     S2  table@550; cc@700; platform@1000; loaded/left [1000, 1180]
+        520 S1  loaded state {'dep': 2}; leaves with unmet: care here 5730 min, not yet due: nothing
+       1000 S2  loaded state {'dep': 3}; leaves with unmet: care here 8700 min, not yet due: ['extubated']
+     interventions: due surgery 2, started surgery 2, waited min surgery 0
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       cc_bed            570 /      0 /    270; peak    1 of 1; short 0
+       cc_doc           5400 /      0 /      0; peak   30 of 60; short 0
+       cc_nurse        26100 /      0 /      0; peak   60 of 60; short 0
+       plat_crit         360 /      0 /     90; peak    1 of 2; short 0
+       table             270 /      0 /      0; peak    1 of 1; short 0
+       team              270 /      0 /      0; peak    1 of 1; short 0
+       vent              450 /      0 /      0; peak    1 of 1; short 0
+
+== A9b. 1/1/0 feeding a 1/1/0
+   engine frozen: DID NOT RUN: KeyError: 'owed'
+   engine v2: ran; node 2 received 3 arrivals at [(510, 'A', {'dep': 3}, ['cc', 'platform']), (990, 'C', {'dep': 3}, ['cc', 'platform']), (1350, 'B', {'dep': 1}, ['cc', 'platform'])]
+     A carries into cc: care 14100, triggers [('extubated', 950), ('return to theatre', 1140), ('steps down to ward level', 5460)]
+     C carries into cc: care 14100, triggers [('extubated', 950), ('return to theatre', 1140), ('steps down to ward level', 5460)]
+     permanent lock: no
+     left: 3 of 3; still inside: []
+     A   cc@510; platform@810; loaded/left [810, 990]
+     B   cc@1350; platform@1620; loaded/left [1620, 1800]
+     C   cc@990; platform@1290; loaded/left [1290, 1470]
+        810 A   loaded state {'dep': 3}; leaves with unmet: care here 13800 min, not yet due: ['extubated', 'return to theatre', 'steps down to ward level']
+       1290 C   loaded state {'dep': 3}; leaves with unmet: care here 13800 min, not yet due: ['extubated', 'return to theatre', 'steps down to ward level']
+       1620 B   loaded state {'dep': 1}; leaves with unmet: care here 3780 min, not yet due: nothing
+     interventions: none
+     pool: minutes x units working / blocked / reserved; peak units in use; requested beyond held
+       cc_bed            870 /      0 /      0; peak    1 of 1; short 0
+       cc_doc          10350 /      0 /      0; peak   30 of 60; short 0
+       cc_nurse        44100 /      0 /      0; peak   60 of 60; short 0
+       plat_crit         360 /      0 /    120; peak    1 of 2; short 0
+       plat_str          180 /      0 /     30; peak    1 of 4; short 0
+       vent              600 /      0 /      0; peak    1 of 1; short 0
+
+== LEDGER (frozen-engine result | new data lines | note | regression)
+   A0 | 1/1/0 surgical only (start point) | ran | 0 | ran on v2: ran; v2 = frozen: True; lock: False | hand A identical, 11 toml sums agree, both engines
+   A1 | second department: resuscitation | ran | 23 | ran on v2: ran; v2 = frozen: True; lock: False | hand A identical, 11 toml sums agree, both engines
+   A2 | third department: ward, step-down | ran | 18 | ran on v2: ran; v2 = frozen: True; lock: False | hand A identical, 11 toml sums agree, both engines
+   A3x | a second, separately staffed ITU module of the same kind (probe) | ran | 7 | ran on v2: ran; v2 = frozen: True; lock: False | n/a
+   A3a | two ITU bays | ran | 1 | ran on v2: ran; v2 = frozen: True; lock: False | hand A identical, 11 toml sums agree, both engines
+   A3b | two tables, ONE team | ran | 1 | ran on v2: ran; v2 = frozen: True; lock: False | hand A identical, 11 toml sums agree, both engines
+   A3c | two tables, two teams | ran | 1 | ran on v2: ran; v2 = frozen: True; lock: False | hand A identical, 11 toml sums agree, both engines
+   A4 | types: critical care only; ward only | ran | 14 | ran on v2: ran; v2 = frozen: True; lock: False | hand A identical, 11 toml sums agree, both engines
+   A5 | new intervention: sedated dressing change (enumerated) | ran | 15 | ran on v2: ran; v2 = frozen: True; lock: False | hand A identical, 11 toml sums agree, both engines
+   A5n | the same with two ward nurses, one casualty (probe) | ran | 1 | ran on v2: ran; v2 = frozen: True; lock: True | n/a
+   A5h | the same, platforms held to 6,000 | ran | 1 | ran on v2: ran; v2 = frozen: True; lock: False | n/a
+   A5e | dressing by an 'every' trigger, platforms held to 6,000 | ran | 7 | ran on v2: ran; v2 = frozen: False; lock: False | n/a
+   A6 | new department kind: minor treatment | ran | 12 | ran on v2: ran; v2 = frozen: True; lock: False | hand A identical, 11 toml sums agree, both engines
+   A7 | Role 1+ (no theatre), catalogue as it stands | ran, but 2 move(s) into a place that holds nothing | 12 | ran on v2: ran; v2 = frozen: False; lock: True | n/a
+   A7s | Role 1+ with its own staff named for airway and packaging | ran, but 4 move(s) into a place that holds nothing | 5 | ran on v2: ran; v2 = frozen: False; lock: False | n/a
+   A8 | fully resourced bays, one flag | 0 | 1 | loader +3 lines (LOADER1) | locks under flag: 0 of 7
+   A9a | Role 1+ feeding a 1/1/0 | 3 | 0 | E3: the leaving record carries owed steps as data; driver chain.py outside the engine | n/a
+   A9b | 1/1/0 feeding a 1/1/0 | 3 | 0 | E3: the leaving record carries owed steps as data; driver chain.py outside the engine | n/a
+
+== GATES
+   PASS G1 frozen code unchanged while data files were added: 3 recorded hashes match with 18 data files present
+   PASS G2 no name from the data in the engine (frozen): 46 names, none in engine_frozen.py
+   PASS G2 no name from the data in the engine (v2), loader, driver, runner: 46 names, none in engine_v2.py+load_v2.py+chain.py+run_mods.py
+   FAIL G3 every data key is read by code (frozen engine + loader v1): keys in data that no code reads: ['every']
+   PASS G3 every data key is read by code (engine v2 + loader v2): 41 keys, all read by engine_v2.py+load_v2.py
+   PASS G6 data is data: 19 files, all JSON, no code
+   FAIL G7 no place that holds nothing (frozen): A7s on engine_frozen: [(40, 'S1', 'enters table holding {}'), (90, 'S2', 'enters table holding {}'), (160, 'S1', 'enters cc holding {}'), (240, 'S2', 'enters cc holding {}')]
+   PASS G7 no place that holds nothing (v2): A7s on engine_v2: every place entered holds something
+   FAIL G8 facility check, Role 1+ with the catalogue as it stands: A7: pools billed but absent: ['cc_doc']
+   PASS G8 facility check, Role 1+ with its own staff named: A7s: every reachable bill names a pool that exists
+   PASS G8 facility check, full facility: A6: every reachable bill names a pool that exists
+   PASS G9 the engine imports nothing (frozen): engine_frozen.py imports: nothing
+   PASS G9 the engine imports nothing (v2): engine_v2.py imports: nothing

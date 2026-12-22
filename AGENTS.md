@@ -1,0 +1,85 @@
+# AGENTS.md — HAELU-lite
+
+## What this repository is
+
+HAELU-lite plays one planner-designed treatment facility against a stream of casualties and shows how each resource
+spent its time: working, blocked, reserved, in turnaround or free. It is the first node of FAER-HAELU, built alone.
+Flow and capacity only. It never chooses the facility and never says what happens to a patient.
+
+## The one rule
+
+**One seat builds one turn at a time. Everything else is silent.**
+`scripts/evaluate.py` BOUNDS what may be claimed as built. It never generates tasks. Do not add coordinators,
+readouts, trackers, plans or evidence folders. `turns.toml` is the plan; the evaluator is the review.
+
+## Who owns what
+
+| Thing | Owner | The loop may |
+|---|---|---|
+| `turns.toml` (the plan) | the owner | read |
+| `cases/` (hand cases: the specification) | the owner | read |
+| `kit.toml`, `ratchet.json` | the owner | read |
+| `scripts/` (evaluator, gates, ledger) | the owner | run |
+| the engine directory, `data/` | the builder | edit |
+| `ledger.jsonl`, `learn/digest.md` | the loop | append |
+
+A hand case is a small facility, a few casualties with every draw fixed, and the rows the owner expects, written
+BEFORE any code. A turn whose cases have no expected rows is not ready, and the loop stops and says so.
+
+## The build loop
+
+```
+next.py ──> turn ──> builder ──> evaluate.py ──> skeptic ──> builder ──> evaluate.py ──> skeptic ──> ledger ──> commit
+                        ^            | FAIL       REVISE: one    once                  findings that remain
+                        └────────────┘            revision round                       go in the digest and commit
+                  one more builder attempt; still failing is BLOCKED
+```
+
+`/build-next` runs it once; `/build-next N` runs N turns. Two BLOCKED in a row write `learn/HALT`, which only a
+person at a terminal clears.
+
+## What a turn is
+
+One mechanism, or one thing moved from code into data. Two rules:
+
+- `identical`: behaviour must not change. Every pinned case still matches its pin.
+- `cases`: the named hand cases pass.
+
+## Hard constraints
+
+- HC-1 The engine names nothing a planner names: no pool, place, patient type, intervention or stage. Those live in data.
+- HC-2 Data is inert TOML or JSON. No code in data; no `eval` or `exec` in the engine.
+- HC-3 A bill names a role. The facility file says which pool gives that role.
+- HC-4 Every figure a planner sees is computed from the written record of the run, never from inside the engine.
+- HC-5 A step happens whole or not at all. The same input gives the same record.
+- HC-6 No clinical outcome claim, no time standard, no survival figure. A need may rise only from a draw made at the
+  door, never because of waiting, staffing or an intervention given or withheld.
+- HC-7 The engine never chooses or improves the facility design.
+- HC-8 Staff are assumed present unless the facility file gives real numbers. No rule lets a staff shortage block a
+  patient; that problem is unsolved and is in no turn.
+- HC-9 The checker imports nothing from the scheduler.
+- HC-10 Engine under 1,300 lines of Python. No function over 40 lines. No new dependency.
+- HC-11 British English. Patients and casualties, not users.
+
+## Layout
+
+```
+turns.toml               the plan: ordered turns
+kit.toml                 engine command, name map, line ceiling
+cases/                   hand cases (owner-written) and their pins
+data/                    what the engine reads: facility, types, tables (grows as turns land)
+engine/                  the engine (the owner brings the existing one in at turn T00)
+scripts/evaluate.py      the fixed evaluator: E1 to E6
+scripts/gates.py         modularity requirements M1 to M5 and the ratchet
+scripts/journal.py       record -> rows; plan -> rows; compare
+scripts/next.py          the next turn, and whether it is ready
+scripts/ledger.py        one line per attempt; HALT
+viewer/                  Streamlit viewer: the record as a Gantt over the plan
+seed/                    starting data from the design work (state model, types, extracted route tables, facilities)
+reference/               stand-in engine, throwaway benches and the concept documents. Not product. Never imported.
+```
+
+## Conventions
+
+- Commit per turn. Message: `turn(T03): built — evaluator clean, skeptic PASS`.
+- Report plainly: the evaluator's output verbatim, then what changed in plain words.

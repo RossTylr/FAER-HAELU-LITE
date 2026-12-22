@@ -1,0 +1,12 @@
+{
+"res": {
+ "vent": {"n": 1},
+ "plat_crit": {"place": 1, "n": 2},
+ "plat_str": {"place": 1, "n": 4}},
+"opt": {"clocks": ["since_op"], "hard": ["iv", "move"]},
+"kinds": {"platform": {"away": 1, "noclock": 1}},
+"standing": [
+ {"kind": "platform", "when": {"dep": 3}, "place": {"plat_crit": 1}, "bill": {}, "level": "aboard"},
+ {"kind": "platform", "when": {"dep": 2}, "place": {"plat_crit": 1}, "bill": {}, "level": "aboard"},
+ {"kind": "platform", "when": {}, "place": {"plat_str": 1}, "bill": {}, "level": "aboard"}]
+}

@@ -1,0 +1,12 @@
+{
+"res": {
+ "couch": {"place": 1, "n": 2, "turn": 5},
+ "medic": {"n": 1, "pts": 60}},
+"standing": [
+ {"kind": "minor", "when": {}, "place": {"couch": 1}, "bill": {"medic": 20}, "level": "L0"}],
+"ivs": {
+ "minor_tx": {"bill": {"medic": 40}, "dur": ["step"], "required": 1}},
+"types": {
+ "minor_only": {"prio": 3, "s": {"dep": 0}, "route": [
+  {"kind": "minor", "on": [{"at": 0, "iv": "minor_tx", "dur": 45}]}]}}
+}

@@ -1,0 +1,17 @@
+# Same-engine hand case S1: a Role 1+. The modularity test (requirement M4).
+# The engine files must be unchanged when this case first passes. The owner writes everything below.
+name = "s1_role1plus"
+kind = "same_engine"
+facility = "role1plus.toml"        # the owner adds this file under data/ in the same change
+
+# What it must show:
+#   a missing capability becomes "package in place and send on" (no table here, so surgery is owed at leaving);
+#   one ventilated patient held where no critical care exists.
+
+# [[casualty]]                     # as in 01_110.toml; the owner fixes every draw by hand
+# id = "A"
+
+[[expected]]                       # FOR THE OWNER: rows = [resource, units, from, to, class]
+casualty = "A"
+rows = []
+state = []

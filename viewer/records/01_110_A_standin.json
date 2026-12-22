@@ -1,0 +1,238 @@
+{
+ "engine": "STAND-IN (one casualty alone)",
+ "events": [
+  {
+   "seq": 1,
+   "t": 0,
+   "event": "entry",
+   "who": "A",
+   "changes": [],
+   "join": "operate"
+  },
+  {
+   "seq": 2,
+   "t": 0,
+   "event": "operate",
+   "who": "A",
+   "changes": [
+    [
+     "table",
+     "working",
+     1
+    ],
+    [
+     "team",
+     "working",
+     1
+    ],
+    [
+     "bay",
+     "reserved",
+     1
+    ],
+    [
+     "vent",
+     "reserved",
+     1
+    ]
+   ],
+   "join": ""
+  },
+  {
+   "seq": 3,
+   "t": 150,
+   "event": "finished",
+   "who": "A",
+   "changes": [
+    [
+     "table",
+     "blocked",
+     1
+    ],
+    [
+     "team",
+     "blocked",
+     1
+    ],
+    [
+     "vent",
+     "working",
+     1
+    ]
+   ],
+   "join": "admit"
+  },
+  {
+   "seq": 4,
+   "t": 150,
+   "event": "admit",
+   "who": "A",
+   "changes": [
+    [
+     "table",
+     "turnaround",
+     1
+    ],
+    [
+     "team",
+     "free",
+     0
+    ],
+    [
+     "bay",
+     "working",
+     1
+    ],
+    [
+     "nurse",
+     "working",
+     60
+    ],
+    [
+     "doctor",
+     "working",
+     15
+    ]
+   ],
+   "join": ""
+  },
+  {
+   "seq": 5,
+   "t": 180,
+   "event": "table_ready",
+   "who": "A",
+   "changes": [
+    [
+     "table",
+     "free",
+     0
+    ]
+   ],
+   "join": ""
+  },
+  {
+   "seq": 6,
+   "t": 390,
+   "event": "fit",
+   "who": "A",
+   "changes": [
+    [
+     "bay",
+     "blocked",
+     1
+    ]
+   ],
+   "join": "package"
+  },
+  {
+   "seq": 7,
+   "t": 390,
+   "event": "package",
+   "who": "A",
+   "changes": [
+    [
+     "vehicle",
+     "reserved",
+     1
+    ],
+    [
+     "bay",
+     "working",
+     1
+    ],
+    [
+     "nurse",
+     "working",
+     60
+    ],
+    [
+     "doctor",
+     "working",
+     30
+    ]
+   ],
+   "join": ""
+  },
+  {
+   "seq": 8,
+   "t": 435,
+   "event": "handover",
+   "who": "A",
+   "changes": [
+    [
+     "nurse",
+     "working",
+     60
+    ],
+    [
+     "doctor",
+     "working",
+     15
+    ]
+   ],
+   "join": ""
+  },
+  {
+   "seq": 9,
+   "t": 450,
+   "event": "exit",
+   "who": "A",
+   "changes": [
+    [
+     "bay",
+     "turnaround",
+     1
+    ],
+    [
+     "vehicle",
+     "working",
+     1
+    ],
+    [
+     "nurse",
+     "free",
+     0
+    ],
+    [
+     "vent",
+     "free",
+     0
+    ],
+    [
+     "doctor",
+     "free",
+     0
+    ]
+   ],
+   "join": ""
+  },
+  {
+   "seq": 10,
+   "t": 480,
+   "event": "bay_ready",
+   "who": "A",
+   "changes": [
+    [
+     "bay",
+     "free",
+     0
+    ]
+   ],
+   "join": ""
+  },
+  {
+   "seq": 11,
+   "t": 630,
+   "event": "returned",
+   "who": "A",
+   "changes": [
+    [
+     "vehicle",
+     "free",
+     0
+    ]
+   ],
+   "join": ""
+  }
+ ]
+}

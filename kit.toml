@@ -1,0 +1,27 @@
+# Kit settings. The owner edits this file; the build loop may not.
+
+[engine]
+dir = "engine"                    # where the engine's Python lives; gates.py expects this name (symlink if needed)
+line_ceiling = 1300               # Python lines in the engine, excluding data and tests
+stand_in = true                   # true while the command below is the stand-in; set false for the real engine
+# The command that runs ONE case and writes its journal. Placeholders: {case} {out} {only} {setting}
+run = "python3 -I reference/standin/run_case.py {case} --save {out} {only} {setting}"
+
+[names]                           # the planner's resource names in hand cases -> the engine's pool names
+"table" = "table"
+"surgical_team" = "team"
+"itu bay" = "bay"
+"ventilator" = "vent"
+"nurse points" = "nurse"
+"doctor points" = "doctor"
+"platform critical care place" = "vehicle"
+"platform stretcher place" = "vehicle"
+
+[capacity]                        # only for the viewer's free-time share; the engine's own plan is the authority
+table = 1
+team = 1
+bay = 1
+vent = 1
+nurse = 60
+doctor = 60
+vehicle = 2

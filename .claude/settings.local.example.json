@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 scripts/next.py*)",
+      "Bash(python3 scripts/evaluate.py)",
+      "Bash(python3 scripts/evaluate.py --json)",
+      "Bash(python3 scripts/evaluate.py --cases *)",
+      "Bash(python3 scripts/gates.py .)",
+      "Bash(python3 scripts/ledger.py add *)",
+      "Bash(python3 scripts/ledger.py summary)",
+      "Bash(python3 -m pytest *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git status)",
+      "Bash(git log *)",
+      "Bash(git diff *)"
+    ]
+  }
+}
