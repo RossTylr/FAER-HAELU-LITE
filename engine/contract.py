@@ -216,10 +216,10 @@ def resolve(raw: dict) -> Plan:
     placed = {k for row in kinds for k in [row["kind"], *found[row["kind"]].get(row.get("also"), [])]}
     jobs = []
     require(type(raw["casualty"]) is list and len(raw["casualty"]) > 0, "Expected casualty list")
+    fields = " ".join(["id type arrives_min arrives_resuscitated priority surgery_min ventilated_after_surgery",
+                       "packaging_min handover_min", *(n["field"] for n in spec["need"])])
     for r in raw["casualty"]:
-        schema(r, "id type arrives_min arrives_resuscitated priority surgery_min ventilated_after_surgery "
-               "critical_care_need_min ward_need_min packaging_min handover_min", "casualty",
-               "return_to_theatre_due_min")
+        schema(r, fields, "casualty", "return_to_theatre_due_min")
         pid = label(r["id"], "id")
         require(bool(re.fullmatch("[A-Za-z0-9_.-]{1,64}", pid)), f"Invalid id {pid}")
         require(r["arrives_resuscitated"] is True, f"{pid} needs upstream resuscitation")
@@ -237,7 +237,7 @@ def resolve(raw: dict) -> Plan:
         repeat = None
         if "return_to_theatre_due_min" in r:
             repeat = number(r["return_to_theatre_due_min"], "repeat")
-            require(settle < repeat <= cc, f"{pid} local return to theatre unsupported")
+            require(settle < repeat <= cc, f"{pid} local return unsupported")
         jobs.append(Person(
             pid, label(r["type"], "type"), number(r["arrives_min"], "arrival", 0), int(r["priority"][1]),
             number(r["surgery_min"], "surgery"), vent, **care, repeat=repeat,

@@ -45,7 +45,7 @@ def measure(root):
         h.update(os.path.relpath(p, root).encode() + b"\0" + src.encode())
         lines += src.count("\n")
         for t in tokenize.generate_tokens(io.StringIO(src).readline):
-            if t.type in (tokenize.NAME, tokenize.STRING):
+            if t.type in (tokenize.NAME, tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", None)):  # f-string text
                 hits += ["%s:%d %s" % (base, t.start[0], w) for w in IDENT.findall(t.string) if w in clinical]
         for n in ast.walk(ast.parse(src)):
             mods = [a.name.split(".")[0] for a in n.names] if isinstance(n, ast.Import) else \

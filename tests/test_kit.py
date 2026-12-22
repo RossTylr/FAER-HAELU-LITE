@@ -187,14 +187,16 @@ def test_names_line_fails_then_passes(tmp_path):
     kit = copy_kit(tmp_path)
     os.makedirs(os.path.join(kit, "probe"))
     src = os.path.join(kit, "probe", "x.py")
-    open(src, "w").write('"""A zebra crossing."""\nstripes = "zebra"\nokapi = 1  # zebra in a comment does not count\n')
+    open(src, "w").write('"""A zebra crossing."""\nstripes = "zebra"\nokapi = 1  # zebra in a comment does not count\n'
+                         'seen = f"a zebra {okapi}"\n')       # the text of an f-string, and a name in its braces
     open(os.path.join(kit, "turns.toml"), "w").write(
         '[[turn]]\nid = "X1"\ntitle = "t"\nmechanism = "m"\nrule = "identical"\nfiles = ["probe/x.py"]\n'
         'gone = ["okapi"]\ngone_strings = ["zebra"]\n')
     quiet = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
     assert "E7" not in quiet.stdout
     building = run("scripts/evaluate.py", "--cases", "01_110", "--building", "X1", cwd=kit)
-    assert building.returncode == 1 and "FAIL    E7  X1: 3 listed words still written" in building.stdout
+    assert building.returncode == 1 and "FAIL    E7  X1: 5 listed words still written" in building.stdout
+    assert "probe/x.py:4 zebra" in building.stdout and "probe/x.py:4 okapi" in building.stdout
     os.makedirs(os.path.join(kit, "scratch", "X1"))                               # the loop has started the turn
     assert "FAIL    E7  X1" in run("scripts/evaluate.py", "--cases", "01_110", cwd=kit).stdout
     shutil.rmtree(os.path.join(kit, "scratch"))

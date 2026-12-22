@@ -103,13 +103,18 @@ def blocks(case):
 IDENT = re.compile(r"[A-Za-z_]\w*")
 
 
+# The text of a string. From Python 3.12 the text of an f-string arrives as FSTRING_MIDDLE, not STRING; the names in
+# its braces are NAME tokens.
+TEXT = {tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", None)}
+
+
 def left(path, gone, gone_strings):
-    """Where a listed word is still written in a Python file: as a name or inside any string (docstrings count,
-    comments do not). Words in gone_strings are looked for inside strings only."""
+    """Where a listed word is still written in a Python file: as a name or inside any string, f-strings included
+    (docstrings count, comments do not). Words in gone_strings are looked for inside strings only."""
     found = []
     for t in tokenize.generate_tokens(io.StringIO(open(os.path.join(ROOT, path)).read()).readline):
-        if t.type in (tokenize.NAME, tokenize.STRING):
-            words = gone | gone_strings if t.type == tokenize.STRING else gone
+        if t.type == tokenize.NAME or t.type in TEXT:
+            words = gone | gone_strings if t.type in TEXT else gone
             found += ["%s:%d %s" % (path, t.start[0], w) for w in IDENT.findall(t.string) if w in words]
     return found
 
