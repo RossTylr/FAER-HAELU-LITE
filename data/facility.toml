@@ -1,0 +1,103 @@
+# The facility file as the engine reads it: the module kinds a facility may hold and how many of each this engine
+# supports, the fields each kind carries and how each is written, the platform's fields, the figures of the plan made
+# of staff points, and the care a casualty may need here after surgery with the place that gives it. Read by
+# engine/contract.py, which names no kind, no field of a kind and no place: a facility the engine cannot play is
+# refused by field, in the words written here. The policy and the casualty's other fields are read in the engine.
+# data/refusals.toml states these refusals again, apart from this file: before a case is played, engine/case.py
+# requires the engine to refuse each change written there, in its words, so a wrong edit to either file is caught.
+#
+# [[module]]  one module kind. A facility holds exactly count modules of each kind listed here, and none of another
+#             kind. The order of the rows changes no run: it says only the order the kinds are named in a refusal
+#             (data/refusals.toml holds those words), and which refusal a facility that writes two kinds wrongly is
+#             given, the first in the order written.
+#   kind      the kind, as the facility file names it: [[facility.module]] kind = "...".
+#   count     how many modules of the kind a facility holds. A facility holding the wrong number of modules in all is
+#             refused "Expected theatre + critical_care modules", naming each kind as many times as count; a module of
+#             a kind not listed, "Unsupported module kind". The engine reads one module of each kind, so count is 1:
+#             a facility holding two modules of one kind is refused "Duplicate module kind".
+#   fields    every field a module of the kind carries, separated by spaces. A module missing a field, or carrying a
+#             field not listed, is refused naming both: "theatre: missing [...], unsupported [...]".
+#   check     optional. How fields are written, each field = { label = "...", and keys or among }, checked in the
+#             order written once the module carries every field. label names the field in a refusal. With label
+#             alone, the field is a name, or the facility is refused "Invalid <label>"; with keys, a table of exactly
+#             those keys, separated by spaces, or "Expected <label> = {...}" or "<label>: missing [...], unsupported
+#             [...]"; with among, one of the values listed, or "Unsupported <label>".
+#   turnaround the figure of the plan that the kind's turnaround_min gives, in minutes, as data/route.toml's timers
+#             name it ["facility", ...]. A turnaround_min under 1 is refused: "<kind> turnaround needs an integer >= 1".
+#   ratios    optional. The field of the kind, a table of its check, that gives its staff ratios: patients to each
+#             member of staff, by name. [[figure]] items name them.
+#   also      optional. The field of the kind that lists the other kinds of place a module of it gives care for,
+#             standing in for them. A module gives the care of its own kind and of each kind listed there.
+#
+# [platform]  the facility's one platform, [[facility.platform]]: its fields and check, written as for a module kind.
+#
+# [[figure]]  a figure of the plan made of staff points, as data/route.toml's draws name it ["facility", name, index].
+#             The order of the rows, and of the items, says only which refusal a facility given two wrong is given.
+#   name      the figure.
+#   items     its items in order, each by name: a staff ratio of a module (see ratios), which gives scale / ratio
+#             points and must divide scale ("Non-integral points for <name>"); or else a figure of the facility's
+#             policy, written in points. scale is the points of one member of staff of the pool data/pools.toml draws
+#             the item in. An item over scale is refused: "Unsupported staff ratio".
+#   rising    optional, true or false (false if left out): whether each item must be at least the one before. A
+#             rising figure that falls is refused: "Unsupported staff ratio".
+#
+# [[need]]    a level of care a casualty may need here after surgery. The order of the rows changes no run: it says
+#             only which refusal a casualty given two figures wrong is given, the first in the order written.
+#   field     the casualty file's field that gives the minutes of this care the casualty needs, nought or more.
+#   figure    the casualty's figure for it, as data/route.toml's levels and leaves name it, and as a refusal names it:
+#             "<figure> needs an integer >= 0".
+#   when      the needs for which this is the care a casualty is placed for, written as a level's when is in
+#             data/route.toml: each figure named must be other than nought (true) or nought (false). A casualty is
+#             placed for the care of exactly one row; a casualty whose needs fit none is refused "no supported
+#             post-op place". The care it is placed for must last longer than the policy's fit_to_move_min.
+#   kind      the kind of place that gives this care: a module of that kind, or a module that stands in for it (see
+#             also). A facility with neither refuses a casualty placed for this care: "no supported post-op place".
+#   place     the place on the platform a casualty placed for this care leaves in, as the platform's places name it.
+#             A platform with none of that place refuses the casualty: "no suitable transport".
+
+[[module]]
+kind = "theatre"
+count = 1
+fields = "kind places staff turnaround_min"
+check.staff = { label = "theatre.staff", keys = "surgical_team" }
+turnaround = "table_reset"
+
+[[module]]
+kind = "critical_care"
+count = 1
+fields = "kind name places ventilators staff patients_per stands_in_for turnaround_min"
+check.name = { label = "critical_care.name" }
+check.staff = { label = "critical_care.staff", keys = "nurse doctor" }
+check.stands_in_for = { label = "stands_in_for", among = [[], ["ward"]] }
+check.patients_per = { label = "ratios", keys = "nurse_ventilated nurse_not_ventilated doctor_cover doctor_packaging" }
+turnaround = "bay_reset"
+ratios = "patients_per"
+also = "stands_in_for"
+
+[platform]
+fields = "name count ready_min round_trip_min places"
+check.name = { label = "platform.name" }
+check.places = { label = "platform.places", keys = "critical_care stretcher" }
+
+[[figure]]
+name = "nursing"
+items = ["ward_nurse_points", "nurse_not_ventilated", "nurse_ventilated"]
+
+[[figure]]
+name = "medical"
+items = ["doctor_cover", "doctor_packaging"]
+rising = true
+
+[[need]]
+field = "critical_care_need_min"
+figure = "critical"
+when = { critical = true }
+kind = "critical_care"
+place = "critical_care"
+
+[[need]]
+field = "ward_need_min"
+figure = "ward"
+when = { critical = false, ward = true }
+kind = "ward"
+place = "stretcher"

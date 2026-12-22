@@ -1,13 +1,13 @@
 """Run one hand case to its last event and write the record. kit.toml's [engine] run calls this.
 
-A hand case is the engine's input plus the owner's expected rows. Only the parts the engine takes are passed on,
-and a setting the case does not state is taken from data/assumptions.toml. Before it is played, the route is checked
-against the engine's own laws with no two figures equal, both ways round where the case gives two the same value, so
-that it cannot wait on, take units by, be billed by, or count what is still owed by one figure in place of another
-unseen; and each casualty alone, in its facility with none of one pool, must be refused exactly when the laws bill it
-for some of that pool. Before it is saved, the record is read back and checked by the engine's own laws, exactly as a
-saved run is, and opened at each minute it writes something, as a planner may open it: each report, and the summary
-printed from it, must say what the record has written by then.
+A hand case is the engine's input plus the owner's expected rows. Only the parts the engine takes are passed on, and a
+setting the case does not state is taken from data/assumptions.toml. Before it is played, the route is checked against
+the engine's own laws with no two figures equal, both ways round where the case gives two the same value, so that it
+cannot wait on, take units by, be billed by, or count what is still owed by one figure in place of another unseen; each
+casualty alone, in its facility with none of one pool, must be refused exactly when the laws bill it for some of that
+pool; and each change data/refusals.toml makes to it must be refused as written. Before it is saved, the record is read
+back and checked by the engine's own laws, exactly as a saved run is, and opened at each minute it writes something, as
+a planner may open it: each report, and the summary printed from it, must say what the record has written by then.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from contextlib import suppress
 from dataclasses import replace
 from pathlib import Path
 import tomllib
-from .contract import Person, Plan, digest, encode, require, resolve
+from .contract import Person, Plan, digest, encode, label, loads, read, require, resolve
 from .engine import execute, prepare
 from .flow import Chart, read_route, route
 from .laws import check_action, request
@@ -24,19 +24,20 @@ from .readback import inspect, observe
 from .__main__ import summary
 
 ASSUMPTIONS = Path(__file__).resolve().parent.parent / "data" / "assumptions.toml"
+REFUSALS = ASSUMPTIONS.with_name("refusals.toml")
 FAR = 10**9
 
 
-def fill(into: object, given: object) -> None:
-    """Add each setting in given that into lacks. A list of tables takes the setting into every table."""
+def fill(into: object, given: object, over: bool = False) -> None:
+    """Add each setting given that into lacks, or with over replace each it has. Lists take it into every table."""
     if isinstance(into, list):
         for row in into:
-            fill(row, given)
+            fill(row, given, over)
     elif isinstance(into, dict) and isinstance(given, dict):
         for key, value in given.items():
-            if key in into:
-                fill(into[key], value)
-            else:
+            if key in into and isinstance(value, dict):
+                fill(into[key], value, over)
+            elif (key in into) == over:
                 into[key] = value
 
 
@@ -99,6 +100,17 @@ def scarce(plan: Plan, raw: dict, chart: Chart) -> None:
             require(played != (pool in billed), f"With no {pool}, {j.id} is {'played' if played else 'refused'}")
 
 
+def refused(raw: dict) -> None:
+    """With what each row of data/refusals.toml puts in place, the world is refused in the words that row gives."""
+    for row in read(REFUSALS)["refusal"]:
+        fill(changed := loads(encode(raw)), row["put"], True)
+        try:
+            said = f"nothing: {resolve(changed).title} is played"
+        except ValueError as e:
+            said = str(e)
+        require(said.endswith(label(row["says"], "says")), f"{row['put']} put in place: {said!r}, not {row['says']!r}")
+
+
 def opened(plan: Plan, events: list[dict], until: int) -> None:
     """The record opened at one minute, as a planner may open it, says what the record has written by then: each
     casualty written is counted in, each written with a leaving record is counted out and carries that record, and the
@@ -123,6 +135,7 @@ def opened(plan: Plan, events: list[dict], until: int) -> None:
 def play(raw: dict) -> dict:
     """Run far enough to find the last event, then exactly to it, so the record ends where the run does."""
     resolved, chart = resolve(raw), read_route()
+    refused(raw)
     agree(resolved, chart)
     scarce(resolved, raw, chart)
     plan = prepare(resolved)

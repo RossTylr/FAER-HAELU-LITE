@@ -1,0 +1,71 @@
+# What the engine must refuse, written apart from data/facility.toml, which says how a facility file is read, so that a
+# wrong edit to either is caught by the other. A facility the engine cannot play is refused by field, with the same
+# message a planner can act on. Read by engine/case.py only: before a case is played, each change below is put in
+# place in the case's own world, and the engine must refuse what that makes, in the words given. engine/contract.py,
+# which refuses, never reads this file.
+#
+# [[refusal]]  one change, and the refusal it must draw. The order of the rows changes nothing.
+#   put        the settings to put in place, written as a case writes them. Each takes the place of the setting of the
+#              same name the case has, and a setting the case does not have is not added: a table given for a list of
+#              tables (the facility's modules, its platform, its casualties) is put into every table of the list that
+#              has the setting, and a list given takes the place of the list. The casualties are all changed alike, so
+#              the first casualty the case writes is the one refused.
+#   says       the words the refusal ends with. A refusal of one casualty begins with its id.
+
+# The module kinds, and how many of each (data/facility.toml [[module]] kind and count).
+[[refusal]]
+put.facility.module = [{ kind = "theatre" }]
+says = "Expected theatre + critical_care modules"
+
+[[refusal]]
+put.facility.module = [{ kind = "theatre" }, { kind = "resus" }]
+says = "Unsupported module kind"
+
+[[refusal]]
+put.facility.module = [{ kind = "theatre" }, { kind = "theatre" }]
+says = "Duplicate module kind"
+
+# How a module's fields are written (data/facility.toml [[module]] check).
+[[refusal]]
+put.facility.module = { name = " " }
+says = "Invalid critical_care.name"
+
+[[refusal]]
+put.facility.module = { stands_in_for = ["resus"] }
+says = "Unsupported stands_in_for"
+
+[[refusal]]
+put.facility.module = { stands_in_for = ["ward", "resus"] }
+says = "Unsupported stands_in_for"
+
+# A figure made of staff points that must rise and falls (data/facility.toml [[figure]] rising).
+[[refusal]]
+put.facility.module = { patients_per = { doctor_cover = 2, doctor_packaging = 4 } }
+says = "Unsupported staff ratio"
+
+# The care a casualty is placed for, and the place that gives it (data/facility.toml [[need]] when and kind). Where
+# a casualty is placed for some care, settling takes 1 minute and the care 2, whatever the case's own figures, so
+# that the care lasts longer than settling and the place is what is wrong.
+[[refusal]]
+put.casualty = { critical_care_need_min = 0, ward_need_min = 0 }
+says = "no supported post-op place"
+
+[[refusal]]
+put.facility.module = { stands_in_for = [] }
+put.facility.policy = { fit_to_move_min = 1 }
+put.casualty = { ventilated_after_surgery = false, critical_care_need_min = 0, ward_need_min = 2 }
+says = "no supported post-op place"
+
+# The place on the platform a casualty leaves in (data/facility.toml [[need]] place).
+[[refusal]]
+put.facility.platform = { places = { critical_care = 0 } }
+put.facility.policy = { fit_to_move_min = 1 }
+put.casualty = { ventilated_after_surgery = false, critical_care_need_min = 2 }
+says = "no suitable transport"
+
+[[refusal]]
+put.facility.module = { stands_in_for = ["ward"] }
+put.facility.platform = { places = { stretcher = 0 } }
+put.facility.policy = { fit_to_move_min = 1 }
+put.casualty = { ventilated_after_surgery = false, critical_care_need_min = 0, ward_need_min = 2 }
+says = "no suitable transport"

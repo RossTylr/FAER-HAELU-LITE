@@ -3,6 +3,78 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## N05
+
+Round 2, fresh skeptic after the revision: **VERDICT: REVISE**. F1 to F3 stand: the loop allows one revision round, so
+they travel with the commit. Under the owner's ruling R4 (22 December; not yet in skeptic.md when this turn ran) F1 is
+an untested rule, the owner's to close, and not an F-line. The scratch/N05 files cited are cleared after the commit
+(/build-next step 9); each line says how to remake its probe.
+- (stands; the owner's under R4) F1: MUTATE — engine/contract.py:147, :150, :179, :183 — four refusal rules this turn
+  wrote into written() and staffing() are held by no line: each broken alone in a scratch copy leaves the evaluator at
+  "143 pass, 0 fail, 14 waiting for the owner", and that copy then plays a facility file that HEAD and this build both
+  refuse — removing written()'s schema(row, form["fields"], name) (:147) plays 01_110 with an extra theatre field colour
+  = "red" (42 events) instead of refusing "theatre: missing [], unsupported ['colour']"; replacing its keys check (:150)
+  with pass plays theatre staff { surgical_team = 1, anaesthetist = 1 } instead of "theatre.staff: missing [],
+  unsupported ['anaesthetist']"; reducing :183 to require(rises, ...) plays ward_nurse_points = 90 (35 events) instead
+  of "Unsupported staff ratio"; deleting the divides-scale require at :179 plays nurse_not_ventilated = 7 instead of
+  "Non-integral points for nurse_not_ventilated" (scratch/N05/probe/sk2/mutate.py, badrun.py)
+- (stands) F2: LEFTOVER — engine/contract.py:222 — the casualty schema still names critical_care_need_min and
+  ward_need_min, the fields this turn moved into data/facility.toml [[need]] field (lines 92, 99), so the engine code,
+  not the table, decides them — in a scratch copy with the ward row's field = "ward_min" and 01_110 written with
+  ward_min, the engine refuses "casualty: missing ['ward_need_min'], unsupported ['ward_min']"; with the table alone
+  changed, the unchanged 01_110 stops on KeyError 'ward_min' (scratch/N05/probe/sk2/mut/leftover_field)
+- (stands) F3: DODGE — engine/contract.py:241 — the listed word theatre is still written in the turn's file, as a whole
+  word in the f-string f"{pid} local return to theatre unsupported", a form E7 does not read — under Python 3.15.2
+  tokenize yields that text as FSTRING_MIDDLE and scripts/evaluate.py:82 inspects only NAME and STRING tokens, so
+  left("engine/contract.py", {"theatre"}, set()) returns [] and "PASS E7 N05: none of its 14 listed words is written in
+  engine/contract.py" is printed while :241 still holds the word
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. F1 to F3 fixed in the revision round.
+- (fixed) F1: MUTATE — engine/contract.py:239, data/facility.toml:99 — the stand-in rule carried by the new [[need]]
+  table is held by no line — I deleted `and need[0]["kind"] in placed` from contract.py:239
+  (scratch/N05/probe/sk_mut/sk_c_placed_off) and, separately, set the ward [[need]] row to kind = "critical_care"
+  (scratch/N05/probe/sk_mut/sk_d_ward_kind_cc): each copy's evaluator prints 143 pass, 0 fail, 14 waiting, as unmutated;
+  on a copy of r_w01 (stands_in_for = []) with casualty B made ward-only
+  (scratch/N05/probe/sk_inputs/p1_ward_no_standin.toml) both mutants admit B to the critical care bay at minute 94 and
+  play the case (140 events), where the turn's engine and HEAD refuse "B no supported post-op place".
+- (fixed) F2: MUTATE — engine/contract.py:243 — the transport rule is held by no line — I changed
+  `v["places"][need[0]["place"]] > 0` to `>= 0` (scratch/N05/probe/sk_mut/sk_c_transport_off): 143 pass, 0 fail, 14
+  waiting; on a copy of r_w06 (platform places critical_care = 0) with casualty A given critical_care_need_min = 2000
+  (scratch/N05/probe/sk_inputs/p4_cc_no_cc_place.toml) the mutant plays and writes A leaving at minute 523 with onward
+  class "critical_care" on a platform that has no such place, where the turn's engine and HEAD refuse "A no suitable
+  transport".
+- (fixed) F3: MUTATE — engine/contract.py:152, 154, 161, 163, 165, 183; data/facility.toml:68, 86 — none of the six
+  refusals of the facility's form I removed is held by a line, though the turn's mechanism says such a facility is
+  "still refused, by field, with the same message" — each one-rule mutant prints 143 pass, 0 fail, 14 waiting: among
+  require replaced by pass (sk_c_among_off) or among widened in data (sk_d_among_wide), and 01_110 with stands_in_for =
+  ["ward", "resus"] plays instead of "Unsupported stands_in_for"; label check replaced by pass (sk_c_label_off), and
+  critical care name " " plays instead of "Invalid critical_care.name"; rises dropped from the require (sk_c_rises_off)
+  or rising = true removed (sk_d_rising_off), and doctor_cover = 2, doctor_packaging = 4 plays instead of "Unsupported
+  staff ratio"; total, kind and duplicate checks each removed (sk_c_total_off, sk_c_kind_off, sk_c_dup_off), and a
+  theatre alone, an unknown second kind, or two theatres are refused "'critical_care'" instead of "Expected theatre +
+  critical_care modules", "Unsupported module kind", "Duplicate module kind".
+
+Revision: F1 to F3: new data/refusals.toml (11 rows) restates what must be refused: a change to put into the case's own
+  world, and the words the refusal must end with. engine/case.py's new refused() requires each before a case plays;
+  contract.py never reads the table. fill() gained an `over` mode for it. The builder reports all 12 mutants of F1 to F3
+  now fail 34 lines each, and that two over-long field lists in contract.py were rewrapped to stay under the ceiling (E5
+  1294 -> 1299 of 1300). This answers coverage findings with engine code, which the owner's ruling R5 (22 December) now
+  rules out: the owner's change that moves the self-checks out of engine/case.py moves refused() with them.
+
+The loop's own checks (not the skeptic's): evaluator 143 pass, 0 fail, 14 waiting; E7 N01 to N05 PASS; E5 1294 -> 1299
+  lines. The diff is engine/contract.py, engine/case.py, data/facility.toml (new), data/refusals.toml (new) and comments
+  in data/route.toml: laws.py, readback.py, __main__.py, engine.py, flow.py and every owner path untouched. 15 kit tests
+  pass. No new function over 40 lines (resolve 125 -> 69; it, main at 73, check_action at 78 and observe at 193 were all
+  over 40 at T00); no eval or exec; standard library only. HEAD against N05 on 57 inputs (cases, examples, locks): 57
+  identical, records and printed output. CLI run, resume and open with --json on 5 examples at 2 cuts: 80 of 80 files
+  identical. A token scan that also reads f-string text finds the one listed word F3 names, `theatre` at
+  contract.py:241, and no other in the files of N01 to N05.
+
+New field names (ruling 1, carried by N-rule 3): in data/facility.toml module, platform, figure, need, kind, count,
+  fields, check, label, keys, among, turnaround, ratios, also, name, items, rising, field, when, place; in
+  data/refusals.toml refusal, put, says. The owner's ruling R3 allows no new patient-state field; [[need]], the care a
+  casualty may need here by its own figures, is the one to look at when they are signed.
+
 ## N04
 
 Round 2, fresh skeptic after the revision: **VERDICT: REVISE**. F1 stands: the loop allows one revision round, so it
