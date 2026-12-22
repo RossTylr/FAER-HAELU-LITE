@@ -111,6 +111,12 @@ gone = ["theatre", "critical_care", "surgical_team", "ventilators", "patients_pe
 gone_strings = ["ward"]
 needs_engine = true
 
+[[turn]]
+id = "R01"
+title = "A saved run names its rules"
+rule = "identical"
+mechanism = "The identity a saved state carries covers the route and every data table the run read, so a state is refused by any engine or table that would play it differently. The reader checks each arrival against the case's own arrival minute."
+
 # Held by the owner on 22 December: attended turns, not for the unattended loop.
 [[turn]]
 id = "N06"
