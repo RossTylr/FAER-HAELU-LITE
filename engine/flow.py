@@ -1,8 +1,9 @@
 """The only workflow in this release. A timed action releases or replaces named commitments.
 
-The steps, the request each step joins when it is done, the timers each step starts, what each step takes and
-gives back, what each patient draws, looked up from its figures at the door, what each request asks for, and what
-each patient leaves with still owed, looked up the same way, are data (data/route.toml).
+The steps, the step each patient starts at and the step it leaves at, the request each step joins when it is done,
+the timers each step starts, what each step takes and gives back, what each patient draws, looked up from its
+figures at the door, what each request asks for, what each patient leaves with still owed, looked up the same way,
+and the pools that open late and who holds each until then, are data (data/route.toml).
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ class Action:
     edits: tuple[Edit, ...] = ()
     later: tuple[tuple[int, str], ...] = ()
     ask: str = ""
+    leaving: dict | None = None  # what the patient leaves with still owed, at the step it leaves at, written whole
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,18 @@ class Step:
     ask: str
     timers: tuple[tuple[str, str, str], ...]  # (whose figure, which figure, the step it starts)
     hold: tuple[tuple[str, str, int | str], ...]  # (pool, class, units or the draw that gives them), as written
+    start: tuple[str, ...]  # (whose figure, which figure) after which each patient starts here, or () if not here
+    leave: bool  # whether each patient leaves at this step, its record carrying the leaving record
+
+
+@dataclass(frozen=True)
+class Late:
+    """A pool that opens late, as data/route.toml gives it."""
+
+    pool: str
+    holder: str  # who holds every unit of the pool until it opens
+    step: str  # the step written for the holder at minute 0, when it takes the pool
+    timer: tuple[str, str, str]  # (whose figure, which figure, the step written when it gives the pool back)
 
 
 @dataclass(frozen=True)
@@ -63,27 +77,34 @@ class Bill:
 @dataclass(frozen=True)
 class Chart:
     """The route as data/route.toml gives it: its steps, the levels that say what each patient draws, the bills
-    that say what each request asks for, and the leaves that say what each patient leaves with still owed."""
+    that say what each request asks for, the leaves that say what each patient leaves with still owed, and the
+    pools that open late."""
 
     steps: tuple[Step, ...]
     levels: tuple[Level, ...]
     bills: tuple[Bill, ...]
     leaves: tuple[Leave, ...]
+    late: tuple[Late, ...]
 
 
 @dataclass(frozen=True)
 class Route:
     actions: dict[str, Action]
     bills: dict[str, tuple[tuple[str, int], ...]]
-    onward: dict
+    start: tuple[int, str]  # the minute the holder starts, and the step it starts at
+
+
+def read_figure(source: object, message: str) -> tuple[str, str]:
+    """One figure as written: [whose, which]."""
+    require(isinstance(source, list) and len(source) == 2, message)
+    return label(source[0], "whose"), label(source[1], "which")
 
 
 def read_timer(row: dict) -> tuple[str, str, str]:
     """One timer: whose figure, which figure, and the step it starts."""
     schema(row, "after then", "timer")
-    source = row["after"]
-    require(isinstance(source, list) and len(source) == 2, "Timer needs after = [whose, which]")
-    return label(source[0], "whose"), label(source[1], "which"), label(row["then"], "then")
+    whose, which = read_figure(row["after"], "Timer needs after = [whose, which]")
+    return whose, which, label(row["then"], "then")
 
 
 def read_amount(value: object) -> int | str:
@@ -99,14 +120,28 @@ def read_hold(row: list) -> tuple[str, str, int | str]:
 
 
 def read_step(row: dict) -> Step:
-    """One step: its name, the request it joins, the timers it starts and what it takes and gives back."""
-    schema(row, "name", "step", "ask hold timer")
-    timers, holds = row.get("timer", []), row.get("hold", [])
+    """One step: its name, the request it joins, the timers it starts, what it takes and gives back, and whether
+    each patient starts here, after which figure, and whether it leaves here."""
+    schema(row, "name", "step", "ask hold timer start leave")
+    timers, holds, leave = row.get("timer", []), row.get("hold", []), row.get("leave", False)
     require(isinstance(timers, list), "Expected a list of timers")
     require(isinstance(holds, list), "Expected a list of holdings")
+    require(isinstance(leave, bool), "Expected leave = true or false")
     ask = label(row["ask"], "ask") if "ask" in row else ""
+    start = read_figure(row["start"], "Start needs [whose, which]") if "start" in row else ()
     timed = tuple(read_timer(t) for t in timers)
-    return Step(label(row["name"], "step"), ask, timed, tuple(read_hold(h) for h in holds))
+    return Step(label(row["name"], "step"), ask, timed, tuple(read_hold(h) for h in holds), start, leave)
+
+
+def read_late(row: dict) -> Late:
+    """One pool that opens late: the pool, who holds it until then, the step written when they take it at minute
+    0, and the figure after which the step that gives it back is written."""
+    schema(row, "pool holder step after then", "late")
+    whose, which = read_figure(row["after"], "Late pool needs after = [whose, which]")
+    timer = (whose, which, label(row["then"], "then"))
+    late = Late(label(row["pool"], "pool"), label(row["holder"], "holder"), label(row["step"], "step"), timer)
+    require(late.step != late.timer[2], f"The late pool {late.pool} needs two steps")
+    return late
 
 
 def read_units(value: object) -> object:
@@ -174,19 +209,26 @@ def read_bill(row: dict) -> Bill:
 
 
 def read_route(path: Path = ROUTE) -> Chart:
-    """Read the route. Requests and timers may start only the steps listed; holdings and bills may take their
-    units only from draws that all the levels give; every bill must be for a request one of the steps asks; every
-    leave must give the same fields."""
+    """Read the route. Requests and timers may start only the steps listed; each patient starts at exactly one
+    step and leaves at exactly one; holdings and bills may take their units only from draws that all the levels
+    give; every bill must be for a request one of the steps asks; every leave must give the same fields; a pool
+    opens late in one row at most, and no two such rows have the same holder."""
     raw = read(path)
-    schema(raw, "step level bill leave", "route")
+    schema(raw, "step level bill leave", "route", "late")
     require(isinstance(raw["step"], list) and len(raw["step"]) > 0, "Expected a list of steps")
     require(isinstance(raw["level"], list) and len(raw["level"]) > 0, "Expected a list of levels")
     require(isinstance(raw["bill"], list) and len(raw["bill"]) > 0, "Expected a list of bills")
     require(isinstance(raw["leave"], list) and len(raw["leave"]) > 0, "Expected a list of leaves")
+    require(isinstance(raw.get("late", []), list), "Expected a list of late pools")
     steps = tuple(read_step(row) for row in raw["step"])
     levels = tuple(read_level(row) for row in raw["level"])
     billed = tuple(read_bill(row) for row in raw["bill"])
     leaves = tuple(read_leave(row) for row in raw["leave"])
+    late = tuple(read_late(row) for row in raw.get("late", []))
+    require(sum(1 for s in steps if s.start) == 1, "Exactly one step needs start")
+    require(sum(1 for s in steps if s.leave) == 1, "Exactly one step needs leave = true")
+    require(len({row.holder for row in late}) == len(late), "Two late pools have the same holder")
+    require(len({row.pool for row in late}) == len(late), "A pool opens late in two rows")
     names, asked = {s.name for s in steps}, {s.ask for s in steps if s.ask}
     starts = asked | {then for s in steps for _, _, then in s.timers}
     stray = {b.request for b in billed} - asked
@@ -200,17 +242,17 @@ def read_route(path: Path = ROUTE) -> Chart:
     require(all(row.gives.keys() == given for row in levels), "All levels must give the same draws")
     require(wanted <= given, f"Holdings or bills name draws no level gives: {sorted(wanted - given)}")
     require(all(row.owed.keys() == fields for row in leaves), "All leaves must give the same fields")
-    return Chart(steps, levels, billed, leaves)
+    return Chart(steps, levels, billed, leaves, late)
 
 
-def stated(world: Plan, j: Person, whose: str, which: str) -> object:
-    """One figure of the patient or the facility, as the plan holds it."""
-    known = {"casualty": vars(j), "facility": vars(world)}
+def stated(world: Plan, j: Person | None, whose: str, which: str) -> object:
+    """One figure of the patient or the facility, as the plan holds it. With no patient, the facility's only."""
+    known = {"casualty": vars(j) if j else {}, "facility": vars(world)}
     require(which in known.get(whose, {}), f"No such figure: {whose} {which}")
     return known[whose][which]
 
 
-def figure(world: Plan, j: Person, whose: str, which: str, *index: int) -> int:
+def figure(world: Plan, j: Person | None, whose: str, which: str, *index: int) -> int:
     """One whole-number figure of the patient or the facility, or one item of a list of such figures."""
     value = stated(world, j, whose, which)
     for k in index:
@@ -254,10 +296,12 @@ def amount(draws: dict[str, dict[str, int]], pool: str, value: int | str) -> int
 def route(world: Plan, j: Person, chart: Chart) -> Route:
     """Compile the resolved needs once. The chart's steps say which timer or request starts each and what each
     takes and gives back, in the units the patient's draws give where a holding names one, its bills say what
-    each request asks for, and its leaves what the patient goes on with still owed. Holdings of nought units are
-    left out, and a pool the patient takes at no step is not given back."""
+    each request asks for, and its leaves what the patient goes on with still owed, carried by the step it leaves
+    at. Holdings of nought units are left out, and a pool the patient takes at no step is not given back. The
+    patient starts at the step that has a start, when that figure runs out, counted from minute 0."""
     draws = drawn(world, j, chart.levels)
     billed = bills(world, draws, chart)
+    owed = leaving(world, j, chart.leaves)
     holds = {s.name: tuple((p, c, amount(draws, p, n)) for p, c, n in s.hold) for s in chart.steps}
     taken = {p for edits in holds.values() for p, c, n in edits if c != "free" and n}
     actions = {
@@ -265,10 +309,26 @@ def route(world: Plan, j: Person, chart: Chart) -> Route:
             tuple((p, c, n) for p, c, n in holds[s.name] if n or (c == "free" and p in taken)),
             tuple((figure(world, j, whose, which), then) for whose, which, then in s.timers),
             s.ask,
+            owed if s.leave else None,
         )
         for s in chart.steps
     }
-    return Route(actions, billed, leaving(world, j, chart.leaves))
+    first = next(s for s in chart.steps if s.start)
+    return Route(actions, billed, (figure(world, j, *first.start), first.name))
+
+
+def opening(world: Plan, chart: Chart) -> dict[str, Route]:
+    """By holder, the route of each pool that opens late, where the figure it waits on is more than nought: at
+    minute 0 the holder takes every unit of the pool, held off, and when the figure runs out it gives them all back."""
+    pools, found = dict(world.capacities), {}
+    for row in chart.late:
+        whose, which, then = row.timer
+        wait = figure(world, None, whose, which)
+        require(row.pool in pools, f"The late pool {row.pool} is not a pool of the plan")
+        if wait:
+            take = Action(((row.pool, "off", pools[row.pool]),), ((wait, then),))
+            found[row.holder] = Route({row.step: take, then: Action(((row.pool, "free", 0),))}, {}, (0, row.step))
+    return found
 
 
 def settled(world: Plan, setting: dict[str, str]) -> bool:

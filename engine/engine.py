@@ -6,28 +6,32 @@ from heapq import heapify, heappop, heappush
 
 from .allocation import Bank
 from .contract import Plan, digest, number, require
-from .flow import Action, Route, read_route, route
+from .flow import Action, Route, opening, read_route, route
 
 
 @dataclass(frozen=True)
 class Prepared:
     key: str
     limits: dict
-    first: int
-    tasks: dict[str, Route]
+    late: tuple[tuple[str, str], ...]  # (step, holder) of each pool that opens late, written before anything else
+    tasks: dict[str, Route]  # by patient, and by holder of each pool that opens late
     ranks: dict[str, int]
     arrivals: tuple[tuple[int, str, str], ...]
 
 
 def prepare(plan: Plan) -> Prepared:
     chart = read_route()
+    tasks = {j.id: route(plan, j, chart) for j in plan.people}
+    held = opening(plan, chart)
+    clash = sorted(held.keys() & tasks.keys())
+    require(not clash, f"A late pool's holder has a patient's id: {clash}")
     return Prepared(
         plan.key(),
         dict(plan.capacities),
-        plan.ready,
-        {j.id: route(plan, j, chart) for j in plan.people},
+        tuple(sorted((r.start[1], who) for who, r in held.items())),
+        tasks | held,
         {j.id: j.priority if plan.queue == "priority_age" else 0 for j in plan.people},
-        tuple((j.entry, "entry", j.id) for j in plan.people),
+        tuple((*tasks[j.id].start, j.id) for j in plan.people),
     )
 
 
@@ -49,15 +53,8 @@ class _Clock:
         self.bank = Bank(world.limits, None if state is None else state["held"])
         if state is None:
             self.due = list(world.arrivals)
-            if world.first:
-                self.apply(
-                    "@fleet",
-                    "closed",
-                    Action(
-                        (("vehicle", "off", world.limits["vehicle"]),),
-                        ((world.first, "available"),),
-                    ),
-                )
+            for what, who in world.late:
+                self.apply(who, what, world.tasks[who].actions[what])
         else:
             self.now = state["time"]
             self.seq = state["seq"]
@@ -83,7 +80,7 @@ class _Clock:
         for delay, next_action in action.later:
             heappush(self.due, (self.now + delay, next_action, who))
         ask = self.enqueue(self.now, action.ask, who) if action.ask else ""
-        extra = {"onward": dict(self.w.tasks[who].onward)} if what == "exit" else {}
+        extra = {} if action.leaving is None else {"onward": dict(action.leaving)}
         self.emit(
             what, who=who, changes=[list(e) for e in action.edits], join=ask, take=line, **extra
         )
@@ -114,12 +111,7 @@ class _Clock:
             self.now = self.due[0][0]
             while self.due and self.due[0][0] == self.now:
                 _, what, who = heappop(self.due)
-                action = (
-                    Action((("vehicle", "free", 0),))
-                    if who == "@fleet"
-                    else self.w.tasks[who].actions[what]
-                )
-                self.apply(who, what, action)
+                self.apply(who, what, self.w.tasks[who].actions[what])
             self.dispatch()
         waiting = sorted([at, what, p] for q in self.lines.values() for _, at, p, what in q)
         status = "pending" if self.due else "locked" if waiting else "drained"

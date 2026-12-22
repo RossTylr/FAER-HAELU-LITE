@@ -1,10 +1,15 @@
-# The route every casualty takes through the facility: its steps, the request each step joins when it is done, what
-# each step takes and gives back, the timers each step starts, what each casualty draws by its state at the door,
-# what each request asks for, and what each casualty leaves with still owed. Read by engine/flow.py.
+# The route every casualty takes through the facility: its steps, the step it starts at and the step it leaves at,
+# the request each step joins when it is done, what each step takes and gives back, the timers each step starts, what
+# each casualty draws by its state at the door, what each request asks for, what each casualty leaves with still
+# owed, and the pools that open late. Read by engine/flow.py.
 #
 # [[step]]  one step. The order of the rows changes nothing: a step starts only when a timer that names it runs out,
-#           or when a request that names it is granted. The casualty's first step is the one named "entry".
+#           or when a request that names it is granted; the casualty's first step starts as its start says.
 #   name    the step.
+#   start   on exactly one step: the casualty's first step. It starts when the figure [whose, which] runs out,
+#           counted from minute 0, as for a timer.
+#   leave   on exactly one step, as leave = true: the step at which the casualty leaves. Its record carries the
+#           leaving record (see [[leave]]).
 #   ask     optional. When this step is done the casualty joins the request of this name; when the request is
 #           granted, the step of the same name starts.
 #   hold    optional. What this step takes or gives back, each [pool, class, units]: from this step on the casualty
@@ -21,9 +26,10 @@
 #           for the figure [whose, which], in minutes; when it runs out, the step named in then starts.
 #           whose is "casualty" (a draw fixed at the door) or "facility" (a setting of the facility), and which
 #           names one whole-number figure of it:
-#             casualty  surgery = surgery_min, pack = packaging_min, handover = handover_min
+#             casualty  entry = arrives_min, surgery = surgery_min, pack = packaging_min, handover = handover_min
 #             facility  table_reset = the theatre's turnaround_min, bay_reset = the critical care module's
-#                       turnaround_min, settle = fit_to_move_min, trip = the platform's round_trip_min
+#                       turnaround_min, settle = fit_to_move_min, trip = the platform's round_trip_min,
+#                       ready = the platform's ready_min
 #
 # [[level]] what a casualty draws, looked up from its state at the door. Each casualty is in exactly one level; the
 #           order of the rows changes nothing. This is the standing-need table in embryo.
@@ -55,9 +61,9 @@
 #           that raises what the casualty already holds asks only for the rise. It names only pools units names.
 #           A pool that comes to nought units is not asked for.
 #
-# [[leave]] what the casualty leaves with still owed: the fields of its leaving record, written in the record when it
-#           leaves. Each casualty is in exactly one row, looked up from its state at the door as a level is; the order
-#           of the rows changes nothing. Every row gives the same fields.
+# [[leave]] what the casualty leaves with still owed: the fields of its leaving record, written in the record of the
+#           step at which it leaves (leave = true). Each casualty is in exactly one row, looked up from its state at
+#           the door as a level is; the order of the rows changes nothing. Every row gives the same fields.
 #   when    the state the row is for, as for a level. critical = critical_care_need_min.
 #   owed    each field of the leaving record by name: a word, written as it is, or units, written as a draw writes
 #           them. Here critical and ward are the minutes of each level of care still owed, repeat_after_care the
@@ -68,9 +74,20 @@
 #   less    optional. By field, units taken off what owed gives, written as owed writes units: the care counted
 #           against that field while the casualty is here. settle = fit_to_move_min. It names only fields owed gives
 #           in units.
+#
+# [[late]]  optional. A pool that opens late. From minute 0 the holder named here holds every unit of the pool in
+#           class "off" until the figure in after runs out; then it gives them all back. A pool whose figure is
+#           nought is open from the start and nothing is written for it. The order of the rows changes nothing.
+#   pool    the pool, named as a holding names it. A pool opens late in one row at most.
+#   holder  who holds the pool until it opens, as the record names them. No casualty may have this id, and no two
+#           rows may name the same holder.
+#   step    the step written for the holder at minute 0, before anything else, when it takes the pool.
+#   after   the figure [whose, which] the pool stays shut for, as for a timer. whose is "facility" here.
+#   then    the step written for the holder when the figure runs out, when it gives the pool back.
 
 [[step]]
 name = "entry"
+start = ["casualty", "entry"]
 ask = "operate"
 
 [[step]]
@@ -115,6 +132,7 @@ timer = [{ after = ["casualty", "handover"], then = "exit" }]
 
 [[step]]
 name = "exit"
+leave = true
 hold = [
   ["bay", "turnaround", 1], ["vehicle", "working", 1],
   ["nurse", "free", 0], ["vent", "free", 0], ["doctor", "free", 0],
@@ -183,3 +201,10 @@ owed.repeat_after_care = ["casualty", "repeat"]
 owed.class = "stretcher"
 less.ward = ["facility", "settle"]
 less.repeat_after_care = ["facility", "settle"]
+
+[[late]]
+pool = "vehicle"
+holder = "@fleet"
+step = "closed"
+after = ["facility", "ready"]
+then = "available"

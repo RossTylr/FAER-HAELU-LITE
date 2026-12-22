@@ -3,6 +3,24 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## N02
+
+Round 1, fresh skeptic: **VERDICT: PASS**. Nothing stands. No U-lines.
+Checks run: E-LINE (140 pass, 0 fail; against HEAD only E5 1154 -> 1197 and E7 N02 FAIL -> PASS changed), TAMPER
+(diff is data/route.toml, engine/case.py, engine/engine.py, engine/flow.py only; laws.py, readback.py and protected
+paths untouched), SPECIAL (no casualty id, case or facility name, hand-case minute or cases/ read in added engine
+lines), NAMES (no pool, place, type, intervention or stage name added; gates not armed), MUTATE (19 single changes:
+17 fail the evaluator; the 2 survivors, late step written via the calendar at minute 0 and start step taken as the
+first row, give the same record on every input the laws accept), GENERAL (r_delay ready_min 450 -> 451 and -> 0,
+arrives_min 0 -> 7, handover_min 15 -> 18 each move the record; 1,952 perturbed worlds with cut-and-resume
+byte-identical to HEAD; all 44 case files same record or same refusal), LEFTOVER, DODGE (no listed word in any
+spelling in engine/engine.py, none moved to flow.py or case.py, comments and f-strings included), CLOSED (late
+holder always releases; nothing held at end), ORDER (all route.toml row groups reversed: 140 pass, 0 fail), LOCK
+(35 stalled generated runs all reported locked, as at HEAD), OUTCOME, CHOICE, STAFF-BLOCK, TRIAGE.
+Note: the second survivor means that code taking the first [[step]] row as the start would go unnoticed while
+"entry" is written first; the data marks the start explicitly (start = [...]), and the reversed-rows probe passes
+with the code as built. Unarmed M1 rises 882 -> 1074 with the new route-table words.
+
 ## N01
 
 Round 1, fresh skeptic: **VERDICT: PASS**. Nothing stands. No U-lines.

@@ -73,7 +73,7 @@ def agree(plan: Plan, chart: Chart) -> None:
             w, p = apart(plan, j, reverse)
             compiled = route(w, p, chart)
             for what, action in sorted(compiled.actions.items()):
-                event = dict(event=what, changes=[list(e) for e in action.edits], onward=compiled.onward)
+                event = dict(event=what, changes=[list(e) for e in action.edits], onward=action.leaving)
                 due = check_action(event, p, w)
                 require(sorted(due) == sorted(action.later), f"The route's timers at {what} are not the laws'")
                 joined = action.ask
