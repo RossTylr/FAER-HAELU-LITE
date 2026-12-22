@@ -111,6 +111,7 @@ gone = ["theatre", "critical_care", "surgical_team", "ventilators", "patients_pe
 gone_strings = ["ward"]
 needs_engine = true
 
+# Held by the owner on 22 December: attended turns, not for the unattended loop.
 [[turn]]
 id = "N06"
 title = "Facility figures by name"
@@ -119,6 +120,7 @@ rule = "identical"
 files = ["engine/contract.py", "engine/flow.py", "engine/engine.py", "engine/case.py", "engine/laws.py", "engine/readback.py"]
 gone = ["table_reset", "bay_reset", "settle", "trip"]
 needs_engine = true
+owner = true
 
 [[turn]]
 id = "N07"
@@ -129,6 +131,7 @@ files = ["engine/laws.py"]
 gone = ["table", "team", "bay", "nurse", "doctor", "vehicle", "operate", "finished", "admit", "table_ready", "package", "returned", "bay_ready", "closed", "available", "critical_care", "stretcher"]
 gone_strings = ["vent", "ward", "entry", "fit", "handover", "exit"]
 needs_engine = true
+owner = true
 
 # ---- Stage 3: the rules of care (hard constraint HC-12). Each waits for the owner's hand case.
 
