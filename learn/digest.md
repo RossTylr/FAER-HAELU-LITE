@@ -3,6 +3,27 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## N01
+
+Round 1, fresh skeptic: **VERDICT: PASS**. Nothing stands. No U-lines.
+Checks run: E-LINE (139 pass, 0 fail, 14 waiting; E7 N01 PASS; working tree identical to HEAD 2a22f84, so every
+other line stands as at T05), TAMPER (git diff HEAD empty, nothing untracked outside scratch/; engine/laws.py,
+engine/readback.py, scripts/, cases/, turns.toml, kit.toml, .claude/ untouched), SPECIAL (no diff; engine/flow.py
+names no casualty id, case or facility name or case minute and reads no cases/), NAMES (token scan of
+engine/flow.py names, strings, f-string parts and comments: only route-table structure words, holding class "free"
+and figure owners "casualty"/"facility"; gates not armed), MUTATE (no rule added; flow.py's give-back rule changed
+to free every pool a step names: 32 fail at the laws' resource contract), GENERAL (01_110 copy: A surgery 150->163
+and B arrival 30->1000 move the rows; B arrival 30->47 moves B's entry event), LEFTOVER (nothing moved; no route
+left in code beside data/route.toml), DODGE (none of the 21 listed words in flow.py as a name, string, f-string
+part, comment, fragment or index; listed-word counts per engine file at T00 to T05 unchanged outside flow.py, which
+went 67 -> 0; opaque random renames of 11 steps, 7 pools, 2 draws, 4 fields, 2 words and 2 setting values, rows
+reversed, compile the same route for 480 casualty-settings in 32 cases), CLOSED (E3 pass on all 34), ORDER
+(route.toml rows and keys reversed: 139 pass; holdings and timers reversed within steps: all 34 row pins hold,
+events differ only in the documented order of changes), LOCK (all 32 pinned runs end drained), OUTCOME, CHOICE,
+STAFF-BLOCK, TRIAGE (no engine or data change).
+Note: no engine change was needed. T04 and T05 had already taken every listed word out of engine/flow.py; this
+turn records N01's E7 line, which the evaluator now holds for good.
+
 ## T05
 
 Round 1, fresh skeptic: **VERDICT: PASS**. Nothing stands. No U-lines.
