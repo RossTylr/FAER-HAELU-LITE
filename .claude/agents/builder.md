@@ -29,8 +29,9 @@ Work in this order.
 
 Rules:
 - One turn. Do not start, plan or suggest another.
-- You may not edit: `scripts/`, `cases/`, `turns.toml`, `kit.toml`, `ratchet.json`, `.claude/`, `reference/`. If a hand
-  case looks wrong, say so in the report and stop. The owner wrote it; it is the specification.
+- You may not edit: `scripts/`, `cases/`, `turns.toml`, `kit.toml`, `ratchet.json`, `.claude/`, `reference/`,
+  `data/refusals.toml`. If a hand case looks wrong, say so in the report and stop. The owner wrote it; it is the
+  specification.
 - Never special-case a casualty id, a case name, a facility name or a minute. Never read `cases/` from engine code.
 - Never make a check pass by weakening what the engine records. Every figure the planner sees is computed from the
   written record; if the record is wrong, the engine is wrong.

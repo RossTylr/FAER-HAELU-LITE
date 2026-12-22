@@ -20,7 +20,8 @@ readouts, trackers, plans or evidence folders. `turns.toml` is the plan; the eva
 | `cases/` (hand cases: the specification) | the owner | read |
 | `kit.toml`, `ratchet.json` | the owner | read |
 | `scripts/` (evaluator, gates, ledger) | the owner | run |
-| the engine directory, `data/` | the builder | edit |
+| `data/refusals.toml` (what the self-checks expect refused) | the owner | read |
+| the engine directory, the rest of `data/` | the builder | edit |
 | `ledger.jsonl`, `learn/digest.md` | the loop | append |
 
 A hand case is a small facility, a few casualties with every draw fixed, and the rows the owner expects, written
@@ -128,7 +129,8 @@ kit.toml                 engine command, name map, line ceiling
 cases/                   hand cases (owner-written) and their pins
 data/                    what the engine reads: facility, types, tables (grows as turns land)
 engine/                  the engine (the owner brings the existing one in at turn T00)
-scripts/evaluate.py      the fixed evaluator: E1 to E7
+scripts/evaluate.py      the fixed evaluator: E1 to E8
+scripts/selfcheck.py     the self-checks on the engine, one case at a time; the evaluator runs them as E8
 scripts/gates.py         modularity requirements M1 to M5 and the ratchet
 scripts/journal.py       record -> rows; plan -> rows; compare
 scripts/next.py          the next turn, and whether it is ready

@@ -18,9 +18,15 @@ Checks
   E6  modularity     scripts/gates.py passes (only once the owner has recorded ratchet.json)
   E7  names          for a turn that lists words as `gone` from named files: none of them is left there. Held for
                      every turn the ledger shows as built, and for the turn named by --building
+  E8  self-checks    scripts/selfcheck.py holds the engine to its own laws, once for each case that is run: timers and
+                     bills with every figure set apart, refusal when a pool is scarce, refusal of each change
+                     data/refusals.toml makes, and the record opened at each minute
 
 A case whose [[expected]] rows are still empty is WAITING for the owner. WAITING is not a pass and not a fail:
 nothing may be claimed about that case, and the build loop will not start a turn that depends on it.
+The engine playing a case and the self-checks on a case are each stopped after 10 seconds, or once they have used 10
+seconds of processor time: a case plays in well under one. A command stopped so has failed. (scripts/gates.py, for
+E6, sets its own limit on each play it starts.)
 The loop may never edit this file, kit.toml, cases/, turns.toml or ratchet.json.
 """
 import glob
@@ -28,6 +34,7 @@ import hashlib
 import io
 import json
 import os
+import resource
 import shlex
 import subprocess
 import sys
@@ -43,6 +50,9 @@ import ledger  # noqa: E402
 
 KIT = tomllib.load(open(os.path.join(ROOT, "kit.toml"), "rb"))
 LINES = []
+LIMIT = 10   # seconds. A case plays in well under one: a command still running after LIMIT is taken never to end.
+# The checks scripts/selfcheck.py makes, by name. E8 passes only when each of them says PASS.
+SELF_CHECKS = ("timers and bills", "scarce", "refusals", "opened")
 
 
 def say(status, check, text):
@@ -50,14 +60,32 @@ def say(status, check, text):
     print("%-7s %s  %s" % (status, check, text))
 
 
+def limited():
+    """Run in each command the evaluator starts, just before it starts: the command, and each command it starts in
+    turn, is stopped once it has used LIMIT seconds of processor time."""
+    resource.setrlimit(resource.RLIMIT_CPU, (LIMIT, LIMIT))
+
+
+def call(cmd, shell=False):
+    """One command run from the kit's root: its exit status, output and errors. A command still running after LIMIT
+    seconds is stopped, and its exit status is None."""
+    try:
+        done = subprocess.run(cmd, shell=shell, cwd=ROOT, capture_output=True, text=True, timeout=LIMIT,
+                              preexec_fn=limited)
+    except subprocess.TimeoutExpired as e:
+        out, err = (b.decode(errors="replace") if isinstance(b, bytes) else b or "" for b in (e.stdout, e.stderr))
+        return None, out, err + "\nstill running after %d seconds: taken never to end" % LIMIT
+    return done.returncode, done.stdout, done.stderr
+
+
 def run(case_path, only="", setting=""):
     out = tempfile.NamedTemporaryFile(suffix=".json", delete=False).name
     cmd = KIT["engine"]["run"].format(case=shlex.quote(case_path), out=shlex.quote(out),
                                       only=("--only " + shlex.quote(only)) if only else "",
                                       setting=("--setting " + shlex.quote(setting)) if setting else "")
-    done = subprocess.run(cmd, shell=True, cwd=ROOT, capture_output=True, text=True)
-    if done.returncode:
-        raise RuntimeError("engine command failed: %s\n%s" % (cmd, done.stderr.strip()[-400:]))
+    status, _, err = call(cmd, shell=True)
+    if status != 0:
+        raise RuntimeError("engine command failed: %s\n%s" % (cmd, (err.strip() or "exit status %s" % status)[-400:]))
     events = J.load_events(out)
     rows, still_open = J.intervals(events)
     os.unlink(out)
@@ -105,6 +133,21 @@ def names(building):
                 len(t.get("gone", ())) + len(t.get("gone_strings", ())), ", ".join(t.get("files", ())))))
 
 
+def selfchecks(path, name):
+    """E8. scripts/selfcheck.py on one case: one line. It passes only when every check in SELF_CHECKS says PASS and
+    nothing fails, and otherwise names each check that failed or gave no result."""
+    status, out, err = call([sys.executable, "-B", "-u", os.path.join(ROOT, "scripts", "selfcheck.py"), path])
+    lines = out.splitlines()
+    failed = [line.split(None, 1)[1] for line in lines if line.startswith("FAIL")]
+    told = {line.split(None, 1)[1].split(":")[0] for line in lines if line.startswith(("PASS", "FAIL"))}
+    unsaid = [c for c in SELF_CHECKS if c not in told]
+    if status == 0 and not failed and not unsaid:
+        return say("PASS", "E8", "%s: every self-check holds" % name)
+    if unsaid and not any(f.startswith("the case:") for f in failed):
+        failed.append("no result from %s: %s" % (", ".join(unsaid), (err.strip().splitlines() or ["none"])[-1][-200:]))
+    say("FAIL", "E8", "%s: %s" % (name, "; ".join(failed) or err.strip()[-300:] or "exit status %s" % status))
+
+
 def main():
     args = sys.argv[1:]
     only_cases = args[args.index("--cases") + 1].split(",") if "--cases" in args else None
@@ -122,6 +165,7 @@ def main():
         pin_path = os.path.join(ROOT, "cases", name + ".pin.json")
         pins = json.load(open(pin_path)) if os.path.exists(pin_path) else {}
         new_pins = {}
+        ran = False
         if not case.get("expected"):
             waiting += 1
             say("WAITING", "E1", "%s: the case has no [[expected]] block" % name)
@@ -134,6 +178,7 @@ def main():
                 waiting += 1
                 say("WAITING", "E1", "%s: the owner has not written expected rows" % tag)
                 continue
+            ran = True
             try:
                 rows, still_open, record = run(path, only, setting)
                 again, _, record_again = run(path, only, setting)
@@ -158,6 +203,8 @@ def main():
             say("PASS" if twice else "FAIL", "E4", "%s: second run %s" % (tag, "identical" if twice else "differs"))
             new_pins[tag] = J.digest(rows)
             new_pins[tag + "#record"] = record
+        if ran and not stand_in:
+            selfchecks(path, name)
         if pin_name == name:
             json.dump(new_pins, open(pin_path, "w"), indent=1, sort_keys=True)
             print("PINNED  %s: %d records written to %s (owner action)" % (name, len(new_pins) // 2, os.path.relpath(pin_path, ROOT)))

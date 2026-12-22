@@ -125,6 +125,25 @@ def test_two_blocked_in_a_row_write_halt(tmp_path):
     assert run("scripts/ledger.py", "clear-halt", "x", cwd=kit).returncode != 0   # not a terminal: refused
 
 
+def test_selfchecks_pass_on_the_kit_as_it_stands():
+    done = run("scripts/evaluate.py")
+    e8 = [line for line in done.stdout.splitlines() if "  E8  " in line]
+    assert done.returncode == 0 and e8 and all(line.startswith("PASS") for line in e8)
+
+
+def test_selfchecks_fail_when_a_timer_reads_the_wrong_figure(tmp_path):
+    kit = copy_kit(tmp_path)
+    p = os.path.join(kit, "data", "route.toml")
+    text = open(p).read()
+    timer = re.compile(r'\{ after = (\["facility", "\w+"\]), then')     # a step's timer, not a late pool's
+    first = timer.search(text)
+    wrong = next(f for f in timer.findall(text) if f != first.group(1))
+    open(p, "w").write(text[:first.start(1)] + wrong + text[first.end(1):])   # the first timer reads another figure
+    done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
+    assert done.returncode == 1 and any(line.startswith("FAIL") and "  E8  " in line and "timers and bills" in line
+                                        for line in done.stdout.splitlines())
+
+
 def test_gates_selftest():
     done = run("scripts/gates.py", "--selftest")
     assert done.returncode == 0 and "SELFTEST PASSED" in done.stdout
