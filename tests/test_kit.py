@@ -166,6 +166,66 @@ def test_next_waits_for_a_case_with_no_expected_block(tmp_path):
     assert any(w.startswith("03_priority") for w in nxt["waiting_on"])
 
 
+def edit_case(kit, name, old, new):
+    """Change one passage of a copied case, which must be written there once."""
+    p = os.path.join(kit, "cases", name + ".toml")
+    text = open(p).read()
+    assert text.count(old) == 1, old
+    open(p, "w").write(text.replace(old, new))
+
+
+def lines_for(done, check, tag):
+    """The evaluator's lines for one check and one tag, each with its continuation lines."""
+    out = []
+    for line in done.stdout.splitlines():
+        if line.startswith(" ") and out and out[-1] is not None:
+            out[-1] += "\n" + line
+        else:
+            out.append(line if "  %s  %s:" % (check, tag) in line else None)
+    return [x for x in out if x]
+
+
+A_ROW = 'casualty = "A"\n'                          # where a line is put into the block of casualty A in case 01
+
+
+def test_e1_fails_a_state_minute_the_record_does_not_write(tmp_path):
+    """A block's state is checked against the record: each minute it gives must be one at which the record writes a
+    step of that casualty."""
+    kit = copy_kit(tmp_path)
+    held = lines_for(run("scripts/evaluate.py", "--cases", "01_110", cwd=kit), "E1", "01_110[A]")
+    assert any(line.startswith("PASS") and "state" in line for line in held)
+    edit_case(kit, "01_110", '[[150, "ventilated"]', '[[151, "ventilated"]')
+    done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
+    assert done.returncode == 1
+    assert any(line.startswith("FAIL") and "151" in line for line in lines_for(done, "E1", "01_110[A]"))
+
+
+def test_e1_fails_a_leaving_record_that_differs(tmp_path):
+    """A block's leaves_with is checked against the leaving record the record writes for that casualty."""
+    kit = copy_kit(tmp_path)
+    right = '{ class = "critical_care", critical = 5520, ward = 8640, repeat_after_care = 1200 }'
+    edit_case(kit, "01_110", A_ROW, A_ROW + "leaves_with = %s\n" % right)
+    done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
+    assert done.returncode == 0
+    assert any(line.startswith("PASS") and "leaves_with" in line for line in lines_for(done, "E1", "01_110[A]"))
+    edit_case(kit, "01_110", right, '{ class = "stretcher", critical = 5520 }')
+    done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
+    assert done.returncode == 1
+    assert any(line.startswith("FAIL") and "stretcher" in line for line in lines_for(done, "E1", "01_110[A]"))
+
+
+def test_e1_complete_fails_an_unplanned_row(tmp_path):
+    """complete = true: a simulated row of the block's casualty that the plan does not give fails; without it, a note."""
+    kit = copy_kit(tmp_path)
+    edit_case(kit, "01_110", A_ROW, A_ROW + "complete = true\n")
+    done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
+    failed = [line for line in lines_for(done, "E1", "01_110[A]") if line.startswith("FAIL")]
+    assert done.returncode == 1 and failed and "450, 630" in failed[0]          # the vehicle out on its trip
+    edit_case(kit, "01_110", '"turnaround"],\n]', '"turnaround"],\n  ["platform critical care place", 1, 450, 630, '
+                                                   '"working"],\n]')
+    assert run("scripts/evaluate.py", "--cases", "01_110", cwd=kit).returncode == 0
+
+
 def test_two_blocked_in_a_row_write_halt(tmp_path):
     kit = copy_kit(tmp_path)
     for t in ("T01", "T02"):

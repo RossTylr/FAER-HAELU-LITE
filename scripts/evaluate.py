@@ -9,7 +9,9 @@
                                                 first unbuilt turn counts as being built while scratch/<its id>/ exists
 
 Checks
-  E1  hand cases     every row the owner planned (AP) is present in the simulated record (AS)
+  E1  hand cases     every row the owner planned (AP) is present in the simulated record (AS); where a block gives
+                     them, its state minutes and its leaves_with are what the record writes, and with complete = true
+                     every simulated row of its casualty is planned (scripts/journal.py, judge)
   E2  pins           a pinned case still yields exactly the pinned rows, and where the pin holds one, exactly the
                      pinned record of events (behaviour held identical)
   E3  closed         every holding opened in a record is closed by its end
@@ -91,7 +93,7 @@ def run(case_path, only="", setting=""):
     rows, still_open = J.intervals(events)
     os.unlink(out)
     record = hashlib.sha256(json.dumps(events, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:16]
-    return rows, still_open, record
+    return dict(events=events, rows=rows, still_open=still_open, record=record)
 
 
 def blocks(case):
@@ -186,17 +188,14 @@ def main():
                 continue
             ran = True
             try:
-                rows, still_open, record = run(path, only, setting)
-                again, _, record_again = run(path, only, setting)
+                got, again = run(path, only, setting), run(path, only, setting)
             except Exception as e:
                 say("FAIL", "E1", "%s: %s" % (tag, e))
                 continue
+            rows, still_open, record = got["rows"], got["still_open"], got["record"]
             if ap:
-                matched, missing, unplanned = J.compare(rows, ap)
-                say("FAIL" if missing else "PASS", "E1", "%s: %d of %d planned rows found%s" % (
-                    tag, len(matched), len(ap), "".join("\n          missing %s" % (m,) for m in missing[:6])))
-                if unplanned:
-                    print("          note: %d simulated rows on the same pools are not in the plan" % len(unplanned))
+                for ok, text in J.judge(case, KIT["names"], block, got["events"], rows):
+                    say("PASS" if ok else "FAIL", "E1", "%s: %s" % (tag, text))
             if tag in pins:
                 same = pins[tag] == J.digest(rows)
                 say("PASS" if same else "FAIL", "E2", "%s: record %s the pin" % (tag, "matches" if same else "DIFFERS from"))
@@ -205,7 +204,7 @@ def main():
                 say("PASS" if same else "FAIL", "E2", "%s: every event %s the pin" % (tag, "matches" if same else "DIFFERS from"))
             say("FAIL" if still_open else "PASS", "E3", "%s: %s" % (
                 tag, "holdings never released: %s" % still_open if still_open else "every holding closed"))
-            twice = rows == again and record == record_again
+            twice = rows == again["rows"] and record == again["record"]
             say("PASS" if twice else "FAIL", "E4", "%s: second run %s" % (tag, "identical" if twice else "differs"))
             new_pins[tag] = J.digest(rows)
             new_pins[tag + "#record"] = record
