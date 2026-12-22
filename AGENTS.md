@@ -61,6 +61,16 @@ One mechanism, or one thing moved from code into data. Two rules:
 - HC-10 Engine under 1,300 lines of Python. No function over 40 lines. No new dependency.
 - HC-11 British English. Patients and casualties, not users.
 
+## The owner's rulings for turns T01 to T05 (22 December 2026)
+
+1. Moving the route into data needs field names the engine reads: the route table's own structure (its steps,
+   timers, holdings, draws, bills, leaving record and the like). For T01 to T05 these count as signed in advance.
+   The builder may add them, lists every new one in its report, and the turn's commit message carries the list.
+   The owner signs them for good when recording the ratchet after T05. A pool, place, type, intervention or stage
+   name in engine code, or a new field a planner would write in a facility file or hand case, still stops the turn.
+2. `engine/laws.py` and `engine/readback.py` are not edited in T01 to T05. They stay an independent check on the
+   route while it moves into data. A diff that touches either fails the skeptic's TAMPER check.
+
 ## Layout
 
 ```
