@@ -1,20 +1,23 @@
-# The route every casualty takes through the facility: its steps, the request each step joins when it is done, the
-# places each step takes and gives back, and the timers each step starts. Read by engine/flow.py. What staff and
-# ventilator each step draws, what each request asks for and what the casualty leaves with are still written in
-# engine/flow.py, by step name, until later turns.
+# The route every casualty takes through the facility: its steps, the request each step joins when it is done, what
+# each step takes and gives back, the timers each step starts, and what each casualty draws by its state at the door.
+# Read by engine/flow.py. What each request asks for and what the casualty leaves with are still written in
+# engine/flow.py, until later turns.
 #
 # [[step]]  one step. The order of the rows changes nothing: a step starts only when a timer that names it runs out,
 #           or when a request that names it is granted. The casualty's first step is the one named "entry".
 #   name    the step.
 #   ask     optional. When this step is done the casualty joins the request of this name; when the request is
 #           granted, the step of the same name starts.
-#   hold    optional. The places this step takes or gives back, each [pool, class, units]: from this step on the
-#           casualty holds that many units of the pool (here always 1) in that class, "working", "reserved",
-#           "blocked" or "turnaround"; class "free" with units 0 gives back what the casualty held of that pool.
-#           A pool the step does not name stays as it was. They are applied whole, together with what engine/flow.py
-#           still writes for the step, and written first in the record, in the order given here.
+#   hold    optional. What this step takes or gives back, each [pool, class, units]: from this step on the casualty
+#           holds that many units of the pool in that class, "working", "reserved", "blocked" or "turnaround".
+#           units is a whole number, or the name of one of the casualty's draws (see [[level]]): then the casualty
+#           holds what that draw gives of this pool. A holding that comes to nought units is left out, so the pool
+#           stays as it was. Class "free" with units 0 gives back what the casualty holds of that pool; a casualty
+#           that takes none of a pool at any step gives none of it back. A pool the step does not name stays as it
+#           was. A step's holdings are applied whole and written in the record in the order given here.
 #           pool names one of the facility's pools: table = the theatre's places, team = the theatre's
-#           surgical_team, bay = the critical care module's places, vehicle = the platform's count.
+#           surgical_team, bay = the critical care module's places, vent = its ventilators, nurse and doctor = its
+#           staff in points (60 to a person), vehicle = the platform's count.
 #   timer   optional. The timers this step starts, each { after = [whose, which], then = step }. The timer runs
 #           for the figure [whose, which], in minutes; when it runs out, the step named in then starts.
 #           whose is "casualty" (a draw fixed at the door) or "facility" (a setting of the facility), and which
@@ -22,6 +25,20 @@
 #             casualty  surgery = surgery_min, pack = packaging_min, handover = handover_min
 #             facility  table_reset = the theatre's turnaround_min, bay_reset = the critical care module's
 #                       turnaround_min, settle = fit_to_move_min, trip = the platform's round_trip_min
+#
+# [[level]] what a casualty draws, looked up from its state at the door. Each casualty is in exactly one level; the
+#           order of the rows changes nothing. This is the standing-need table in embryo.
+#   when    the state the level is for: each figure of the casualty named here must be other than nought or false
+#           (true), or nought or false (false). vent = ventilated_after_surgery, critical = critical_care_need_min.
+#   draw    each draw by name, giving the units of each pool it names; a pool it does not name it gives at nought.
+#           Every level gives the same draws. Units are a whole number; a figure [whose, which] as for a timer, or
+#           [whose, which, index] for one item of a list of figures, counting from 0; or a list of these, of which
+#           the largest is drawn. Figures of the facility for staff, in points:
+#             nursing = [ward_nurse_points, 60 / nurse_not_ventilated, 60 / nurse_ventilated]
+#             medical = [60 / doctor_cover, 60 / doctor_packaging]
+#             pack_points = nonvent_packaging_points
+#           cover is what the casualty draws while it is cared for here; packing is what it draws while it is
+#           packaged to leave. The bills in engine/flow.py read these two draws by name.
 
 [[step]]
 name = "entry"
@@ -29,17 +46,20 @@ ask = "operate"
 
 [[step]]
 name = "operate"
-hold = [["table", "working", 1], ["team", "working", 1], ["bay", "reserved", 1]]
+hold = [["table", "working", 1], ["team", "working", 1], ["bay", "reserved", 1], ["vent", "reserved", "cover"]]
 timer = [{ after = ["casualty", "surgery"], then = "finished" }]
 
 [[step]]
 name = "finished"
 ask = "admit"
-hold = [["table", "blocked", 1], ["team", "blocked", 1]]
+hold = [["table", "blocked", 1], ["team", "blocked", 1], ["vent", "working", "cover"]]
 
 [[step]]
 name = "admit"
-hold = [["table", "turnaround", 1], ["team", "free", 0], ["bay", "working", 1]]
+hold = [
+  ["table", "turnaround", 1], ["team", "free", 0], ["bay", "working", 1],
+  ["nurse", "working", "cover"], ["doctor", "working", "cover"],
+]
 timer = [
   { after = ["facility", "table_reset"], then = "table_ready" },
   { after = ["facility", "settle"], then = "fit" },
@@ -56,16 +76,20 @@ hold = [["bay", "blocked", 1]]
 
 [[step]]
 name = "package"
-hold = [["vehicle", "reserved", 1], ["bay", "working", 1]]
+hold = [["vehicle", "reserved", 1], ["bay", "working", 1], ["nurse", "working", "packing"], ["doctor", "working", "packing"]]
 timer = [{ after = ["casualty", "pack"], then = "handover" }]
 
 [[step]]
 name = "handover"
+hold = [["nurse", "working", "cover"], ["doctor", "working", "cover"]]
 timer = [{ after = ["casualty", "handover"], then = "exit" }]
 
 [[step]]
 name = "exit"
-hold = [["bay", "turnaround", 1], ["vehicle", "working", 1]]
+hold = [
+  ["bay", "turnaround", 1], ["vehicle", "working", 1],
+  ["nurse", "free", 0], ["vent", "free", 0], ["doctor", "free", 0],
+]
 timer = [
   { after = ["facility", "bay_reset"], then = "bay_ready" },
   { after = ["facility", "trip"], then = "returned" },
@@ -78,3 +102,18 @@ hold = [["vehicle", "free", 0]]
 [[step]]
 name = "bay_ready"
 hold = [["bay", "free", 0]]
+
+[[level]]
+when = { vent = true }
+draw.cover = { nurse = ["facility", "nursing", 2], doctor = ["facility", "medical", 0], vent = 1 }
+draw.packing = { nurse = ["facility", "nursing", 2], doctor = ["facility", "medical", 1] }
+
+[[level]]
+when = { vent = false, critical = true }
+draw.cover = { nurse = ["facility", "nursing", 1] }
+draw.packing = { nurse = [["facility", "nursing", 1], ["facility", "pack_points"]] }
+
+[[level]]
+when = { vent = false, critical = false }
+draw.cover = { nurse = ["facility", "nursing", 0] }
+draw.packing = { nurse = [["facility", "nursing", 0], ["facility", "pack_points"]] }

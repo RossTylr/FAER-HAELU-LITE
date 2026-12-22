@@ -3,6 +3,31 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## T03
+
+Round 1, fresh skeptic: **VERDICT: PASS**. Nothing stands. No U-lines.
+Checks run: E-LINE (32 pass, 0 fail, 5 waiting; every line as at HEAD except E5 1016 -> 1071 lines, still PASS),
+TAMPER (diff is data/route.toml, engine/case.py, engine/engine.py, engine/flow.py only; scripts/, cases/,
+turns.toml, kit.toml, .claude/, engine/laws.py, engine/readback.py untouched; no ratchet.json), SPECIAL (added
+lines carry no casualty id, case or facility name, case minute or cases/ read), NAMES (no pool, place, type,
+intervention or stage name new to engine code: scored against HEAD's data vocabulary, engine hits fall 652 -> 629;
+the new tokens are the route-table keys level, when, draw and the draw names cover and packing, under ruling 1;
+gates.py not armed), MUTATE (28 one-rule mutants of the level table, the draws, the holdings and the bills: 27 fail
+1 to 10 lines via laws.py's resource contract, readback's wrong-queue check or the exactly-one refusal; the one
+survivor, the exactly-one refusal replaced by first match, is equivalent on every input because the three levels
+partition vent x critical), GENERAL (18 one-figure changes to copies of 01_110, r_margin, r_half and r_supported
+each move the record and match HEAD byte for byte; 6,000 random worlds, 3,674 played: compiled routes, whole
+records and refusals byte-identical to HEAD; engine CLI run, resume and open identical), LEFTOVER (draws() and
+holdings() deleted; no nursing index, j.vent or staff line left in engine code outside laws.py), CLOSED (E3 pass on
+all; across 3,674 played worlds no nurse, doctor or ventilator is held after exit), ORDER (level rows, step rows,
+draw keys, pools and when keys each reversed: 32 pass and 3,000 worlds identical), LOCK (all 14 runs that end with
+requests outstanding and nothing due say locked, as at HEAD), OUTCOME, CHOICE, STAFF-BLOCK (no rule added: the
+nurse-point waits at admit in r_half and r_margin are in HEAD's pinned records, byte-identical now).
+Note: every runnable case has nursing (30, 30, 60), so no hand case tells ward nurse points from critical nurse
+points, or packaging points from ventilated nurse points. The builder widened engine/case.py's figures-apart check
+(each item of a list of figures, both tie-break orders) so that a level reading the wrong figure fails; without it,
+5 such data mutations passed every line. As for T01, the owner may prefer hand cases whose figures differ.
+
 ## T02
 
 Round 1, fresh skeptic: **VERDICT: PASS**. Nothing stands. No U-lines.

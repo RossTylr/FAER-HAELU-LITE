@@ -20,12 +20,12 @@ class Prepared:
 
 
 def prepare(plan: Plan) -> Prepared:
-    sequence = read_route()
+    chart = read_route()
     return Prepared(
         plan.key(),
         dict(plan.capacities),
         plan.ready,
-        {j.id: route(plan, j, sequence) for j in plan.people},
+        {j.id: route(plan, j, chart) for j in plan.people},
         {j.id: j.priority if plan.queue == "priority_age" else 0 for j in plan.people},
         tuple((j.entry, "entry", j.id) for j in plan.people),
     )
