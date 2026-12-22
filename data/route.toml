@@ -1,7 +1,7 @@
 # The route every casualty takes through the facility: its steps, the request each step joins when it is done, what
-# each step takes and gives back, the timers each step starts, and what each casualty draws by its state at the door.
-# Read by engine/flow.py. What each request asks for and what the casualty leaves with are still written in
-# engine/flow.py, until later turns.
+# each step takes and gives back, the timers each step starts, what each casualty draws by its state at the door, and
+# what each request asks for. Read by engine/flow.py. What the casualty leaves with is still written in
+# engine/flow.py, until a later turn.
 #
 # [[step]]  one step. The order of the rows changes nothing: a step starts only when a timer that names it runs out,
 #           or when a request that names it is granted. The casualty's first step is the one named "entry".
@@ -38,7 +38,23 @@
 #             medical = [60 / doctor_cover, 60 / doctor_packaging]
 #             pack_points = nonvent_packaging_points
 #           cover is what the casualty draws while it is cared for here; packing is what it draws while it is
-#           packaged to leave. The bills in engine/flow.py read these two draws by name.
+#           packaged to leave. Holdings and bills read these two draws by name.
+#
+# [[bill]]  what a request asks for: the units of each pool that must all be free at once before it is granted.
+#           Each request a step asks has exactly one bill for the facility's settings; the order of the rows
+#           changes nothing.
+#   request the request the bill is for, by the name a step's ask gives it.
+#   setting optional. The settings of the facility the bill is for, each name = value: the facility's setting of
+#           that name must have that value. A bill with no setting is for every facility.
+#             admission = the facility's admission policy: "coverage" (admission checks the cover the casualty
+#                         draws now) or "packaging_margin" (admission checks what it will draw while packaged)
+#   units   what the bill asks for, by pool: a whole number, or the name of one of the casualty's draws (see
+#           [[level]]), then what that draw gives of the pool. A bill names a pool as a holding does: the role it
+#           asks for, which the facility gives as listed under hold. A bill naming a pool the facility does not
+#           give is refused.
+#   less    optional. By pool, units taken off what units gives, written as units is, so that a bill for a step
+#           that raises what the casualty already holds asks only for the rise. It names only pools units names.
+#           A pool that comes to nought units is not asked for.
 
 [[step]]
 name = "entry"
@@ -117,3 +133,22 @@ draw.packing = { nurse = [["facility", "nursing", 1], ["facility", "pack_points"
 when = { vent = false, critical = false }
 draw.cover = { nurse = ["facility", "nursing", 0] }
 draw.packing = { nurse = [["facility", "nursing", 0], ["facility", "pack_points"]] }
+
+[[bill]]
+request = "operate"
+units = { table = 1, team = 1, bay = 1, vent = "cover" }
+
+[[bill]]
+request = "admit"
+setting = { admission = "coverage" }
+units = { nurse = "cover", doctor = "cover" }
+
+[[bill]]
+request = "admit"
+setting = { admission = "packaging_margin" }
+units = { nurse = "packing", doctor = "packing" }
+
+[[bill]]
+request = "package"
+units = { vehicle = 1, nurse = "packing", doctor = "packing" }
+less = { nurse = "cover", doctor = "cover" }

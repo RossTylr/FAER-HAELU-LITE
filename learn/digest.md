@@ -3,6 +3,34 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## T04
+
+Round 1, fresh skeptic: **VERDICT: PASS**. Nothing stands. No U-lines.
+Checks run: E-LINE (138 pass, 0 fail, 14 waiting; every line as at HEAD except E5 1071 -> 1115 lines, still PASS),
+TAMPER (diff is data/route.toml, engine/case.py, engine/flow.py only; scripts/, cases/, turns.toml, kit.toml,
+.claude/, engine/laws.py, engine/readback.py untouched; no ratchet.json), SPECIAL (added engine lines carry no
+casualty id, case or facility name, case minute or cases/ read; their integer literals are indexes, nought and one),
+NAMES (every pool, request, draw and admission word leaves engine/flow.py; the only new data words are the
+route-table fields bill, request, setting, units, less under ruling 1; gates.py not armed), MUTATE (53 mutants of
+the bill rows, bills(), settled(), amount() and agree(): every one that changes a bill fails 8 to 34 lines, and the
+data mutants still fail on readback's "Wrong queue" with agree()'s bill check removed; the survivors are first or
+last match while exactly one bill matches, the missing-pool and stray-bill refusals that no valid input reaches, a
+nought-unit no-op, agree()'s bill check itself removed or weakened, and, with that check removed, dropping or
+clamping negative units, which no valid input yields), GENERAL (12 one-figure changes to copies of 01_110,
+r_margin, r_half and r_supported each move the record, byte-identical to HEAD), LEFTOVER (no bill computation left
+in engine code outside laws.py; contract.py:136 is the unchanged facility-file check), DODGE (n/a: T04 lists no
+gone), CLOSED (E3 pass on all; no holding by an exited casualty in 2,871 played random worlds), ORDER (step, level
+and bill rows and every key reversed: same evaluator output, and identical records on 4,000 random worlds), LOCK
+(all 41 random runs ending with requests outstanding and nothing due say locked), OUTCOME, CHOICE, STAFF-BLOCK (no
+rule added: the staff-point waits at admit or package in 11 of the 32 pinned cases are byte-identical to HEAD),
+TRIAGE (queue order untouched); 4,000 random worlds including invalid ones: records, refusal messages and compiled
+routes byte-identical to HEAD; engine CLI run, resume and open identical.
+Note: the owner's unattended pack (20b69a1: wider pins with every event, E7, N01 to N07, HC-12) landed while this
+turn was being built; the builder re-baselined on it and the skeptic reviewed against it. Not done, by ruling 1:
+the facility file does not say which pool gives each role. A bill names the engine's pool, and contract.py's
+resolve() still maps the facility's modules to pools; a new facility field would have stopped the turn. Turn N04
+moves that map into a data table.
+
 ## T03
 
 Round 1, fresh skeptic: **VERDICT: PASS**. Nothing stands. No U-lines.

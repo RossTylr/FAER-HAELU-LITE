@@ -3,8 +3,8 @@
 A hand case is the engine's input plus the owner's expected rows. Only the parts the engine takes are passed on,
 and a setting the case does not state is taken from data/assumptions.toml. Before it is played, the route is checked
 against the engine's own laws with no two figures equal, both ways round where the case gives two the same value, so
-that it cannot wait on, or take units by, one figure in place of another unseen. Before it is saved, the record is
-read back and checked by the engine's own laws, exactly as a saved run is.
+that it cannot wait on, take units by, or be billed by one figure in place of another unseen. Before it is saved,
+the record is read back and checked by the engine's own laws, exactly as a saved run is.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import tomllib
 from .contract import Person, Plan, digest, encode, require, resolve
 from .engine import execute, prepare
 from .flow import Chart, read_route, route
-from .laws import check_action
+from .laws import check_action, request
 from .readback import inspect
 
 ASSUMPTIONS = Path(__file__).resolve().parent.parent / "data" / "assumptions.toml"
@@ -65,9 +65,9 @@ def apart(plan: Plan, j: Person, reverse: bool) -> tuple[Plan, Person]:
 
 
 def agree(plan: Plan, chart: Chart) -> None:
-    """For every patient, each action of the route starts the timers the laws expect once no two figures are equal,
-    whichever way figures that were equal are set apart. The laws check what each action takes and gives back, and
-    the leaving record, at the same time."""
+    """For every patient, each action of the route starts the timers the laws expect, and the request it joins
+    asks for what the laws bill, once no two figures are equal, whichever way figures that were equal are set
+    apart. The laws check what each action takes and gives back, and the leaving record, at the same time."""
     for j in plan.people:
         for reverse in (False, True):
             w, p = apart(plan, j, reverse)
@@ -76,6 +76,11 @@ def agree(plan: Plan, chart: Chart) -> None:
                 event = dict(event=what, changes=[list(e) for e in action.edits], onward=compiled.onward)
                 due = check_action(event, p, w)
                 require(sorted(due) == sorted(action.later), f"The route's timers at {what} are not the laws'")
+                joined = action.ask
+                if joined:
+                    line, bill = request(what, p, w)
+                    ours, theirs = (joined, compiled.bills[joined]), (line.split("/")[0], tuple(bill.items()))
+                    require(ours == theirs, f"The route's bill at {what} is not the laws'")
 
 
 def play(raw: dict) -> dict:

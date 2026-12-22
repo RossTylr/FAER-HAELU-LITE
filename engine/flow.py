@@ -1,8 +1,8 @@
 """The only workflow in this release. A timed action releases or replaces named commitments.
 
 The steps, the request each step joins when it is done, the timers each step starts, what each step takes and
-gives back, and what each patient draws, looked up from its figures at the door, are data (data/route.toml). The
-bills and the leaving record are still written here.
+gives back, what each patient draws, looked up from its figures at the door, and what each request asks for are
+data (data/route.toml). The leaving record is still written here.
 """
 
 from __future__ import annotations
@@ -41,11 +41,23 @@ class Level:
 
 
 @dataclass(frozen=True)
+class Bill:
+    """What one request asks for, and under which settings, as data/route.toml gives it."""
+
+    request: str
+    setting: dict[str, str]  # each setting of the facility the bill is for, and the value it must have
+    units: dict[str, int | str]  # by pool: the units asked for, or the draw that gives them, as written
+    less: dict[str, int | str]  # by pool: the units taken off those, or the draw that gives them, as written
+
+
+@dataclass(frozen=True)
 class Chart:
-    """The route as data/route.toml gives it: its steps, and the levels that say what each patient draws."""
+    """The route as data/route.toml gives it: its steps, the levels that say what each patient draws, and the
+    bills that say what each request asks for."""
 
     steps: tuple[Step, ...]
     levels: tuple[Level, ...]
+    bills: tuple[Bill, ...]
 
 
 @dataclass(frozen=True)
@@ -63,10 +75,15 @@ def read_timer(row: dict) -> tuple[str, str, str]:
     return label(source[0], "whose"), label(source[1], "which"), label(row["then"], "then")
 
 
+def read_amount(value: object) -> int | str:
+    """Units as a holding or a bill writes them: a whole number, or which of the patient's draws gives them."""
+    return label(value, "units") if isinstance(value, str) else number(value, "units", 0)
+
+
 def read_hold(row: list) -> tuple[str, str, int | str]:
     """One holding: the pool, the class it is held in from this step on, and its units, as a number or by draws."""
     require(isinstance(row, list) and len(row) == 3, "Holding needs [pool, class, units]")
-    units = label(row[2], "units") if isinstance(row[2], str) else number(row[2], "units", 0)
+    units = read_amount(row[2])
     return label(row[0], "pool"), label(row[1], "class"), units
 
 
@@ -108,24 +125,48 @@ def read_level(row: dict) -> Level:
     return Level({label(k, "figure"): v for k, v in test.items()}, amounts)
 
 
+def read_pools(value: object, field: str) -> dict[str, int | str]:
+    """Units by pool, for a bill, each written as a holding writes its units."""
+    require(isinstance(value, dict), f"Expected {field} = {{pool = units}}")
+    return {label(p, "pool"): read_amount(x) for p, x in value.items()}
+
+
+def read_bill(row: dict) -> Bill:
+    """One bill: the request it is for, the settings it is for, and what it asks for."""
+    schema(row, "request units", "bill", "setting less")
+    setting = row.get("setting", {})
+    require(isinstance(setting, dict), "Expected setting = {which = value}")
+    units, less = read_pools(row["units"], "units"), read_pools(row.get("less", {}), "less")
+    stray = sorted(less.keys() - units.keys())
+    require(not stray, f"Bill takes units off pools it does not ask for: {stray}")
+    chosen = {label(k, "setting"): label(v, "setting") for k, v in setting.items()}
+    return Bill(label(row["request"], "request"), chosen, units, less)
+
+
 def read_route(path: Path = ROUTE) -> Chart:
-    """Read the route. Requests and timers may start only the steps listed; holdings may take their units only
-    from draws that all the levels give."""
+    """Read the route. Requests and timers may start only the steps listed; holdings and bills may take their
+    units only from draws that all the levels give; every bill must be for a request one of the steps asks."""
     raw = read(path)
-    schema(raw, "step level", "route")
+    schema(raw, "step level bill", "route")
     require(isinstance(raw["step"], list) and len(raw["step"]) > 0, "Expected a list of steps")
     require(isinstance(raw["level"], list) and len(raw["level"]) > 0, "Expected a list of levels")
+    require(isinstance(raw["bill"], list) and len(raw["bill"]) > 0, "Expected a list of bills")
     steps = tuple(read_step(row) for row in raw["step"])
     levels = tuple(read_level(row) for row in raw["level"])
-    names = {s.name for s in steps}
-    starts = {s.ask for s in steps if s.ask} | {then for s in steps for _, _, then in s.timers}
-    wanted = {n for s in steps for _, _, n in s.hold if isinstance(n, str)}
+    billed = tuple(read_bill(row) for row in raw["bill"])
+    names, asked = {s.name for s in steps}, {s.ask for s in steps if s.ask}
+    starts = asked | {then for s in steps for _, _, then in s.timers}
+    stray = {b.request for b in billed} - asked
+    written = [n for s in steps for _, _, n in s.hold]
+    written += [n for b in billed for n in [*b.units.values(), *b.less.values()]]
+    wanted = {n for n in written if isinstance(n, str)}
     given = levels[0].gives.keys()
     require(len(names) == len(steps), "Duplicate step")
     require(starts <= names, f"No such step: {sorted(starts - names)}")
+    require(not stray, f"Bills for requests no step asks: {sorted(stray)}")
     require(all(row.gives.keys() == given for row in levels), "All levels must give the same draws")
-    require(wanted <= given, f"Holdings name draws no level gives: {sorted(wanted - given)}")
-    return Chart(steps, levels)
+    require(wanted <= given, f"Holdings or bills name draws no level gives: {sorted(wanted - given)}")
+    return Chart(steps, levels, billed)
 
 
 def figure(world: Plan, j: Person, whose: str, which: str, *index: int) -> int:
@@ -159,17 +200,19 @@ def drawn(world: Plan, j: Person, levels: tuple[Level, ...]) -> dict[str, dict[s
     return {k: {p: units(world, j, x) for p, x in v.items()} for k, v in found[0].gives.items()}
 
 
+def amount(draws: dict[str, dict[str, int]], pool: str, value: int | str) -> int:
+    """Units of a pool as a holding or a bill writes them, worked out from what the patient draws."""
+    return draws[value].get(pool, 0) if isinstance(value, str) else value
+
+
 def route(world: Plan, j: Person, chart: Chart) -> Route:
     """Compile the resolved needs once. The chart's steps say which timer or request starts each and what each
-    takes and gives back, in the units the patient's draws give where a holding names one. Holdings of nought
-    units are left out, and a pool the patient takes at no step is not given back."""
+    takes and gives back, in the units the patient's draws give where a holding names one, and its bills say what
+    each request asks for. Holdings of nought units are left out, and a pool the patient takes at no step is not
+    given back."""
     draws = drawn(world, j, chart.levels)
-    billed = bills(world, draws)
-    require({s.ask for s in chart.steps if s.ask} <= billed.keys(), "Request with no bill")
-    holds = {
-        s.name: tuple((p, c, draws[n].get(p, 0) if isinstance(n, str) else n) for p, c, n in s.hold)
-        for s in chart.steps
-    }
+    billed = bills(world, draws, chart)
+    holds = {s.name: tuple((p, c, amount(draws, p, n)) for p, c, n in s.hold) for s in chart.steps}
     taken = {p for edits in holds.values() for p, c, n in edits if c != "free" and n}
     actions = {
         s.name: Action(
@@ -182,23 +225,30 @@ def route(world: Plan, j: Person, chart: Chart) -> Route:
     return Route(actions, billed, onward(world, j))
 
 
-def bills(world: Plan, draws: dict[str, dict[str, int]]) -> dict[str, tuple[tuple[str, int], ...]]:
-    """What each request asks for, by the step it starts, from what the patient draws."""
-    require({"cover", "packing"} <= draws.keys(), "The bills need draws the levels do not give")
-    care, packed = draws["cover"], draws["packing"]
-    n, doctor = care.get("nurse", 0), care.get("doctor", 0)
-    packaging_nurse, packing_doctor = packed.get("nurse", 0), packed.get("doctor", 0)
+def settled(world: Plan, setting: dict[str, str]) -> bool:
+    """Whether the plan has each setting given at the value given. Only settings whose values are words choose."""
+    own = vars(world)
+    unknown = sorted(k for k in setting if not isinstance(own.get(k), str))
+    require(not unknown, f"Bills are chosen only by settings whose values are words: {unknown}")
+    return all(own[k] == v for k, v in setting.items())
 
-    def bill(**amounts: int) -> tuple[tuple[str, int], ...]:
-        return tuple(sorted((k, v) for k, v in amounts.items() if v))
 
-    return {
-        "operate": bill(table=1, team=1, bay=1, vent=care.get("vent", 0)),
-        "admit": bill(nurse=n, doctor=doctor)
-        if world.admission == "coverage"
-        else bill(nurse=packaging_nurse, doctor=packing_doctor),
-        "package": bill(vehicle=1, nurse=packaging_nurse - n, doctor=packing_doctor - doctor),
-    }
+def bills(world: Plan, draws: dict[str, dict[str, int]], chart: Chart) -> dict[str, tuple[tuple[str, int], ...]]:
+    """What each request asks for: the one bill for it that the plan's settings choose, in the units the
+    patient's draws give, less those it takes off. Pools that come to nought units are left out. Each pool that
+    a bill names is the role it asks for, and the plan must give a pool of that role."""
+    pools = dict(world.capacities)
+    found = {}
+    for request in dict.fromkeys(s.ask for s in chart.steps if s.ask):
+        chosen = [b for b in chart.bills if b.request == request and settled(world, b.setting)]
+        require(len(chosen) > 0, "Request with no bill")
+        require(len(chosen) == 1, f"More than one bill for {request}")
+        bill = chosen[0]
+        missing = sorted(bill.units.keys() - pools.keys())
+        require(not missing, f"The bill for {request} names no such pool: {missing}")
+        worked = {p: amount(draws, p, x) - amount(draws, p, bill.less.get(p, 0)) for p, x in bill.units.items()}
+        found[request] = tuple(sorted((p, n) for p, n in worked.items() if n))
+    return found
 
 
 def onward(world: Plan, j: Person) -> dict:
