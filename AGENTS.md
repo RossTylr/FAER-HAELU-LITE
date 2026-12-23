@@ -108,8 +108,9 @@ R7. `line_ceiling` stays at 1,300. The owner is not raising it.
 ### Debt
 
 Left open, each with what would close it:
-- N05 F1: four refusal rules in `engine/contract.py` (`:147`, `:150`, `:179`, `:183`) are held by no line. Needs a way
-  for a case to state an expected refusal; the evaluator has none today.
+- ~~N05 F1: four refusal rules in `engine/contract.py` (`:147`, `:150`, `:179`, `:183`) are held by no line. Needs a way
+  for a case to state an expected refusal; the evaluator has none today.~~ Closed (instruction 3, 5.1): four rows in
+  `scripts/refusals.toml`, run under E8, hold them (now `:160`, `:163`, `:192`, `:196`).
 - N04 U2: a scale written back into code (`staffing()` at `:180` and `:181`, the cap at `:206`) fails nothing while
   both staff scales are 60. Needs a pinned case played under nurse and doctor scales that differ from 60 and each other.
 - `ventilated` in `data/pools.toml` (R3): a patient state written as a table field, not signed. Goes when patient state
@@ -118,6 +119,18 @@ Left open, each with what would close it:
   that N06 and N07 would reshape. Needs the owner's edit of it in step with those turns.
 - HC-10: four engine functions are over 40 lines (`scripts/long_functions.txt`, held at that length by E9): `observe`
   193, `check_action` 78, `main` 73, `resolve` 68. Each is closed by splitting it to 40 lines or fewer.
+- Care accruing while a patient is held: whether care received keeps counting while a patient is fit to move and cannot
+  leave, and what may fall due on it, is fixed by no expected row (`02_held` has none, and marks two of its rules TO
+  CONFIRM). Needs the owner's rulings and `02_held`'s rows before T06 and T07.
+- Platform settings: the case runner refuses every one (`engine/case.py:58`, "Unsupported platform setting"), and each
+  block of `02_held` names one (`on_time`, `on_time_node_ventilator`, `held`). Needs the case runner to play a setting
+  the case states, before T06.
+- Nine pinned cases besides `r_age` use the `age` queue (`r_w03`, `r_w06`, `r_w07`, `r_w08`, `r_w10`, `r_w13`, `r_w16`,
+  `r_w19`, `r_w22`), and so does `r_o01`, their copy awaiting its pin. T08 removes `age`. Needs the owner's ruling on
+  each before T08: retired with `r_age`, or moved to `priority_age` and pinned again.
+- Since N03 the reader takes the steps it tells apart (first, last, requests, late openings) from `data/route.toml`
+  (`readback.roles`), the table the scheduler plays, so it no longer checks the route independently of that table; R01
+  holds only each arrival to the case's own minute. Closed when the reader states what it checks apart from that table.
 
 ## Layout
 
