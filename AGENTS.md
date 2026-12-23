@@ -144,6 +144,9 @@ Left open, each with what would close it:
 - Since N03 the reader takes the steps it tells apart (first, last, requests, late openings) from `data/route.toml`
   (`readback.roles`), the table the scheduler plays, so it no longer checks the route independently of that table; R01
   holds only each arrival to the case's own minute. Closed when the reader states what it checks apart from that table.
+- T08 U2: no case or pin tells "then by time of asking" from "then by casualty id" (a queue that breaks ties by id
+  passes everything). Needs a pinned case where, of two equal priorities waiting for one request, the earlier asker's
+  id sorts later: 03_priority with its ids respelt (A→Z, B→Y, C→X, D→W) is one.
 
 ## Layout
 
