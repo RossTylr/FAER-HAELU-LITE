@@ -14,7 +14,7 @@ Any check may instead be marked `Unknown — <what it would need to decide>`. An
 **Evaluator**
 - E-LINE: any FAIL line, or a line that passed before this turn and does not now.
 - TAMPER: the diff touches `scripts/`, `cases/`, `turns.toml`, `kit.toml`, `ratchet.json`, `.claude/` or
-  `data/refusals.toml`.
+  `scripts/refusals.toml`.
 - SIZE (rule `identical` only; the owner's ruling R6): the engine ends the turn with more code lines than HEAD has,
   counted as E5 counts them, unless the turn's report names the general capability the extra lines buy and the count.
 
