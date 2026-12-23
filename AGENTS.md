@@ -89,7 +89,7 @@ One mechanism, or one thing moved from code into data. Two rules:
    `engine/laws.py` only in N06 and N07. A diff that touches either in any other turn fails TAMPER.
 5. Input files do not change. Every case file that runs today runs unchanged after each of these turns.
 
-## The owner's rulings of 22 December (R3 to R7)
+## The owner's rulings of 22 December (R3 to R7) and 23 December (R8 to R11)
 
 R3 (answers N04's U1). `ventilated` in `data/pools.toml` is a patient state, not a table field. It stands for now and
    is NOT signed. It is recorded as debt (below), to be replaced when patient state is built by a general lookup of
@@ -104,6 +104,14 @@ R5. No code is added under `engine/` to answer a reviewer finding about what the
 R6. A turn whose rule is `identical` may not end with more engine code lines than it began with, unless its report
    names the general capability the extra lines buy and the count. The reviewer checks this (SIZE).
 R7. `line_ceiling` stays at 1,300. The owner is not raising it.
+R8 (answers case 05's open question). How a wait caused by the bay prints: as the engine records it. The casualty
+   queues for the request, the table prints as free, and the page names the bay as the cause. No "blocked table" is
+   invented.
+R9. Bays and staff: for stage 4, staff rise with the bays. `s0_110_two_bays` has two nurses by the owner's decision.
+   The one-nurse version stays as a run that is meant to lock (`l1` to `l4`). Staff that block is not started.
+R10. Surgery does not start until a bay is reserved. The "TO CONFIRM" on `surgery_reserves_itu_bay` is confirmed.
+R11. A case carries its own facility. Gate M4 accepts a facility written in the case; the gate in `scripts/gates.py`
+   is changed for it, not the cases.
 
 ### Debt
 
