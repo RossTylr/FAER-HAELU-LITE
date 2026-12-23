@@ -4,7 +4,8 @@ Layout: engine/ (code + schema.json), data/ (TOML/JSON), cases/ (hand cases, TOM
 gates.py [root]: one PASS/FAIL line each, exit 1 on any FAIL. --record: OWNER ONLY, writes today's figures to
 ratchet.json. --selftest: builds a tiny repository, shows all pass, then breaks each gate in turn.
 M4 plays each same-engine case by the command in the root's kit.toml and judges the record with scripts/journal.py,
-the evaluator's own comparison of planned rows."""
+the evaluator's own comparison of planned rows. A case's facility is a file in data/ or a [facility] table written
+in the case (the owner's ruling R11)."""
 import ast, glob, hashlib, io, json, os, re, shlex, shutil, subprocess, sys, tempfile, tokenize, tomllib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # found under python -I too
 import journal  # noqa: E402  the evaluator's reading of a record and its comparison of planned rows (line E1)
@@ -140,8 +141,10 @@ def m4(root, cases):
         return "kit.toml gives no [engine] run to play a case by"
     for c in cases:
         text, tmp, wrong, hollow = open(c).read(), c[:-5] + "__nudged.toml", [], False
-        if not os.path.isfile(J(root, "data", str(load(c).get("facility")))) or not moved(text):
-            return "%s: needs facility = a file in data/, and an [[expected]] block with planned rows" % c
+        fac = load(c).get("facility")                       # R11: a file in data/, or a table in the case
+        if not (isinstance(fac, dict) or os.path.isfile(J(root, "data", str(fac)))) or not moved(text):
+            return ("%s: needs a facility, a file in data/ or a [facility] table in the case, and an [[expected]] "
+                    "block with planned rows" % c)
         try:
             wrong = misses(root, kit, c)
             if not wrong:
@@ -187,7 +190,9 @@ def main(root, record=False, quiet=False):
 
 ENGINE = '''import json, os, sys, tomllib
 case = tomllib.load(open(sys.argv[1], "rb"))
-fac = tomllib.load(open(os.path.join(os.path.dirname(sys.argv[1]), "..", "data", case["facility"]), "rb"))
+fac = case["facility"]
+if not isinstance(fac, dict):
+    fac = tomllib.load(open(os.path.join(os.path.dirname(sys.argv[1]), "..", "data", fac), "rb"))
 t, events = 0, []
 for s in case["step"]:
     assert s["pool"] in [p["name"] for p in fac["pool"]]
@@ -207,6 +212,7 @@ FAC = '[[pool]]\nname = "table"\ncount = 1\n[[pool]]\nname = "vent"\ncount = 1\n
 CASE = ('kind = "same_engine"\nfacility = "f1.toml"\n[[step]]\npool = "table"\nminutes = 150\n[[step]]\n'
         'pool = "vent"\nminutes = 300\n[[expected]]\n'
         'rows = [["table", 1, 0, 150, "working"], ["vent", 1, 150, 450, "working"]]\n')
+CASE2 = CASE.replace('facility = "f1.toml"\n', "") + FAC.replace("[[pool]]", "[[facility.pool]]")   # its own (R11)
 KIT = "[engine]\nrun = %s\n" % json.dumps(shlex.quote(sys.executable) + " -I engine/__main__.py {case} {out}")
 MAIN = "engine/__main__.py"
 BREAKS = [("M1", "engine tests a pool by name", {MAIN: ENGINE.replace("assert", 'assert s["pool"] == "vent" or')}),
@@ -221,7 +227,8 @@ def selftest():
                                  open(J(root, k), "w").write(v)) for k, v in tree.items()]
     base = tempfile.mkdtemp()
     write(base, {"engine/__main__.py": ENGINE, "engine/laws.py": "import json\n", "data/f1.toml": FAC,
-                 "engine/schema.json": json.dumps(SCHEMA), "cases/s1.toml": CASE, "kit.toml": KIT})
+                 "engine/schema.json": json.dumps(SCHEMA), "cases/s1.toml": CASE, "cases/s2.toml": CASE2,
+                 "kit.toml": KIT})
     main(base, record=True)
     print("clean repository:")
     missed = main(base)
