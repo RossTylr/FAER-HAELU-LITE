@@ -3,6 +3,15 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## T09
+
+Round 1, fresh skeptic: **VERDICT: PASS**. No F-line and no U-line. No engine change: both signed cases already passed
+(engine 1218 lines before and after). Three mutations of the rules the turn claims (ward need drawing the wrong level,
+the fit step holding the bay as working, the ward need given without stands_in_for) are each caught (44, 74 and 37
+FAIL). Probes in scratch/sk09m1/ to sk09m3/ and scratch/sk09g/ (gitignored, kept). The builder's report notes, for the
+owner under R4: neither case puts a patient who already holds a place where they cannot move on, so "stays where they
+are and that place prints as blocked" is held by no row of T09's cases.
+
 ## T08
 
 Round 1, fresh skeptic: **VERDICT: PASS**. No F-line stands. U1 and U2 are the owner's. No engine change: the builder
