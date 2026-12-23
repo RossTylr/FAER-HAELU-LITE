@@ -3,8 +3,8 @@
 Layout: engine/ (code + schema.json), data/ (TOML/JSON), cases/ (hand cases, TOML), ratchet.json (owner-owned).
 gates.py [root]: one PASS/FAIL line each, exit 1 on any FAIL. --record: OWNER ONLY, writes today's figures to
 ratchet.json. --selftest: builds a tiny repository, shows all pass, then breaks each gate in turn.
-M4 plays each same-engine case by the command in the root's kit.toml and judges the record with scripts/journal.py,
-the evaluator's own comparison of planned rows. A case's facility is a file in data/ or a [facility] table written
+M4 plays each same-engine case that plans rows by the command in the root's kit.toml and judges the record with
+scripts/journal.py, the evaluator's own comparison of planned rows; a case that plans none is named as waiting. A case's facility is a file in data/ or a [facility] table written
 in the case (the owner's ruling R11)."""
 import ast, glob, hashlib, io, json, os, re, shlex, shutil, subprocess, sys, tempfile, tokenize, tomllib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # found under python -I too
@@ -130,6 +130,10 @@ def moved(text):
             return new
     return ""
 
+def planned(path):
+    """Whether the case at path plans a row. A same-engine case that plans none is waiting for the owner."""
+    return any(b.get("rows") for b in load(path).get("expected", ()))
+
 def m4(root, cases):
     """Each same-engine case is played by the command in kit.toml and judged as evaluator line E1 judges it: it must
     pass as written AND fail once one planned minute is moved by one. The moved copy is played afresh, so an engine
@@ -139,7 +143,9 @@ def m4(root, cases):
         return 'no case with kind = "same_engine" in cases/'
     if not kit.get("engine", {}).get("run"):
         return "kit.toml gives no [engine] run to play a case by"
-    for c in cases:
+    if not any(planned(c) for c in cases):                  # every one waiting: nothing is judged, so M4 fails
+        return "no same-engine case plans a row yet (all %d waiting)" % len(cases)
+    for c in (c for c in cases if planned(c)):
         text, tmp, wrong, hollow = open(c).read(), c[:-5] + "__nudged.toml", [], False
         fac = load(c).get("facility")                       # R11: a file in data/, or a table in the case
         if not (isinstance(fac, dict) or os.path.isfile(J(root, "data", str(fac)))) or not moved(text):
@@ -173,6 +179,7 @@ def main(root, record=False, quiet=False):
              and (v < r[f] if f == "same_engine_cases" else v > r[f])]
     worse += ["engine_lines %d over ceiling" % m["lines"]] * (m["lines"] > r.get("engine_lines_max", 1e9))
     hits = [w for w in worse if w.startswith("clinical_hits")]
+    waiting = [os.path.basename(c)[:-5] for c in m["cases"] if not planned(c)]
     out = [("M1 engine names nothing the data names (hits no higher than recorded; target 0)",
             ("" if len(m["clinical"]) >= 3 else "data/ and cases/ name fewer than three things; ")
             + ("schema.json claims planner names %s; " % m["stolen"] if m["stolen"] else "")
@@ -180,7 +187,8 @@ def main(root, record=False, quiet=False):
            ("M2 data is inert and the engine cannot execute it", "; ".join(m["bad"])),
            ("M3 a new data file lands with the engine untouched", "added %s while engine/ changed" % grew
             if grew and m["sha"] != r.get("engine_sha") else ""),
-           ("M4 same engine, new data, planned rows met", m4(root, m["cases"])),
+           ("M4 same engine, new data, planned rows met" + ("; waiting for planned rows: %s" % ", ".join(waiting)
+                                                            if waiting else ""), m4(root, m["cases"])),
            ("M5 checker imports nothing from the scheduler", "; ".join(m["imports"]) or
             ("" if m["has_checker"] else "no checker file (%s) in engine/" % " or ".join(CHECKERS))),
            ("R  ratchet %s" % json.dumps(m["now"]), "; ".join(set(worse) - set(hits)) if r else "no ratchet.json")]
@@ -213,12 +221,14 @@ CASE = ('kind = "same_engine"\nfacility = "f1.toml"\n[[step]]\npool = "table"\nm
         'pool = "vent"\nminutes = 300\n[[expected]]\n'
         'rows = [["table", 1, 0, 150, "working"], ["vent", 1, 150, 450, "working"]]\n')
 CASE2 = CASE.replace('facility = "f1.toml"\n', "") + FAC.replace("[[pool]]", "[[facility.pool]]")   # its own (R11)
+STUB = CASE.replace('rows = [["table", 1, 0, 150, "working"], ["vent", 1, 150, 450, "working"]]', "rows = []")   # a same-engine case that plans no row yet: waiting
 KIT = "[engine]\nrun = %s\n" % json.dumps(shlex.quote(sys.executable) + " -I engine/__main__.py {case} {out}")
 MAIN = "engine/__main__.py"
 BREAKS = [("M1", "engine tests a pool by name", {MAIN: ENGINE.replace("assert", 'assert s["pool"] == "vent" or')}),
           ("M2", "a data file carries code", {"data/f1.toml": FAC + 'rule = "lambda p: p.dep == 3"\n'}),
           ("M3", "new facility file plus an engine edit", {"data/f2.toml": FAC, MAIN: ENGINE + " "}),
           ("M4", "engine writes back the plan it is given", {MAIN: ECHO}),
+          ("M4", "every same-engine case is waiting", {"cases/s1.toml": STUB, "cases/s2.toml": STUB}),
           ("M5", "checker imports the scheduler", {"engine/laws.py": "from flow import route\n"}),
           ("R", "a word added to schema.json, no waiver", {"engine/schema.json": json.dumps(SCHEMA + ["brings_vent"])})]
 
@@ -228,7 +238,7 @@ def selftest():
     base = tempfile.mkdtemp()
     write(base, {"engine/__main__.py": ENGINE, "engine/laws.py": "import json\n", "data/f1.toml": FAC,
                  "engine/schema.json": json.dumps(SCHEMA), "cases/s1.toml": CASE, "cases/s2.toml": CASE2,
-                 "kit.toml": KIT})
+                 "cases/s3.toml": STUB, "kit.toml": KIT})
     main(base, record=True)
     print("clean repository:")
     missed = main(base)
