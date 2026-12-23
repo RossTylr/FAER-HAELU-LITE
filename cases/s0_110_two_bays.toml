@@ -34,7 +34,7 @@ turnaround_min = 30                # P
 [facility.policy]
 fit_to_move_min = 240              # P: settling time after the last operation
 send_on_when_fit = true
-surgery_reserves_itu_bay = true    # TO CONFIRM: surgery does not start until the bay is reserved
+surgery_reserves_itu_bay = true    # confirmed, ruling R10: surgery does not start until a bay is reserved
 
 [[facility.platform]]
 name = "ambulance"
@@ -85,8 +85,8 @@ handover_min = 15                  # P
 
 # ---------------------------------------------------------------- expected timeline
 
-# ======== DRAFT, derived by hand on 23 December 2026 (owner instruction 4, step 1). NOT SIGNED.
-# To sign: delete the empty block above, then uncomment the three blocks under "the draft" (remove "# " from each line).
+# ======== SIGNED by the owner, 23 December 2026. Derived by hand under owner instruction 4, step 1, before the
+# engine was run on this case. The derivation is kept below; the blocks under "the draft" are the signed rows.
 # Derived from the figures above and the rules in data/route.toml (steps, holdings, timers, draws, bills),
 # data/facility.toml (figures, needs) and data/assumptions.toml (queue = "priority_age", admission = "coverage",
 # ward_nurse_points = 30, nonvent_packaging_points = 60, ready_min = 0). Written before the engine was run on this case.
@@ -192,4 +192,4 @@ rows = [
   ["itu bay",                      1,  810, 840, "turnaround"],
 ]
 state = [[30, "arrives; waits for the table, then a bay"], [480, "operated on"], [540, "in a bay standing in for a ward"], [780, "fit to move; packaged"], [810, "leaves by a stretcher place"]]
-# ======== END DRAFT
+# ======== END OF THE SIGNED ROWS

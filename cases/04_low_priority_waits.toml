@@ -31,7 +31,7 @@ turnaround_min = 30                # P
 [facility.policy]
 fit_to_move_min = 240              # P
 send_on_when_fit = true
-surgery_reserves_itu_bay = true    # TO CONFIRM
+surgery_reserves_itu_bay = true    # confirmed, ruling R10: surgery does not start until a bay is reserved
 queue = "priority_age"             # most needed first, then the oldest request (HC-12); "age" is used in no new case
 
 [[facility.platform]]
@@ -82,8 +82,8 @@ handover_min = 15                  # P
 
 # ---------------------------------------------------------------- expected timeline
 
-# ======== DRAFT, derived by hand on 23 December 2026 (owner instruction 4, step 4). NOT SIGNED.
-# To sign: delete the empty block above, then uncomment the blocks under "the draft" (remove "# " from each line).
+# ======== SIGNED by the owner, 23 December 2026. Derived by hand under owner instruction 4, step 4, before the
+# engine was run on this case. The derivation is kept below; the blocks under "the draft" are the signed rows.
 # Derived from the figures above and the rules in data/route.toml, data/facility.toml and data/assumptions.toml
 # (ward_nurse_points = 30, nonvent_packaging_points = 60, admission = "coverage", ready_min = 0), as for
 # cases/s0_110_two_bays.toml. Written before the engine was run on this case.
@@ -164,4 +164,4 @@ rows = [
 ]
 state = [[10, "arrives; waits behind higher priorities"], [720, "operated on when the queue clears"], [780, "in the bay"], [1020, "fit to move; packaged"], [1050, "leaves"]]
 #
-# ======== END DRAFT
+# ======== END OF THE SIGNED ROWS
