@@ -7,7 +7,9 @@
 #           or when a request that names it is granted; the casualty's first step starts as its start says.
 #   name    the step.
 #   start   on exactly one step: the casualty's first step. It starts when the figure [whose, which] runs out,
-#           counted from minute 0, as for a timer.
+#           counted from minute 0, as for a timer. The reader (engine/readback.py) holds each casualty's first step
+#           to the case's own arrival minute (arrives_min), whatever figure is named here, and refuses a record
+#           whose casualties start at any other.
 #   leave   on exactly one step, as leave = true: the step at which the casualty leaves. Its record carries the
 #           leaving record (see [[leave]]).
 #   ask     optional. When this step is done the casualty joins the request of this name; when the request is

@@ -1,8 +1,8 @@
 """Read a journal, verify its claims and integrate only the written intervals.
 
-The reader names no step. The route (data/route.toml) says which step each casualty starts at and after which of its
-figures, which step it leaves at, which steps join a request once done and which a granted request starts, and which
-steps are written at minute 0, before anything else, for whoever holds a pool that opens late.
+The reader names no step. The route (data/route.toml) says which step each casualty starts at, which step it leaves at,
+which steps join a request once done and which a granted request starts, and which steps are written at minute 0,
+before anything else, for whoever holds a pool that opens late. Each casualty starts at the case's own arrival minute.
 """
 
 from __future__ import annotations
@@ -21,8 +21,7 @@ ROUTE = Path(__file__).resolve().parent.parent / "data" / "route.toml"
 class Roles:
     """The steps the reader must tell apart, by name, as data/route.toml gives them."""
 
-    first: str  # the step each casualty starts at
-    start: tuple[str, str]  # the figure (whose, which) after which each casualty starts there, from minute 0
+    first: str  # the step each casualty starts at, at the minute the case says it arrives
     last: str  # the step at which each casualty leaves; its record carries the leaving record
     asks: frozenset[str]  # the steps after which the casualty joins a request
     granted: frozenset[str]  # the steps a granted request starts, each named as its request is
@@ -49,7 +48,7 @@ def roles(path: Path = ROUTE) -> Roles:
         (label(r.get("step"), "step"), label(r.get("holder"), "holder"), pair(r.get("after"), "after")) for r in opens
     )
     begin, end = label(first[0].get("name"), "step"), label(last[0].get("name"), "step")
-    return Roles(begin, pair(first[0]["start"], "start"), end, frozenset(asks), frozenset(asks.values()), shut)
+    return Roles(begin, end, frozenset(asks), frozenset(asks.values()), shut)
 
 
 def figure(plan: Plan, j: Person | None, whose: str, which: str) -> int:
@@ -64,7 +63,7 @@ def observe(plan: Plan, events: list[dict], until: int) -> tuple[dict, dict]:
     require(type(events) is list and all(type(e) is dict for e in events), "Expected event list")
     route = roles()
     jobs = {j.id: j for j in plan.people}
-    begins = {j.id: figure(plan, j, *route.start) for j in plan.people}
+    begins = {j.id: j.entry for j in plan.people}  # the case's own arrival minute, not a figure the route names
     due = [(at, route.first, pid) for pid, at in begins.items()]
     heapify(due)
     opening = sorted((0, step, who) for step, who, after in route.late if figure(plan, None, *after))

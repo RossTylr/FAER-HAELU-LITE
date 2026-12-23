@@ -146,7 +146,7 @@ def execute(
     number(until, "until", 0)
     if state is not None:
         require(pin is not None and digest(state) == pin, "State identity")
-        require(state["schema"] == 1 and state["world"] == world.key, "Different plan")
+        require(state["schema"] == 1 and state["world"] == world.key, "Different plan or data tables")
         require(state["time"] <= until, "Earlier cutoff")
     else:
         require(pin is None, "Unexpected pin")

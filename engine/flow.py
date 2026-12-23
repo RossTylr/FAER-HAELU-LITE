@@ -10,10 +10,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from .contract import Plan, Person, label, number, read, require, schema
+from .contract import ROUTE, Plan, Person, label, number, read, require, schema
 
 Edit = tuple[str, str, int]
-ROUTE = Path(__file__).resolve().parent.parent / "data" / "route.toml"
 
 
 @dataclass(frozen=True)

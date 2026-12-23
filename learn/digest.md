@@ -3,6 +3,66 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## R01
+
+Round 2, fresh skeptic after the revision: **VERDICT: PASS**. No F-line stands. U1 to U4 are the owner's. On U2: the
+builder's revision report names the capability the six lines buy and their count ("the six new code lines buy this one
+capability: a saved run's identity ignores the order of table rows, as the tables say"). The skeptic's probes are in
+scratch/skr01/ and scratch/sk/ (gitignored, kept).
+- (the owner's) U1: TAMPER — Unknown — The diff edits engine/readback.py at :3-5, :24, :51 and :66. AGENTS.md ruling 4
+  (in the section for turns N01 to N07) lets that file be edited only in the two turns it names, and says any other
+  edit fails TAMPER. R01's mechanism, though, asks for this change: "The reader checks each arrival against the case's
+  own arrival minute". Deciding needs the owner to say whether ruling 4 applies to R01.
+- (answered by the builder's report) U2: SIZE — Unknown — This is a rule-identical turn, and E5 now reads "engine is
+  1218 lines of Python" against 1212 at HEAD: 6 more code lines. engine/contract.py gains 8 (TABLES :17, the 6-line
+  unordered() :35-40, Plan.rules :106), and engine/flow.py and engine/readback.py lose 1 each. The 6 lines are
+  unordered(), added since the first review round, which counted 1212. R6 lets them stand only if the builder's report
+  names the capability they buy and the count 6. Deciding needs that report, and this review was not given it.
+- (the owner's, under R4) U3: For the owner: MUTATE — I made two separate changes, each in its own copy, and the copy's
+  own evaluator read 169 pass, 0 fail for both. First, engine/contract.py:17 `TABLES = (ROUTE, POOLS, FACILITY)` became
+  `TABLES = (ROUTE,)`. Second, :266 became `rules=digest([unordered(read(ROUTE)['step'])])`. To tell them apart, the
+  owner needs a state saved at minute 180 and restored by a copy whose data differ only outside the route's [[step]]
+  rows. With data/route.toml's package [[bill]] asking `vehicle = 2`, the turn's engine refuses the restore ("Different
+  plan or data tables") and the [[step]]-only copy plays it on, though that copy's scheduler writes different events for
+  01_110. With data/pools.toml's table row `least` changed from 1 to 0, the turn's engine refuses and the route-only copy
+  plays on.
+- (the owner's, under R4) U4: For the owner: MUTATE — I made two separate changes, each in its own copy, and the copy's
+  own evaluator read 169 pass, 0 fail for both. First, engine/contract.py:266 `unordered(read(path))` became
+  `read(path)`. Second, :39 became `items = list(v) if isinstance(v, list) else v`, so only top-level lists are sorted.
+  To tell them apart, the owner needs a state saved at minute 180 and restored by a copy whose data tables have every
+  list of tables in reverse order (the events are the same). The turn's engine plays it on; both mutants refuse it with
+  "Different plan or data tables" (probe on 01_110).
+
+Revision: F1: each data file is put into one fixed row order before it is digested (unordered() in engine/contract.py
+  sorts every list of tables at any depth, the lists the rows-reversed self-check flips; other lists keep their order).
+  The builder reports both probes of F1 now match HEAD, records unchanged for all 45 case files apart from `world`, and
+  E5 1212 -> 1218 (R6, above).
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. F1 fixed in the revision round. U1 and U2 are the owner's.
+- (fixed) F1: ORDER — engine/contract.py:257 (`rules=digest([read(path) for path in TABLES])`) — The identity a saved
+  state carries is a digest of each data table with its rows in the order written. So the written record, and whether a
+  saved state is played on or a saved record is opened, now depend on the order of rows in data/route.toml. That file
+  says the order of its rows changes nothing (lines 6, 36, 52–53, 69, 84). — Probe scratch/sk/probe/swap.py: I made a
+  copy whose only difference is that data/route.toml has its `operate` and `package` [[bill]] rows swapped (parsed
+  content otherwise equal, checked). On 01_110 that copy writes the same events but a different `state.world`. It
+  refuses the state the engine as it is saved at minute 180, with "Different plan or data tables". At HEAD the same copy
+  plays that state on. Probe scratch/sk/probe/order.py reverses every table's rows, as the rows-reversed self-check
+  does. It gives the same events and a different state, the restore is refused, and the copy's reader refuses the
+  engine's saved record with "Checkpoint disagrees with written events". At HEAD the state is identical, the restore
+  plays on with identical events, and the record opens.
+- (the owner's) U1: TAMPER — Unknown — The diff edits engine/readback.py. AGENTS.md ("Turns N01 to N07", ruling 4)
+  allows that file to be edited only in N03 and N06, and says an edit in any other turn fails TAMPER. But R01's
+  mechanism ("The reader checks each arrival…") and the arrivals self-check can only be met in the reader. My TAMPER
+  list does not name engine/readback.py. Deciding needs the owner's word on whether ruling 4 binds R01.
+- (the owner's, under R4) U2: For the owner: MUTATE — In whole-kit copies I made two cuts, and each copy's own evaluator
+  gave 169 pass, 0 fail. In scratch/m_steps, engine/contract.py:257 became `rules=digest(read(ROUTE)["step"])`, so the
+  identity covers only the route's [[step]] rows. In scratch/m, `TABLES = (ROUTE, POOLS, FACILITY)` became `TABLES =
+  (ROUTE,)`. For contrast, three other cuts each failed E8 on all 32 cases: `rules=""` (restore), TABLES without ROUTE
+  (restore), and the reader taking the start figure from the route (arrivals). — Two things would have to differ. One
+  is a state saved at minute 180 by the engine as it is. The other is the same state played on by a copy whose tables
+  differ somewhere other than a step: a [[level]], [[bill]], [[leave]] or [[late]] row of data/route.toml, or any row
+  of data/pools.toml or data/facility.toml. The restore self-check changes only a step's first timer.
+
 ## N05
 
 Round 2, fresh skeptic after the revision: **VERDICT: REVISE**. F1 to F3 stand: the loop allows one revision round, so

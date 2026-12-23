@@ -10,7 +10,11 @@ import re
 import tomllib
 
 POOLS = Path(__file__).resolve().parent.parent / "data" / "pools.toml"
-FACILITY = POOLS.with_name("facility.toml")
+FACILITY, ROUTE = POOLS.with_name("facility.toml"), POOLS.with_name("route.toml")
+# The data files a plan is played by. A plan's key covers what each says, whatever the order of its rows
+# (Plan.rules), and so does the identity a saved state carries. data/assumptions.toml only fills in a case's input,
+# which the key covers as given.
+TABLES = (ROUTE, POOLS, FACILITY)
 
 
 def require(ok: bool, message: str) -> None:
@@ -26,6 +30,14 @@ def encode(x: object) -> bytes:
 
 def digest(x: object) -> str:
     return sha256(encode(x)).hexdigest()
+
+
+def unordered(v: object) -> object:
+    """v again, every list of tables in it, at any depth, in one order: the order of their rows changes no run."""
+    if isinstance(v, dict):
+        return {k: unordered(x) for k, x in v.items()}
+    items = [unordered(x) for x in v] if isinstance(v, list) else v
+    return sorted(items, key=encode) if isinstance(v, list) and v and all(isinstance(x, dict) for x in v) else items
 
 
 def loads(raw: bytes) -> dict:
@@ -91,6 +103,7 @@ class Plan:
     capacities: tuple[tuple[str, int], ...]
     people: tuple[Person, ...]
     configuration: str
+    rules: str  # what each file of TABLES says, its rows in any order, as one digest: the rules it is played by
 
     def key(self) -> str:
         return digest(asdict(self))
@@ -249,8 +262,8 @@ def resolve(raw: dict) -> Plan:
     return Plan(
         title, **turned, settle=settle, ready=number(v["ready_min"], "ready", 0),
         trip=number(v["round_trip_min"], "trip"), queue=policy["queue"], admission=policy["admission"],
-        pack_points=pack_points, **staff, capacities=tuple(sorted(capacities.items())),
-        people=tuple(sorted(jobs, key=lambda j: j.id)), configuration=digest(raw),
+        pack_points=pack_points, **staff, capacities=tuple(sorted(capacities.items())), configuration=digest(raw),
+        people=tuple(sorted(jobs, key=lambda j: j.id)), rules=digest([unordered(read(path)) for path in TABLES]),
     )
 
 
