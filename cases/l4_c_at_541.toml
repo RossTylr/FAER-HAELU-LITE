@@ -1,0 +1,81 @@
+# Lock case L4: as L1, with C arriving at 541, the first minute at which the run drains.
+# Not a hand case of rows: it is held by the final status it states (E3, expect_status) and by the pin the owner
+# records (E2), and needs no expected rows. Added on the owner's instruction 4, 23 December 2026; its pin is recorded with
+# python3 scripts/evaluate.py --pin l4_c_at_541 --cases l4_c_at_541.
+name = "l4_c_at_541"
+expect_status = "drained"
+
+# ---------------------------------------------------------------- the facility: 01_110 with two bays, one nurse
+[facility]
+name = "1/1/0, two ITU bays, one nurse"
+
+[[facility.module]]
+kind = "theatre"
+places = 1
+staff = { surgical_team = 1 }
+turnaround_min = 30                # P
+
+[[facility.module]]
+kind = "critical_care"
+name = "itu bay"
+places = 2                         # 01_110: 1
+ventilators = 1
+staff = { nurse = 1, doctor = 1 }  # as 01_110; s0 has nurse = 2
+patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, doctor_cover = 4, doctor_packaging = 2 }   # P
+stands_in_for = ["ward"]
+turnaround_min = 30                # P
+
+[facility.policy]
+fit_to_move_min = 240              # P: settling time after the last operation
+send_on_when_fit = true
+surgery_reserves_itu_bay = true    # TO CONFIRM: surgery does not start until the bay is reserved
+
+[[facility.platform]]
+name = "ambulance"
+count = 2
+round_trip_min = 180               # P
+places = { critical_care = 1, stretcher = 2 }
+
+# ---------------------------------------------------------------- the casualties: as 01_110.toml
+[[casualty]]
+id = "A"
+type = "D1 blast polytrauma"
+arrives_min = 0
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 150                  # M
+ventilated_after_surgery = true    # P
+critical_care_need_min = 5760      # M
+ward_need_min = 8640               # M
+return_to_theatre_due_min = 1440   # N
+packaging_min = 45                 # P
+handover_min = 15                  # P
+
+[[casualty]]
+id = "B"
+type = "D3 limb gunshot wound"
+arrives_min = 30
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 60                   # M
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 4320               # M: the ITU bay stands in
+packaging_min = 15                 # P
+handover_min = 15                  # P
+
+[[casualty]]
+id = "C"
+type = "D1 blast polytrauma"
+arrives_min = 541                   # L1: 60
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 150
+ventilated_after_surgery = false   # P
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15                 # P
+handover_min = 15                  # P
+
+[[expected]]   # empty on purpose: held by its stated status (E3) and by its pin (E2), never planned (E1)
+rows = []

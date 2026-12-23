@@ -1,0 +1,177 @@
+# Regression pin, NOT a hand case: nobody has written expected rows for it and nothing here is the owner's
+# specification. Generated input c0098.toml (scratch/owner-pack/locks/, PACK.md finding 2): one of the four of 240 generated
+# facilities that ended with requests outstanding and nothing scheduled, on nurse points. It is held by the final status
+# it states (E3, expect_status = "locked") and by its pin (E2). Its queue is "priority_age" where it was generated with "age". Added on the owner's instruction 4,
+# 23 December 2026; its pin is recorded with python3 scripts/evaluate.py --pin r_l01 --cases r_l01.
+
+name = "r_l01"
+expect_status = "locked"
+
+[facility]
+name = "generated 98"
+
+[[facility.module]]
+kind = "theatre"
+places = 2
+staff = { surgical_team = 1 }
+turnaround_min = 57
+
+[[facility.module]]
+kind = "critical_care"
+name = "itu bay"
+places = 3
+ventilators = 1
+staff = { nurse = 1, doctor = 1 }
+patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, doctor_cover = 6, doctor_packaging = 1 }
+stands_in_for = ["ward"]
+turnaround_min = 21
+
+[facility.policy]
+fit_to_move_min = 241
+send_on_when_fit = true
+surgery_reserves_itu_bay = true
+queue = "priority_age"     # generated with "age"; no new case may use it (instruction 4, 4.1)
+admission = "coverage"
+ward_nurse_points = 30
+nonvent_packaging_points = 45
+transfer = "single"
+
+[[facility.platform]]
+name = "ambulance"
+count = 1
+ready_min = 0
+round_trip_min = 223
+places = { critical_care = 1, stretcher = 1 }
+
+[[casualty]]
+id = "A"
+type = "D1 blast polytrauma"
+arrives_min = 6
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 104
+ventilated_after_surgery = false
+critical_care_need_min = 4478
+ward_need_min = 0
+packaging_min = 15
+handover_min = 24
+
+[[casualty]]
+id = "B"
+type = "D4 burn with inhalation"
+arrives_min = 36
+arrives_resuscitated = true
+priority = "T3"
+surgery_min = 128
+ventilated_after_surgery = false
+critical_care_need_min = 1201
+ward_need_min = 0
+packaging_min = 26
+handover_min = 10
+
+[[casualty]]
+id = "C"
+type = "D4 burn with inhalation"
+arrives_min = 231
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 175
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 2226
+packaging_min = 46
+handover_min = 27
+
+[[casualty]]
+id = "D"
+type = "D3 limb gunshot wound"
+arrives_min = 231
+arrives_resuscitated = true
+priority = "T3"
+surgery_min = 133
+ventilated_after_surgery = false
+critical_care_need_min = 5439
+ward_need_min = 8235
+packaging_min = 33
+handover_min = 27
+
+[[casualty]]
+id = "E"
+type = "D3 limb gunshot wound"
+arrives_min = 338
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 143
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 859
+packaging_min = 59
+handover_min = 15
+
+[[casualty]]
+id = "F"
+type = "D4 burn with inhalation"
+arrives_min = 473
+arrives_resuscitated = true
+priority = "T3"
+surgery_min = 161
+ventilated_after_surgery = false
+critical_care_need_min = 1769
+ward_need_min = 5877
+packaging_min = 30
+handover_min = 27
+
+[[casualty]]
+id = "G"
+type = "D2 torso gunshot wound"
+arrives_min = 498
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 68
+ventilated_after_surgery = true
+critical_care_need_min = 3318
+ward_need_min = 3317
+packaging_min = 29
+handover_min = 24
+
+[[casualty]]
+id = "H"
+type = "D3 limb gunshot wound"
+arrives_min = 592
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 79
+ventilated_after_surgery = true
+critical_care_need_min = 4776
+ward_need_min = 8567
+packaging_min = 36
+handover_min = 14
+
+[[casualty]]
+id = "I"
+type = "D1 blast polytrauma"
+arrives_min = 592
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 47
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 5343
+packaging_min = 53
+handover_min = 7
+
+[[casualty]]
+id = "J"
+type = "D1 blast polytrauma"
+arrives_min = 734
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 40
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 6006
+packaging_min = 30
+handover_min = 22
+
+[[expected]]   # empty on purpose: this case is pinned (E2), never planned (E1)
+rows = []
