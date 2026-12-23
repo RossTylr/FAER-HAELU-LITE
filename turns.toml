@@ -117,29 +117,31 @@ title = "A saved run names its rules"
 rule = "identical"
 mechanism = "The identity a saved state carries covers the route and every data table the run read, so a state is refused by any engine or table that would play it differently. The reader checks each arrival against the case's own arrival minute."
 
-# Held by the owner on 22 December: attended turns, not for the unattended loop.
-[[turn]]
-id = "N06"
-title = "Facility figures by name"
-mechanism = "Turnarounds, settling time and round trip are carried as a named map built from the facility table, not as fixed fields of the plan, so a new module's figure needs no engine line. The route table's timers read the map. laws.py and readback.py may change only where they read those figures."
-rule = "identical"
-files = ["engine/contract.py", "engine/flow.py", "engine/engine.py", "engine/case.py", "engine/laws.py", "engine/readback.py"]
-gone = ["table_reset", "bay_reset", "settle", "trip"]
-needs_engine = true
-owner = true
-
-[[turn]]
-id = "N07"
-title = "The laws are a second table"
-mechanism = "engine/laws.py checks each recorded step against data/laws.toml: what the step must leave held, the timers it must start and what the leaving record must say. The table is written as its own statement of the route, not generated from data/route.toml and not read by the scheduler, so a wrong edit to either table is caught by the other."
-rule = "identical"
-files = ["engine/laws.py"]
-gone = ["table", "team", "bay", "nurse", "doctor", "vehicle", "operate", "finished", "admit", "table_ready", "package", "returned", "bay_ready", "closed", "available", "critical_care", "stretcher"]
-gone_strings = ["vent", "ward", "entry", "fit", "handover", "exit"]
-needs_engine = true
-owner = true
-
 # ---- Stage 3: the rules of care (hard constraint HC-12). Each waits for the owner's hand case.
+
+[[turn]]
+id = "T08"
+title = "Most needed first"
+mechanism = "Every queue is ordered by clinical priority, then by time of asking. A lower priority waits and is never dropped."
+rule = "cases"
+cases = ["03_priority", "04_low_priority_waits"]
+needs_engine = true
+
+[[turn]]
+id = "T09"
+title = "A place once given is kept"
+mechanism = "A patient in a place is never moved out for another; the patient who cannot be placed stays where they are and that place prints as blocked. A better place may stand in for a lesser need."
+rule = "cases"
+cases = ["05_no_displacement", "06_stand_in"]
+needs_engine = true
+
+[[turn]]
+id = "T11"
+title = "Same engine: counts only"
+mechanism = "The 1/1/0 with two ITU bays. One number changes in the facility file."
+rule = "cases"
+cases = ["s0_110_two_bays"]
+needs_engine = true
 
 [[turn]]
 id = "T06"
@@ -160,22 +162,6 @@ blocks = ["held"]
 needs_engine = true
 
 [[turn]]
-id = "T08"
-title = "Most needed first"
-mechanism = "Every queue is ordered by clinical priority, then by time of asking. The engine already has this as queue = 'priority_age'; the turn removes the 'age' setting (the owner retires the r_age pin first). A lower priority waits and is never dropped."
-rule = "cases"
-cases = ["03_priority", "04_low_priority_waits"]
-needs_engine = true
-
-[[turn]]
-id = "T09"
-title = "A place once given is kept"
-mechanism = "A patient in a place is never moved out for another; the patient who cannot be placed stays where they are and that place prints as blocked. A better place may stand in for a lesser need."
-rule = "cases"
-cases = ["05_no_displacement", "06_stand_in"]
-needs_engine = true
-
-[[turn]]
 id = "T10"
 title = "Reservation against priority"
 mechanism = "Whatever the owner rules in case 07: the reservation stands, or priority overrides it. No lock in either."
@@ -185,14 +171,6 @@ needs_engine = true
 
 # ---- Stage 4: the engine is FROZEN (gates armed, BUILD.md Part 2). Each turn is a facility file and a hand case.
 # ---- A turn that needs an engine edit is a modularity finding: name the missing general capability in the ledger.
-
-[[turn]]
-id = "T11"
-title = "Same engine: counts only"
-mechanism = "The 1/1/0 with two ITU bays. One number changes in the facility file."
-rule = "cases"
-cases = ["s0_110_two_bays"]
-needs_engine = true
 
 [[turn]]
 id = "T12"
@@ -233,3 +211,25 @@ mechanism = "A facility nobody planned for."
 rule = "cases"
 cases = ["s5_owner_layout"]
 needs_engine = true
+
+# Held by the owner on 22 December: attended turns, not for the unattended loop.
+[[turn]]
+id = "N06"
+title = "Facility figures by name"
+mechanism = "Turnarounds, settling time and round trip are carried as a named map built from the facility table, not as fixed fields of the plan, so a new module's figure needs no engine line. The route table's timers read the map. laws.py and readback.py may change only where they read those figures."
+rule = "identical"
+files = ["engine/contract.py", "engine/flow.py", "engine/engine.py", "engine/case.py", "engine/laws.py", "engine/readback.py"]
+gone = ["table_reset", "bay_reset", "settle", "trip"]
+needs_engine = true
+owner = true
+
+[[turn]]
+id = "N07"
+title = "The laws are a second table"
+mechanism = "engine/laws.py checks each recorded step against data/laws.toml: what the step must leave held, the timers it must start and what the leaving record must say. The table is written as its own statement of the route, not generated from data/route.toml and not read by the scheduler, so a wrong edit to either table is caught by the other."
+rule = "identical"
+files = ["engine/laws.py"]
+gone = ["table", "team", "bay", "nurse", "doctor", "vehicle", "operate", "finished", "admit", "table_ready", "package", "returned", "bay_ready", "closed", "available", "critical_care", "stretcher"]
+gone_strings = ["vent", "ward", "entry", "fit", "handover", "exit"]
+needs_engine = true
+owner = true

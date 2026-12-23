@@ -133,9 +133,10 @@ Left open, each with what would close it:
 - Platform settings: the case runner refuses every one (`engine/case.py:58`, "Unsupported platform setting"), and each
   block of `02_held` names one (`on_time`, `on_time_node_ventilator`, `held`). Needs the case runner to play a setting
   the case states, before T06.
-- Nine pinned cases besides `r_age` use the `age` queue (`r_w03`, `r_w06`, `r_w07`, `r_w08`, `r_w10`, `r_w13`, `r_w16`,
-  `r_w19`, `r_w22`), and so does `r_o01`, their copy awaiting its pin. T08 removes `age`. Needs the owner's ruling on
-  each before T08: retired with `r_age`, or moved to `priority_age` and pinned again.
+- Removing the `age` queue setting and retiring the `r_age` pin is in no turn (taken out of T08 on 23 December). Nine
+  pinned cases besides `r_age` use the `age` queue (`r_w03`, `r_w06`, `r_w07`, `r_w08`, `r_w10`, `r_w13`, `r_w16`,
+  `r_w19`, `r_w22`), and so does their copy `r_o01`. Needs the owner's ruling on each before `age` is removed: retired
+  with `r_age`, or moved to `priority_age` and pinned again.
 - Since N03 the reader takes the steps it tells apart (first, last, requests, late openings) from `data/route.toml`
   (`readback.roles`), the table the scheduler plays, so it no longer checks the route independently of that table; R01
   holds only each arrival to the case's own minute. Closed when the reader states what it checks apart from that table.
