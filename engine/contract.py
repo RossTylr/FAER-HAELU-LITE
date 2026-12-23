@@ -197,16 +197,8 @@ def staffing(figures: list[dict], ratio: dict, policy: dict, scale: dict[str, in
     return {k: tuple(v) for k, v in found.items()}
 
 
-def resolve(raw: dict) -> Plan:
-    (rows, scale), spec = pool_rows(), facility_rows()
-    schema(raw, "name facility casualty", "world")
-    title = label(raw["name"], "name")
-    f = raw["facility"]
-    schema(f, "name module policy platform", "facility")
-    label(f["name"], "facility.name")
-    kinds = spec["module"]
-    found = modules(f["module"], kinds)
-    policy = f["policy"]
+def read_policy(policy: dict, scale: dict[str, int]) -> dict:
+    """The facility's policy, each setting checked; and the figures of the plan it gives, by name."""
     schema(policy, "fit_to_move_min send_on_when_fit surgery_reserves_itu_bay queue admission ward_nurse_points "
            "nonvent_packaging_points transfer", "policy")
     for flag in ("send_on_when_fit", "surgery_reserves_itu_bay"):
@@ -217,21 +209,39 @@ def resolve(raw: dict) -> Plan:
     settle = number(policy["fit_to_move_min"], "settle")
     pack_points = number(policy["nonvent_packaging_points"], "nonvent_packaging_points")
     require(pack_points <= scale["nonvent_packaging_points"], "Unsupported nonvent_packaging_points")
+    return {"settle": settle, "queue": policy["queue"], "admission": policy["admission"], "pack_points": pack_points}
+
+
+def read_facility(f: dict, spec: dict, rows: list[dict], scale: dict[str, int]) -> tuple[dict, dict, dict, set, bool]:
+    """The facility, each part checked in turn: its modules by kind with the platform, the plan's figures from its
+    policy and from staff points, the kinds of place it gives care in, and whether it has each pool to ventilate."""
+    schema(f, "name module policy platform", "facility")
+    label(f["name"], "facility.name")
+    kinds = spec["module"]
+    found = modules(f["module"], kinds)
+    figures = read_policy(f["policy"], scale)
     ratio = {k: n for row in kinds if "ratios" in row for k, n in found[row["kind"]][row["ratios"]].items()}
-    staff = staffing(spec["figure"], ratio, policy, scale)
+    staff = staffing(spec["figure"], ratio, f["policy"], scale)
     require(type(f["platform"]) is list and len(f["platform"]) == 1, "Expected one platform")
     v = f["platform"][0]
     written(v, spec["platform"], "platform")
     capacities, ventilation = pools({**found, "platform": v}, rows)
     for k in v["places"]:
         number(v["places"][k], k, 0)
+    figures["capacities"] = tuple(sorted(capacities.items()))
     # the kinds of place the facility gives care in: each module's own kind, and each kind it stands in for
     placed = {k for row in kinds for k in [row["kind"], *found[row["kind"]].get(row.get("also"), [])]}
+    return {**found, "platform": v}, figures, staff, placed, all(capacities[p] for p in ventilation)
+
+
+def read_casualties(given: object, need: list[dict], settle: int, placed: set, places: dict, ventilates: bool) -> list:
+    """The casualties as people of the plan, each checked against the facility: its fields, and the one level of care
+    it is placed for, which the facility gives, lasting longer than settling, with a place to leave in."""
     jobs = []
-    require(type(raw["casualty"]) is list and len(raw["casualty"]) > 0, "Expected casualty list")
+    require(type(given) is list and len(given) > 0, "Expected casualty list")
     fields = " ".join(["id type arrives_min arrives_resuscitated priority surgery_min ventilated_after_surgery",
-                       "packaging_min handover_min", *(n["field"] for n in spec["need"])])
-    for r in raw["casualty"]:
+                       "packaging_min handover_min", *(n["field"] for n in need)])
+    for r in given:
         schema(r, fields, "casualty", "return_to_theatre_due_min")
         pid = label(r["id"], "id")
         require(bool(re.fullmatch("[A-Za-z0-9_.-]{1,64}", pid)), f"Invalid id {pid}")
@@ -240,13 +250,13 @@ def resolve(raw: dict) -> Plan:
         vent = r["ventilated_after_surgery"]
         require(type(vent) is bool, f"{pid} ventilation flag")
         # the minutes of each level of care the casualty needs, and the one level it is placed for
-        care = {n["figure"]: number(r[n["field"]], n["figure"], 0) for n in spec["need"]}
-        need = [n for n in spec["need"] if all(bool(care[k]) == want for k, want in n["when"].items())]
-        require(len(need) == 1 and need[0]["kind"] in placed, f"{pid} no supported post-op place")
-        require(care[need[0]["figure"]] > settle, f"{pid} next transition would occur before or at settling")
+        care = {n["figure"]: number(r[n["field"]], n["figure"], 0) for n in need}
+        level = [n for n in need if all(bool(care[k]) == want for k, want in n["when"].items())]
+        require(len(level) == 1 and level[0]["kind"] in placed, f"{pid} no supported post-op place")
+        require(care[level[0]["figure"]] > settle, f"{pid} next transition would occur before or at settling")
         cc = care["critical"]
-        require(not vent or (cc and all(capacities[p] for p in ventilation)), f"{pid} unsupported ventilation")
-        require(v["places"][need[0]["place"]] > 0, f"{pid} no suitable transport")
+        require(not vent or (cc and ventilates), f"{pid} unsupported ventilation")
+        require(places[level[0]["place"]] > 0, f"{pid} no suitable transport")
         repeat = None
         if "return_to_theatre_due_min" in r:
             repeat = number(r["return_to_theatre_due_min"], "repeat")
@@ -257,13 +267,22 @@ def resolve(raw: dict) -> Plan:
             pack=number(r["packaging_min"], "packaging"), handover=number(r["handover_min"], "handover"),
         ))
     require(len({j.id for j in jobs}) == len(jobs), "Duplicate casualty id")
+    return jobs
+
+
+def resolve(raw: dict) -> Plan:
+    (rows, scale), spec = pool_rows(), facility_rows()
+    schema(raw, "name facility casualty", "world")
+    title = label(raw["name"], "name")
+    found, figures, staff, placed, ventilates = read_facility(raw["facility"], spec, rows, scale)
+    v = found["platform"]
+    jobs = read_casualties(raw["casualty"], spec["need"], figures["settle"], placed, v["places"], ventilates)
     turned = {row["turnaround"]: number(found[row["kind"]]["turnaround_min"], f"{row['kind']} turnaround")
-              for row in kinds}
+              for row in spec["module"]}
     return Plan(
-        title, **turned, settle=settle, ready=number(v["ready_min"], "ready", 0),
-        trip=number(v["round_trip_min"], "trip"), queue=policy["queue"], admission=policy["admission"],
-        pack_points=pack_points, **staff, capacities=tuple(sorted(capacities.items())), configuration=digest(raw),
-        people=tuple(sorted(jobs, key=lambda j: j.id)), rules=digest([unordered(read(path)) for path in TABLES]),
+        title, **turned, **figures, ready=number(v["ready_min"], "ready", 0), trip=number(v["round_trip_min"], "trip"),
+        **staff, configuration=digest(raw), people=tuple(sorted(jobs, key=lambda j: j.id)),
+        rules=digest([unordered(read(path)) for path in TABLES]),
     )
 
 

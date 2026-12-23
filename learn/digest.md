@@ -3,6 +3,30 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## H02
+
+Round 1, fresh skeptic: **VERDICT: PASS**. No F-line stands. U1 to U3 are the owner's. resolve 68 → 14 lines (split
+into read_facility 20, read_policy 13, read_casualties 34); engine 1215 → 1228 code lines, +13 of R12's 15. Its line left
+scripts/long_functions.txt in this commit (R12). The builder's scratch probe compared old and new resolve over every
+case with 23 faults alone and in pairs: 12,833 outcomes, all identical.
+- (answered in part by the builder's report; the rest is the owner's) U1: SIZE — Unknown — I would need H02's builder
+  report to see whether it names R12's capability, "function headers and calls from splitting", and the count. As E5
+  counts them, the engine went from 1215 lines at HEAD (a42e4a9) to 1228 now, so the turn adds 13. That is within
+  R12's limit of 15. Of the 13, 5 are docstring lines, and 2 are not headers or calls: `figures["capacities"] = ...`
+  (contract.py:231) and `v = found["platform"]` (contract.py:278). [The builder's report names the 13 as "function
+  headers and calls from splitting": 3 headers, 3 docstrings, 3 returns, 2 calls and 1 line making the platform a local
+  name in resolve. Whether the two lines the skeptic names count as such under R12 is the owner's to judge.]
+- (the owner's, under R4) U2: For the owner: MUTATE — In scratch/m1, in engine/contract.py:279, I passed `0` to
+  read_casualties in place of `figures["settle"]`. The copy's evaluator gave 215 pass, 0 fail. Two things would have to
+  differ: a casualty whose care at its placed level lasts no longer than fit_to_move_min (or whose
+  return_to_theatre_due_min is at or under it) must be refused with "next transition would occur before or at
+  settling" (or "local return unsupported"), and the same casualty is played instead. No row in scripts/refusals.toml
+  makes care ≤ fit_to_move_min.
+- (the owner's, under R4) U3: For the owner: MUTATE — In scratch/m3, in engine/contract.py:231, I removed `sorted()`
+  from `figures["capacities"] = tuple(sorted(capacities.items()))`. The copy's evaluator gave 215 pass, 0 fail. Two
+  things would have to differ: the plan key written into the record (`world=plan.key()`, readback.py:231) for a case
+  played with data/pools.toml rows in written order, and for the same case played with those rows reversed.
+
 ## H01
 
 Round 1, fresh skeptic: **VERDICT: PASS**. No F-line stands. U1 is the owner's. main 73 → 7 lines (split into
