@@ -32,81 +32,103 @@ def request(step: str, j: Person, w: Plan) -> tuple[str, dict]:
     return code + "/" + ",".join(f"{k}={n}" for k, n in bill.items()), bill
 
 
+def holds(pool: str, mode: str = "working", n: int = 1) -> tuple[str, list]:
+    """What one resource must be doing once the event is taken: its mode and how many (none, once let go)."""
+    return pool, [mode, n if mode != "free" else 0]
+
+
+def fleet(a: str, e: dict, w: Plan) -> tuple[list, list]:
+    """The fleet's own events: it stands off as a whole, and comes back once its time is up."""
+    require(a in ("closed", "available") and e["who"] == "@fleet", "Unexpected owner")
+    ends = [holds("vehicle", "off" if a == "closed" else "free", dict(w.capacities)["vehicle"])]
+    return ends, [(w.ready, "available")] if a == "closed" else []
+
+
+def starting(e: dict, j: Person, w: Plan) -> tuple[list, list]:
+    """The service begins: it is at work, and where the patient goes next is kept for them."""
+    ends = [holds("team"), holds("table"), holds("bay", "reserved"), holds("vent", "reserved") if j.vent else None]
+    return ends, [(j.surgery, "finished")]
+
+
+def done(e: dict, j: Person, w: Plan) -> tuple[list, list]:
+    """The service is over: what it used waits until the patient is taken on."""
+    return [holds("team", "blocked"), holds("table", "blocked"), holds("vent") if j.vent else None], []
+
+
+def moving_in(e: dict, j: Person, w: Plan) -> tuple[list, list]:
+    """The patient moves on into what was kept for them, with the points their care needs; the service turns round."""
+    n, d, _ = classify(j, w)
+    ends = [holds("table", "turnaround"), holds("team", "free"), holds("bay"), holds("nurse", n=n),
+            holds("doctor", n=d) if d else None]
+    return ends, [(w.table_reset, "table_ready"), (w.settle, "fit")]
+
+
+def may_move(e: dict, j: Person, w: Plan) -> tuple[list, list]:
+    """The patient may now move on: where they are waits until they go."""
+    return [holds("bay", "blocked")], []
+
+
+def preparing(e: dict, j: Person, w: Plan) -> tuple[list, list]:
+    """The patient is prepared to go on: their transport is kept for them, with the points to prepare them."""
+    n, _, pk = classify(j, w)
+    ends = [holds("vehicle", "reserved"), holds("bay"), holds("nurse", n=n if j.vent else max(n, w.pack_points))]
+    return ends + [holds("doctor", n=pk) if pk else None], [(j.pack, "handover")]
+
+
+def handing_on(e: dict, j: Person, w: Plan) -> tuple[list, list]:
+    """The patient is prepared: the points fall back to what their care needs until they go."""
+    n, d, _ = classify(j, w)
+    return [holds("nurse", n=n), holds("doctor", n=d) if d else None], [(j.handover, "exit")]
+
+
+def leaving(e: dict, j: Person, w: Plan) -> tuple[list, list]:
+    """The patient goes in their transport: what was used here turns round or is let go; the record is checked."""
+    ends = [holds("vehicle"), holds("bay", "turnaround"), holds("nurse", "free")]
+    if j.vent:
+        ends += [holds("vent", "free"), holds("doctor", "free")]
+    onward(e["onward"], j, w)
+    return ends, [(w.bay_reset, "bay_ready"), (w.trip, "returned")]
+
+
+def onward(r: dict, j: Person, w: Plan) -> None:
+    """The leaving record: how the patient travels and the care still to come, the care given here taken off."""
+    schema(r, "critical ward class repeat_after_care", "onward")
+    for field in ("critical", "ward"):
+        number(r[field], field, 0)
+    if r["repeat_after_care"] is not None:
+        number(r["repeat_after_care"], "repeat")
+    require(
+        r["class"] == ("critical_care" if j.critical else "stretcher")
+        and r["critical"] + w.settle * bool(j.critical) == j.critical
+        and r["ward"] + w.settle * (not j.critical) == j.ward
+        and r["repeat_after_care"] == (None if j.repeat is None else j.repeat - w.settle),
+        "Onward needs differ",
+    )
+
+
+# the event that lets each resource go once its time is up, and the resource it lets go
+FREED = {"table_ready": "table", "returned": "vehicle", "bay_ready": "bay"}
+
+
+def freed(e: dict, j: Person, w: Plan) -> tuple[list, list]:
+    """Each resource that turned round or went away is let go once its time is up."""
+    return [holds(FREED[e["event"]], "free")], []
+
+
+# the law of each event of a patient, by the event's name in the record; on arrival nothing is used
+LAWS = {"operate": starting, "finished": done, "admit": moving_in, "fit": may_move, "package": preparing,
+        "handover": handing_on, "exit": leaving, **dict.fromkeys(FREED, freed)}
+
+
 def check_action(e: dict, j: Person | None, w: Plan) -> list[tuple[int, str]]:
     """Assert exact changes and list future obligations incurred by the record."""
     a = e["event"]
-    due = []
-    expected = {}
-
-    def add(pool: str, mode: str = "working", n: int = 1) -> None:
-        expected[pool] = [mode, n if mode != "free" else 0]
-
     if j is None:
-        require(a in ("closed", "available") and e["who"] == "@fleet", "Unexpected owner")
-        add("vehicle", "off" if a == "closed" else "free", dict(w.capacities)["vehicle"])
-        if a == "closed":
-            due.append((w.ready, "available"))
+        ends, due = fleet(a, e, w)
     else:
-        n, d, pk = classify(j, w)
-        if a == "operate":
-            add("team")
-            add("table")
-            add("bay", "reserved")
-            if j.vent:
-                add("vent", "reserved")
-            due.append((j.surgery, "finished"))
-        elif a == "finished":
-            add("team", "blocked")
-            add("table", "blocked")
-            if j.vent:
-                add("vent")
-        elif a == "admit":
-            add("table", "turnaround")
-            add("team", "free")
-            add("bay")
-            add("nurse", n=n)
-            if d:
-                add("doctor", n=d)
-            due.extend([(w.table_reset, "table_ready"), (w.settle, "fit")])
-        elif a == "fit":
-            add("bay", "blocked")
-        elif a == "package":
-            add("vehicle", "reserved")
-            add("bay")
-            add("nurse", n=n if j.vent else max(n, w.pack_points))
-            if pk:
-                add("doctor", n=pk)
-            due.append((j.pack, "handover"))
-        elif a == "handover":
-            add("nurse", n=n)
-            if d:
-                add("doctor", n=d)
-            due.append((j.handover, "exit"))
-        elif a == "exit":
-            add("vehicle")
-            add("bay", "turnaround")
-            add("nurse", "free")
-            if j.vent:
-                add("vent", "free")
-                add("doctor", "free")
-            due.extend([(w.bay_reset, "bay_ready"), (w.trip, "returned")])
-            r = e["onward"]
-            schema(r, "critical ward class repeat_after_care", "onward")
-            for field in ("critical", "ward"):
-                number(r[field], field, 0)
-            if r["repeat_after_care"] is not None:
-                number(r["repeat_after_care"], "repeat")
-            require(
-                r["class"] == ("critical_care" if j.critical else "stretcher")
-                and r["critical"] + w.settle * bool(j.critical) == j.critical
-                and r["ward"] + w.settle * (not j.critical) == j.ward
-                and r["repeat_after_care"] == (None if j.repeat is None else j.repeat - w.settle),
-                "Onward needs differ",
-            )
-        elif a in ("table_ready", "returned", "bay_ready"):
-            add({"table_ready": "table", "returned": "vehicle", "bay_ready": "bay"}[a], "free")
-        else:
-            require(a == "entry", "Unknown event")
+        require(a in LAWS or a == "entry", "Unknown event")
+        ends, due = LAWS[a](e, j, w) if a in LAWS else ([], [])
+    expected = dict(end for end in ends if end is not None)
     actual = {pool: [mode, qty] for pool, mode, qty in e["changes"]}
     require(len(actual) == len(e["changes"]) and actual == expected, f"Resource contract at {a}")
     return due

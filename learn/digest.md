@@ -3,6 +3,25 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## H03
+
+Round 1, fresh skeptic: **VERDICT: PASS**. No F-line stands. U1 and U2 are the owner's; both rules have the same form at
+HEAD. check_action 78 → 12 lines (one function per kind of event, chosen from the table LAWS); laws.py 102 → 98 code
+lines, engine 1228 → 1224, so none of R12's 15 lines is used. Its line left scripts/long_functions.txt in this commit
+(R12). The builder's probe compared old and new check_action on 248,670 events, people and plans: all identical.
+Probes in scratch/H03/ and scratch/m1/ to scratch/m6/ (gitignored, kept).
+- (the owner's, under R4) U1: For the owner: MUTATE — in scratch/m2/engine/laws.py I deleted the `onward(e["onward"],
+  j, w)` call from `leaving`, so the leaving record is no longer checked. scratch/m2/scripts/evaluate.py still gave 216
+  pass, 0 fail. To tell the two apart, a record whose leaving record gives class, critical or ward differently from the
+  casualty's needs less settling would have to be accepted by the mutated laws and refused by the turn's laws. No
+  case, pin or self-check gives the reader such a record. HEAD has this rule in the same form.
+- (the owner's, under R4) U2: For the owner: MUTATE — in scratch/m1/engine/laws.py I deleted `require(a in LAWS or a ==
+  "entry", "Unknown event")` from `check_action`. Unknown events then fall through to `([], [])`. The copy's evaluator
+  still gave 216 pass, 0 fail. To tell the two apart, a route table (a data variant of data/route.toml) would have to
+  grant a step that the laws have no law for. The turn's laws would refuse that step and the mutated laws would accept
+  it. Through the reader as it stands, any other unknown event is refused earlier at readback.py:139 ("Missing or
+  mistimed event"). HEAD has this rule in the same form.
+
 ## H02
 
 Round 1, fresh skeptic: **VERDICT: PASS**. No F-line stands. U1 to U3 are the owner's. resolve 68 → 14 lines (split
