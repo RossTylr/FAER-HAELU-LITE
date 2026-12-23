@@ -594,3 +594,16 @@ def test_both_viewers_name_the_chain_of_a_lock_and_only_of_a_lock(tmp_path):
             assert any(t.startswith("**LOCKED**") and t.endswith("**Who waits on whom:** " + chain) for t in said)
         else:
             assert not said and not any("waits on whom" in m.value for m in at.markdown)
+
+
+def test_e9_holds_a_turn_to_its_short_list(tmp_path):
+    """A turn may list `short`: while it is being built, and once built, each named engine function is 40 lines or fewer."""
+    kit = copy_kit(tmp_path)
+    long_one = open(os.path.join(kit, "scripts", "long_functions.txt")).read().strip().splitlines()[-1].split()
+    turn = ('[[turn]]\nid = "X1"\ntitle = "t"\nmechanism = "m"\nrule = "identical"\nshort = ["%s"]\n')
+    open(os.path.join(kit, "turns.toml"), "w").write(turn % " ".join(long_one[:2]))
+    assert "E9  X1" not in run("scripts/evaluate.py", "--cases", "01_110", cwd=kit).stdout
+    building = run("scripts/evaluate.py", "--cases", "01_110", "--building", "X1", cwd=kit)
+    assert building.returncode == 1 and "FAIL    E9  X1" in building.stdout and "must be 40 or fewer" in building.stdout
+    open(os.path.join(kit, "turns.toml"), "w").write(turn % (long_one[0] + " no_such_function"))
+    assert "PASS    E9  X1" in run("scripts/evaluate.py", "--cases", "01_110", "--building", "X1", cwd=kit).stdout

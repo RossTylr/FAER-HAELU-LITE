@@ -29,7 +29,9 @@ Checks
                      table's rows in reverse order, a saved state refused by a copy of the engine whose route reads a
                      timer from another figure, and a record whose arrivals are not the stated ones refused by the
                      reader
-  E9  functions      the engine's functions over 40 lines (HC-10), listed. Fails when one not on
+  E9  functions      the engine's functions over 40 lines (HC-10), listed. A turn may also list `short`, as
+                     "engine/file.py function": for the turn being built, and every built turn, each must be 40
+                     lines or fewer (a function no longer there counts as done). Fails when one not on
                      scripts/long_functions.txt is over 40 lines, or one on it is longer than the lines it gives
 
 A block whose [[expected]] rows are still empty is WAITING for the owner, and so is each casualty of a hand case
@@ -231,13 +233,20 @@ def left(path, gone, gone_strings):
     return found
 
 
-def names(building):
-    """E7. A turn may list `files`, with words `gone` (and `gone_strings`) from them. The loop cannot edit the list."""
+def in_hand(building):
+    """The plan's turns, the built ones, and the turn being built: the one named, or the first unbuilt turn while
+    scratch/<its id>/ exists (the loop makes that folder when it starts a turn and removes it after)."""
     turns = tomllib.load(open(os.path.join(ROOT, "turns.toml"), "rb"))["turn"]
     done = ledger.built()
     first = next((t["id"] for t in turns if t["id"] not in done), None)
     if building is None and first and os.path.isdir(os.path.join(ROOT, "scratch", first)):
-        building = first                      # the loop makes scratch/<id>/ when it starts a turn and removes it after
+        building = first
+    return turns, done, building
+
+
+def names(building):
+    """E7. A turn may list `files`, with words `gone` (and `gone_strings`) from them. The loop cannot edit the list."""
+    turns, done, building = in_hand(building)
     for t in turns:
         if not (t.get("gone") or t.get("gone_strings")) or (t["id"] not in done and t["id"] != building):
             continue
@@ -251,8 +260,9 @@ def names(building):
                 len(t.get("gone", ())) + len(t.get("gone_strings", ())), ", ".join(t.get("files", ())))))
 
 
-def long_functions():
-    """E9. The engine's functions over MOST lines, each held to the length scripts/long_functions.txt gives it."""
+def long_functions(building=None):
+    """E9. The engine's functions over MOST lines, each held to the length scripts/long_functions.txt gives it; and
+    for a turn that lists `short`, built or being built, each function it names at MOST lines or fewer."""
     listed = {}
     for line in open(LONG):
         if line.strip() and not line.startswith("#"):
@@ -265,6 +275,13 @@ def long_functions():
     say("FAIL" if new or grown else "PASS", "E9", "%d functions over %d lines: %s%s" % (
         len(found), MOST, each, "".join("\n          " + x for x in new + grown) if new or grown else
         "; each is on scripts/long_functions.txt and none is longer than listed"))
+    lengths = {"%s %s" % f[:2]: f[2] for f in gates.functions(ROOT, KIT["engine"]["dir"])}
+    turns, done, building = in_hand(building)
+    for t in turns:
+        if t.get("short") and (t["id"] in done or t["id"] == building):
+            over = ["%s is %d lines" % (k, lengths[k]) for k in t["short"] if lengths.get(k, 0) > MOST]
+            say("FAIL" if over else "PASS", "E9", "%s: %s" % (t["id"], "; ".join(over) + " (must be %d or fewer)" % MOST
+                if over else "each of its %d named functions is %d lines or fewer" % (len(t["short"]), MOST)))
 
 
 def selfchecks(path, name):
@@ -306,7 +323,7 @@ def main():
     else:
         print("NOT ARMED E6  modularity gates: the owner has not recorded ratchet.json (python3 scripts/gates.py . --record)")
     names(args[args.index("--building") + 1] if "--building" in args else None)
-    long_functions()
+    long_functions(args[args.index("--building") + 1] if "--building" in args else None)
     fails = sum(1 for s, _ in LINES if s == "FAIL")
     passes = sum(1 for s, _ in LINES if s == "PASS")
     print("\n%d pass, %d fail, %d waiting for the owner" % (passes, fails, waiting))
