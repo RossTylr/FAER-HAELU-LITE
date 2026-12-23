@@ -144,7 +144,7 @@ owner = true
 [[turn]]
 id = "T06"
 title = "Platform says what it brings"
-mechanism = "A platform class carries a supplies list. What the node lends beyond that leaves with the patient and returns with the platform."
+mechanism = "A platform class carries a supplies list. What the node lends beyond that leaves with the patient and returns with the platform. The requirement is carried by a row that says which tag needs which supply, replacing the `ventilated` field in data/pools.toml (debt R3)."
 rule = "cases"
 cases = ["02_held"]
 blocks = ["on_time", "on_time_node_ventilator"]
