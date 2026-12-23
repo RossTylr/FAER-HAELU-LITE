@@ -72,9 +72,6 @@ packaging_min = 15                 # P
 handover_min = 15                  # P
 
 # ---------------------------------------------------------------- expected timeline
-[[expected]]                       # FOR THE OWNER: rows = [resource, units, from, to, class]
-rows = []
-state = []
 
 # ======== DRAFT, derived by hand on 23 December 2026 (owner instruction 4, step 4). NOT SIGNED.
 # To sign: delete the empty block above, then uncomment the blocks under "the draft" (remove "# " from each line).
@@ -102,40 +99,40 @@ state = []
 #        the last event. B waits 330 (30-360), 270 of it with the table free.
 #
 # ---------------------------------------------------------------- the draft
-# [[expected]]
-# casualty = "A"
-# complete = true
-# rows = [
-#   ["table",                         1,    0,   60, "working"],
-#   ["surgical_team",                 1,    0,   60, "working"],
-#   ["itu bay",                       1,    0,   60, "reserved"],
-#   ["table",                         1,   60,   90, "turnaround"],
-#   ["itu bay",                       1,   60,  330, "working"],
-#   ["nurse points",                 30,   60,  300, "working"],
-#   ["nurse points",                 60,  300,  315, "working"],
-#   ["nurse points",                 30,  315,  330, "working"],
-#   ["platform critical care place",  1,  300,  330, "reserved"],
-#   ["platform critical care place",  1,  330,  510, "working"],
-#   ["itu bay",                       1,  330,  360, "turnaround"],
-# ]
-# state = [[0, "arrives; operated on at once"], [0, "operated on"], [60, "in the bay; stays there"], [300, "fit to move; packaged"], [330, "leaves"]]
+[[expected]]
+casualty = "A"
+complete = true
+rows = [
+  ["table",                         1,    0,   60, "working"],
+  ["surgical_team",                 1,    0,   60, "working"],
+  ["itu bay",                       1,    0,   60, "reserved"],
+  ["table",                         1,   60,   90, "turnaround"],
+  ["itu bay",                       1,   60,  330, "working"],
+  ["nurse points",                 30,   60,  300, "working"],
+  ["nurse points",                 60,  300,  315, "working"],
+  ["nurse points",                 30,  315,  330, "working"],
+  ["platform critical care place",  1,  300,  330, "reserved"],
+  ["platform critical care place",  1,  330,  510, "working"],
+  ["itu bay",                       1,  330,  360, "turnaround"],
+]
+state = [[0, "arrives; operated on at once"], [0, "operated on"], [60, "in the bay; stays there"], [300, "fit to move; packaged"], [330, "leaves"]]
 #
-# [[expected]]
-# casualty = "B"
-# complete = true
-# rows = [
-#   ["table",                         1,  360,  420, "working"],
-#   ["surgical_team",                 1,  360,  420, "working"],
-#   ["itu bay",                       1,  360,  420, "reserved"],
-#   ["table",                         1,  420,  450, "turnaround"],
-#   ["itu bay",                       1,  420,  690, "working"],
-#   ["nurse points",                 30,  420,  660, "working"],
-#   ["nurse points",                 60,  660,  675, "working"],
-#   ["nurse points",                 30,  675,  690, "working"],
-#   ["platform critical care place",  1,  660,  690, "reserved"],
-#   ["platform critical care place",  1,  690,  870, "working"],
-#   ["itu bay",                       1,  690,  720, "turnaround"],
-# ]
-# state = [[30, "arrives; waits for the bay A is in"], [360, "operated on"], [420, "in the bay"], [660, "fit to move; packaged"], [690, "leaves"]]
+[[expected]]
+casualty = "B"
+complete = true
+rows = [
+  ["table",                         1,  360,  420, "working"],
+  ["surgical_team",                 1,  360,  420, "working"],
+  ["itu bay",                       1,  360,  420, "reserved"],
+  ["table",                         1,  420,  450, "turnaround"],
+  ["itu bay",                       1,  420,  690, "working"],
+  ["nurse points",                 30,  420,  660, "working"],
+  ["nurse points",                 60,  660,  675, "working"],
+  ["nurse points",                 30,  675,  690, "working"],
+  ["platform critical care place",  1,  660,  690, "reserved"],
+  ["platform critical care place",  1,  690,  870, "working"],
+  ["itu bay",                       1,  690,  720, "turnaround"],
+]
+state = [[30, "arrives; waits for the bay A is in"], [360, "operated on"], [420, "in the bay"], [660, "fit to move; packaged"], [690, "leaves"]]
 #
 # ======== END DRAFT
