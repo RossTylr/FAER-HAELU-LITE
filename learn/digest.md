@@ -3,6 +3,24 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## T08
+
+Round 1, fresh skeptic: **VERDICT: PASS**. No F-line stands. U1 and U2 are the owner's. No engine change: the builder
+found both signed cases already passing and edited nothing under engine/ or data/ (engine 1218 lines before and after).
+The skeptic's probes are in scratch/sk08g/ and scratch/sk08b/ (gitignored, kept).
+- (the owner's) U1: TRIAGE — Unknown — Deciding this needs the owner's ruling on what "every queue" covers when
+  casualties ask for the same step with different bills. The engine orders each line of request plus bill by priority
+  and then by minute asked (engine/engine.py:71, :96). It does not order everyone asking for one step that way. Probe
+  scratch/sk08g/xline.toml uses two bays and one ventilator. B is T1, ventilated, and asks to operate at 10. B waits on
+  the ventilator while C (T3, asks at 20) operates at 90 and takes the second bay. B then operates at 360. With C
+  removed (scratch/sk08g/xline_noC.toml), B operates at 330.
+- (the owner's, under R4) U2: For the owner: MUTATE — In a full copy (scratch/sk08b), casualty id breaks ties ahead
+  of the minute asked: the queue entry became (rank, who, when, what) in engine/engine.py:71, :96, :116 and
+  engine/readback.py:131, :169, :198. The copy's evaluator gives 214 pass, 0 fail. No case or pin tells "then by time
+  of asking" apart from "then by casualty id". What would have to differ: two casualties of equal priority waiting for
+  the same request, where the one who asked first has the id that sorts later. A variant of 03_priority with the ids
+  respelt A→Z, B→Y, C→X, D→W fails 4 E1 lines under this mutant (Y and W swap at 720) and passes on the real engine.
+
 ## R01
 
 Round 2, fresh skeptic after the revision: **VERDICT: PASS**. No F-line stands. U1 to U4 are the owner's. On U2: the
