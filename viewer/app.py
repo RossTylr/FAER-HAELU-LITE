@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import journal as J  # noqa: E402
 from gantt import super_gantt, time_account_bars  # noqa: E402
+from page import lock_chain  # noqa: E402   the one chain both viewers print
 
 st.set_page_config(page_title="HAELU-lite viewer", layout="wide")
 
@@ -96,7 +97,8 @@ if record["status"] == "locked":
              "this.\n\n" % (until, len(stuck), "casualty is" if len(stuck) == 1 else "casualties are")
              + "\n".join("- **%s** has waited since minute %d for “%s”, short of %s." % (
                  w["who"], w["start"], w["line"].split("/")[0],
-                 J.short_of(barriers, w["line"], until) or "nothing the record names") for w in stuck))
+                 J.short_of(barriers, w["line"], until) or "nothing the record names") for w in stuck)
+             + "\n\n**Who waits on whom:** %s" % lock_chain(waits, barriers, NAMES))
 elif record["status"] == "pending":
     st.info("The record was cut at minute %d with the run still going. A holding or a wait still open then is "
             "measured to minute %d and marked open." % (until, until))

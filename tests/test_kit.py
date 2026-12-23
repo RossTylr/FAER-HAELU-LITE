@@ -558,3 +558,39 @@ def test_app_measures_to_the_cutoff_and_shares_against_the_records_facility(cut_
                "short of nurse: needs 30, 0 free" in t for t in shown["b"]["text"])
     assert next(r for r in shown["c"]["time"] if r["pool"] == "bay")["held, per cent"] == "65.15"
     assert shown["c"]["bars"] and all(0 < bar <= 100 + 1e-9 for name in "abc" for bar in shown[name]["bars"])
+
+
+def test_both_viewers_name_the_chain_of_a_lock_and_only_of_a_lock(tmp_path):
+    """A locked record names who waits on whom, from the record alone, in both viewers: in l1 (two bays, one nurse)
+    B and C each hold half the nurse and wait for the other half. A record that is not locked names no chain."""
+    records = {}
+    for name, case in (("l1", "cases/l1_two_bays_one_nurse.toml"), ("one", "cases/01_110.toml")):
+        records[name] = str(tmp_path / (name + ".json"))
+        assert subprocess.run([sys.executable, "-B", "-m", "engine.case", case, "--save", records[name]],
+                              cwd=ROOT).returncode == 0
+    sys.path.insert(0, os.path.join(ROOT, "viewer"))
+    import page
+    built = {n: page.build(records[n], kit_path=os.path.join(ROOT, "kit.toml")) for n in records}
+    chain = "C waits for nurse points held by B; B waits for nurse points held by C. The chain closes."
+    assert (built["l1"]["status"], built["l1"]["chain"]) == ("locked", chain)
+    assert (built["one"]["status"], built["one"]["chain"]) == ("drained", None)
+    if shutil.which("node"):
+        for n in records:
+            html = str(tmp_path / (n + ".html"))
+            assert run("viewer/page.py", records[n], "--out", html).returncode == 0
+            done = subprocess.run(["node", "-e", SHOW_PAGE, html], capture_output=True, text=True)
+            assert done.returncode == 0, done.stderr
+            shown = json.loads(done.stdout)
+            assert ("Who waits on whom: " + chain in shown["cut"]) if n == "l1" else not shown["cut"]
+    testing = pytest.importorskip("streamlit.testing.v1")
+    kit = copy_kit(tmp_path)
+    for n in records:
+        shutil.copy(records[n], os.path.join(kit, "viewer", "records", "zz_%s.json" % n))
+        at = testing.AppTest.from_file(os.path.join(kit, "viewer", "app.py"), default_timeout=60).run()
+        at.selectbox(key="journal_pick").select("viewer/records/zz_%s.json" % n).run()
+        assert not at.exception
+        said = [e.value for e in at.error]
+        if n == "l1":
+            assert any(t.startswith("**LOCKED**") and t.endswith("**Who waits on whom:** " + chain) for t in said)
+        else:
+            assert not said and not any("waits on whom" in m.value for m in at.markdown)
