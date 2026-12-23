@@ -23,12 +23,14 @@ python3 scripts/evaluate.py          # the evaluator, on the stand-in
 python3 scripts/next.py              # the next turn, and whether the loop may start it
 python3 scripts/gates.py --selftest  # the modularity gates passing, then each one failing on a planted break
 python3 -m pytest tests -q           # the kit's own tests (needs pytest)
+python3 viewer/page.py viewer/records/01_110_A_standin.json --out page.html   # a run record as one page, no server
 
 pip install -r viewer/requirements.txt
 streamlit run viewer/app.py          # the run record as a Gantt, with the hand case's plan beneath it
 ```
 
-Python 3.11 or later. The scripts use the standard library only; the viewer needs Streamlit and Plotly.
+Python 3.11 or later. The scripts and the page viewer use the standard library only; the Streamlit viewer needs
+Streamlit and Plotly.
 
 ## How it is built
 
@@ -43,9 +45,9 @@ decides, a fresh reviewer attacks, the ledger records, and the turn is committed
 | `AGENTS.md`, `CLAUDE.md`, `HARNESS.md` | The rules the agents work under, and why the loop is shaped as it is |
 | `turns.toml` | The plan: ten ordered turns |
 | `cases/` | Hand cases 01 and 02, and two same-engine stubs for the owner to write |
-| `scripts/` | `evaluate.py`, `gates.py`, `journal.py`, `next.py`, `ledger.py` |
+| `scripts/` | `evaluate.py`, `gates.py`, `journal.py`, `next.py`, `ledger.py`; `selfcheck.py`, the self-checks the evaluator runs as E8, and `refusals.toml`, what they require the engine to refuse; `long_functions.txt`, the functions over 40 lines E9 holds |
 | `.claude/` | `builder` and `skeptic` agents; `/build-next` and `/skeptic` |
-| `viewer/` | Streamlit viewer and its two figures |
+| `viewer/` | Streamlit viewer (`app.py`) and its two figures (`gantt.py`); the page viewer (`page.py`), which writes a run record as one self-contained page |
 | `seed/` | State model, seven deep patient types, the route tables extracted from the hard-coded route, three facility files |
 | `reference/` | The stand-in engine and extraction proof, the throwaway benches, and the concept documents. Not product |
 
