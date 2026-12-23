@@ -3,6 +3,36 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## H04
+
+Round 1, fresh skeptic: **VERDICT: PASS**. No F-line stands. U1 to U3 are the owner's. observe 193 → 18 lines; the reader
+is split into Holdings (summing spans), Queues (keeping queues) and Reading (reading events), no function over 24
+lines; engine 1224 → 1234 code lines, +10 of R12's 15. Its line left scripts/long_functions.txt in this commit (R12),
+which now lists no function. The builder compared old and new observe on 73,149 inputs and the skeptic on 29,687: all
+identical. Two kit tests in tests/test_kit.py (the owner's) fail, neither an evaluator line:
+test_e9_fails_a_new_or_longer_long_function expects one E9 line and uses observe as its long function (failing since
+H01 added a second E9 line), and test_e9_holds_a_turn_to_its_short_list takes the last listed long function as its
+long example (failing since H04 shortened it).
+- (answered by the builder's report; the rest is the owner's) U1: SIZE — Unknown — I need the builder's H04 report to
+  decide this, and I do not have it. The engine grows from 1224 to 1234 code lines as E5 counts them, so +10, all in
+  engine/readback.py (245 to 255). That is within R12's cap of 15. The check passes only if the report names "function
+  headers and calls from splitting" and the count 10. [The builder's report names them so, count 10: 9 function headers,
+  12 one-line docstrings, the calls between the parts, 28 lines for the three records that hold the shared state and 1
+  import, against 40 lines saved in the body. Whether the 28 record lines count under R12 is the owner's to judge.]
+- (the owner's, under R4) U2: For the owner: MUTATE — In a scratch copy of the kit I turned off the joining of
+  back-to-back spans in `close` (engine/readback.py:78, `if spans and spans[-1][1] == start and spans[-1][2:] == old:`
+  replaced by `if False:`). The copy's evaluator still gives 218 pass, 0 fail. Yet the reader's `intervals` change in
+  43 full runs, for example 01_110, and at 1,633 earlier cutoffs. Two things would have to differ: the reader's
+  `intervals` for 01_110 with back-to-back same-mode spans joined, and the same with them split. Today no line compares
+  the reader's intervals with an expected or pinned value.
+- (the owner's, under R4) U3: For the owner: MUTATE — In a scratch copy of the kit I stopped `sums`
+  (engine/readback.py:107) from closing holdings still open at the cutoff. The copy's evaluator still gives 218 pass, 0
+  fail. Yet the reader's `totals` and `intervals` change for the runs that end with holdings open: l1_two_bays_one_nurse,
+  l2_c_at_539, l3_c_at_540, r_l01 to r_l04. They also change at 1,718 earlier cutoffs, for example 01_110 cut at minute
+  30. Two things would have to differ: the reader's totals for l1_two_bays_one_nurse (the run meant to lock) with the
+  open holdings counted to the cutoff, and the same without them. l1 has no expected rows (WAITING), and no line
+  compares the reader's totals.
+
 ## H03
 
 Round 1, fresh skeptic: **VERDICT: PASS**. No F-line stands. U1 and U2 are the owner's; both rules have the same form at
