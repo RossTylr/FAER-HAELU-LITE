@@ -69,9 +69,6 @@ packaging_min = 15                 # P
 handover_min = 15                  # P
 
 # ---------------------------------------------------------------- expected timeline
-[[expected]]                       # FOR THE OWNER: rows = [resource, units, from, to, class]
-rows = []
-state = []
 
 # ======== DRAFT, derived by hand on 23 December 2026 (owner instruction 4, step 4). NOT SIGNED.
 # To sign: delete the empty block above, then uncomment the blocks under "the draft" (remove "# " from each line).
@@ -105,45 +102,45 @@ state = []
 #   The record says only where each went and what it held: nothing about either patient beyond the journey.
 #
 # ---------------------------------------------------------------- the draft
-# [[expected]]
-# casualty = "A"
-# complete = true
-# rows = [
-#   ["table",                         1,    0,   60, "working"],
-#   ["surgical_team",                 1,    0,   60, "working"],
-#   ["itu bay",                       1,    0,   60, "reserved"],
-#   ["ventilator",                    1,    0,   60, "reserved"],
-#   ["table",                         1,   60,   90, "turnaround"],
-#   ["itu bay",                       1,   60,  330, "working"],
-#   ["ventilator",                    1,   60,  330, "working"],
-#   ["nurse points",                 60,   60,  330, "working"],
-#   ["doctor points",                15,   60,  300, "working"],
-#   ["doctor points",                30,  300,  315, "working"],
-#   ["doctor points",                15,  315,  330, "working"],
-#   ["platform critical care place",  1,  300,  330, "reserved"],
-#   ["platform critical care place",  1,  330,  510, "working"],
-#   ["itu bay",                       1,  330,  360, "turnaround"],
-# ]
-# state = [[0, "arrives; operated on at once"], [0, "operated on"], [60, "ventilated in the bay"], [300, "fit to move; packaged"], [330, "leaves by the critical care place"]]
-# leaves_with = { critical = 5520, ward = 8640, class = "critical_care" }
+[[expected]]
+casualty = "A"
+complete = true
+rows = [
+  ["table",                         1,    0,   60, "working"],
+  ["surgical_team",                 1,    0,   60, "working"],
+  ["itu bay",                       1,    0,   60, "reserved"],
+  ["ventilator",                    1,    0,   60, "reserved"],
+  ["table",                         1,   60,   90, "turnaround"],
+  ["itu bay",                       1,   60,  330, "working"],
+  ["ventilator",                    1,   60,  330, "working"],
+  ["nurse points",                 60,   60,  330, "working"],
+  ["doctor points",                15,   60,  300, "working"],
+  ["doctor points",                30,  300,  315, "working"],
+  ["doctor points",                15,  315,  330, "working"],
+  ["platform critical care place",  1,  300,  330, "reserved"],
+  ["platform critical care place",  1,  330,  510, "working"],
+  ["itu bay",                       1,  330,  360, "turnaround"],
+]
+state = [[0, "arrives; operated on at once"], [0, "operated on"], [60, "ventilated in the bay"], [300, "fit to move; packaged"], [330, "leaves by the critical care place"]]
+leaves_with = { critical = 5520, ward = 8640, class = "critical_care" }
 #
-# [[expected]]
-# casualty = "B"
-# complete = true
-# rows = [
-#   ["table",                         1,  360,  420, "working"],
-#   ["surgical_team",                 1,  360,  420, "working"],
-#   ["itu bay",                       1,  360,  420, "reserved"],
-#   ["table",                         1,  420,  450, "turnaround"],
-#   ["itu bay",                       1,  420,  690, "working"],
-#   ["nurse points",                 30,  420,  660, "working"],
-#   ["nurse points",                 60,  660,  675, "working"],
-#   ["nurse points",                 30,  675,  690, "working"],
-#   ["platform stretcher place",      1,  660,  690, "reserved"],
-#   ["platform stretcher place",      1,  690,  870, "working"],
-#   ["itu bay",                       1,  690,  720, "turnaround"],
-# ]
-# state = [[30, "arrives; waits for the bay"], [360, "operated on"], [420, "in the bay, standing in for a ward"], [660, "fit to move; packaged"], [690, "leaves by a stretcher place"]]
-# leaves_with = { critical = 0, ward = 4080, class = "stretcher" }
+[[expected]]
+casualty = "B"
+complete = true
+rows = [
+  ["table",                         1,  360,  420, "working"],
+  ["surgical_team",                 1,  360,  420, "working"],
+  ["itu bay",                       1,  360,  420, "reserved"],
+  ["table",                         1,  420,  450, "turnaround"],
+  ["itu bay",                       1,  420,  690, "working"],
+  ["nurse points",                 30,  420,  660, "working"],
+  ["nurse points",                 60,  660,  675, "working"],
+  ["nurse points",                 30,  675,  690, "working"],
+  ["platform stretcher place",      1,  660,  690, "reserved"],
+  ["platform stretcher place",      1,  690,  870, "working"],
+  ["itu bay",                       1,  690,  720, "turnaround"],
+]
+state = [[30, "arrives; waits for the bay"], [360, "operated on"], [420, "in the bay, standing in for a ward"], [660, "fit to move; packaged"], [690, "leaves by a stretcher place"]]
+leaves_with = { critical = 0, ward = 4080, class = "stretcher" }
 #
 # ======== END DRAFT
