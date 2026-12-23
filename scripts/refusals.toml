@@ -38,9 +38,36 @@ says = "Unsupported stands_in_for"
 put.facility.module = { stands_in_for = ["ward", "resus"] }
 says = "Unsupported stands_in_for"
 
+# The fields a module is written with, and the keys of a field that holds a table (data/facility.toml [[module]] fields,
+# and check keys). The list given takes the place of the case's modules: the theatre is read first, so it is refused
+# before the bare critical care module is read.
+[[refusal]]
+put.facility.module = [
+    { kind = "theatre", places = 1, staff = { surgical_team = 1 }, turnaround_min = 30, colour = "red" },
+    { kind = "critical_care" },
+]
+says = "theatre: missing [], unsupported ['colour']"
+
+[[refusal]]
+put.facility.module = [
+    { kind = "theatre", places = 1, staff = { surgical_team = 1, anaesthetist = 1 }, turnaround_min = 30 },
+    { kind = "critical_care" },
+]
+says = "theatre.staff: missing [], unsupported ['anaesthetist']"
+
 # A figure made of staff points that must rise and falls (data/facility.toml [[figure]] rising).
 [[refusal]]
 put.facility.module = { patients_per = { doctor_cover = 2, doctor_packaging = 4 } }
+says = "Unsupported staff ratio"
+
+# A staff ratio that does not divide a member of staff's points, and a figure in points over them (data/pools.toml
+# scale: a nurse gives 60 points).
+[[refusal]]
+put.facility.module = { patients_per = { nurse_not_ventilated = 7 } }
+says = "Non-integral points for nurse_not_ventilated"
+
+[[refusal]]
+put.facility.policy = { ward_nurse_points = 90 }
 says = "Unsupported staff ratio"
 
 # The care a casualty is placed for, and the place that gives it (data/facility.toml [[need]] when and kind). Where
