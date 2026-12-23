@@ -89,7 +89,7 @@ One mechanism, or one thing moved from code into data. Two rules:
    `engine/laws.py` only in N06 and N07. A diff that touches either in any other turn fails TAMPER.
 5. Input files do not change. Every case file that runs today runs unchanged after each of these turns.
 
-## The owner's rulings of 22 December (R3 to R7) and 23 December (R8 to R11)
+## The owner's rulings of 22 December (R3 to R7) and 23 December (R8 to R12)
 
 R3 (answers N04's U1). `ventilated` in `data/pools.toml` is a patient state, not a table field. It stands for now and
    is NOT signed. It is recorded as debt (below), to be replaced when patient state is built by a general lookup of
@@ -112,6 +112,10 @@ R9. Bays and staff: for stage 4, staff rise with the bays. `s0_110_two_bays` has
 R10. Surgery does not start until a bay is reserved. The "TO CONFIRM" on `surgery_reserves_itu_bay` is confirmed.
 R11. A case carries its own facility. Gate M4 accepts a facility written in the case; the gate in `scripts/gates.py`
    is changed for it, not the cases.
+R12. Turns H01 to H04 close debt HC-10. Under R6 each may add at most 15 engine code lines, named as "function
+   headers and calls from splitting". `engine/laws.py` and `engine/readback.py` may be edited in H03 and H04 only.
+   When a function is split, its line leaves `scripts/long_functions.txt` in the same turn's commit; the loop may
+   make that one deletion and no other change to that file.
 
 ### Debt
 
