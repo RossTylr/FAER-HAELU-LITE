@@ -3,6 +3,13 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## T11
+
+Round 1, fresh skeptic: **VERDICT: PASS**. No F-line and no U-line. No engine change (`git diff --stat 4703373 --
+engine` empty; engine 1218 lines before and after): s0_110_two_bays, with its own facility (R11), already passed.
+Capping places at 1, and nurses at 1, each fails s0[B] and s0[C], so the case tests the count it claims. Probes in
+scratch/sk11/ (gitignored, kept).
+
 ## T09
 
 Round 1, fresh skeptic: **VERDICT: PASS**. No F-line and no U-line. No engine change: both signed cases already passed
