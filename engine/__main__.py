@@ -49,7 +49,8 @@ def summary(report: dict) -> str:
     return "\n".join(lines)
 
 
-def main() -> None:
+def arguments() -> argparse.ArgumentParser:
+    """The command line: run a plan, open a saved record, resume a saved record, or restore a saved state."""
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     for kind in ("run", "open", "resume", "restore"):
@@ -67,59 +68,67 @@ def main() -> None:
             p.add_argument("--minute", type=int)
         if kind != "restore":
             p.add_argument("--json", action="store_true")
+    return parser
+
+
+def shown(a: argparse.Namespace, report: dict) -> str:
+    return json.dumps(report, sort_keys=True, indent=2) if a.json else summary(report)
+
+
+def opened(a: argparse.Namespace) -> str:
+    """A saved record's report, read at its end or at a minute within it."""
+    record = loads(a.path.read_bytes())
+    report = inspect(record, a.pin)
+    if a.minute is not None:
+        require(0 <= a.minute <= record["until"], "Outside saved record")
+        events = [e for e in record["events"] if e["t"] <= a.minute]
+        report, _ = observe(resolve(record["input"]), events, a.minute)
+    return shown(a, report)
+
+
+def starting(a: argparse.Namespace) -> tuple[dict, list, dict]:
+    """What a play starts from: the plan as written, the events already recorded, and the saved state, if any."""
+    if a.action == "resume":
+        prior = loads(a.path.read_bytes())
+        inspect(prior, a.pin)
+        return prior["input"], prior["events"], dict(state=prior["state"], pin=digest(prior["state"]))
+    if a.action == "restore":
+        return read(a.plan), [], dict(state=loads(a.path.read_bytes()), pin=a.pin)
+    return read(a.path), [], {}
+
+
+def keep(a: argparse.Namespace, value: dict, state: dict) -> None:
+    if a.save:
+        write(a.save, value)
+    if a.checkpoint:
+        write(a.checkpoint, state)
+
+
+def played(a: argparse.Namespace) -> str:
+    """Play on to the minute asked and keep what was made: for a restore its continuation, otherwise the whole record
+    and its report."""
+    from .engine import prepare, execute
+
+    raw, prefix, extra = starting(a)
+    segment = execute(prepare(resolve(raw)), a.until, **extra)
+    if a.action == "restore":
+        # A state alone has no historical denominator.
+        continuation = dict(
+            schema="haelu-lite/continuation/1", parent=a.pin, events=segment.events, state=segment.state
+        )
+        keep(a, continuation, segment.state)
+        return encode(continuation).decode()
+    record = dict(schema="haelu-lite/1", input=raw, until=a.until, events=prefix + segment.events, state=segment.state)
+    report = inspect(record, digest(record))
+    keep(a, record, segment.state)
+    return shown(a, report)
+
+
+def main() -> None:
+    parser = arguments()
     a = parser.parse_args()
     try:
-        if a.action == "open":
-            record = loads(a.path.read_bytes())
-            report = inspect(record, a.pin)
-            if a.minute is not None:
-                require(0 <= a.minute <= record["until"], "Outside saved record")
-                events = [e for e in record["events"] if e["t"] <= a.minute]
-                report, _ = observe(resolve(record["input"]), events, a.minute)
-        else:
-            from .engine import prepare, execute
-
-            extra = {}
-            prefix = []
-            if a.action == "resume":
-                prior = loads(a.path.read_bytes())
-                inspect(prior, a.pin)
-                raw = prior["input"]
-                prefix = prior["events"]
-                extra = dict(state=prior["state"], pin=digest(prior["state"]))
-            elif a.action == "restore":
-                raw = read(a.plan)
-                extra = dict(state=loads(a.path.read_bytes()), pin=a.pin)
-            else:
-                raw = read(a.path)
-            segment = execute(prepare(resolve(raw)), a.until, **extra)
-            if a.action == "restore":
-                # A state alone has no historical denominator.
-                continuation = dict(
-                    schema="haelu-lite/continuation/1",
-                    parent=a.pin,
-                    events=segment.events,
-                    state=segment.state,
-                )
-                if a.save:
-                    write(a.save, continuation)
-                if a.checkpoint:
-                    write(a.checkpoint, segment.state)
-                print(encode(continuation).decode())
-                return
-            record = dict(
-                schema="haelu-lite/1",
-                input=raw,
-                until=a.until,
-                events=prefix + segment.events,
-                state=segment.state,
-            )
-            report = inspect(record, digest(record))
-            if a.save:
-                write(a.save, record)
-            if a.checkpoint:
-                write(a.checkpoint, segment.state)
-        print(json.dumps(report, sort_keys=True, indent=2) if a.json else summary(report))
+        print(opened(a) if a.action == "open" else played(a))
     except (ValueError, TypeError, KeyError, UnicodeError, OSError, IndexError) as exc:
         parser.error(str(exc))
 

@@ -3,6 +3,20 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## H01
+
+Round 1, fresh skeptic: **VERDICT: PASS**. No F-line stands. U1 is the owner's. main 73 → 7 lines (split into
+arguments 20, opened 9, starting 9, keep 5, shown 2, played 18); engine 1218 → 1215 code lines, so none of R12's 15
+lines is used. Its line left scripts/long_functions.txt in this commit (R12). Every `python3 -m engine` command gave the
+same return codes, output and files before and after (the builder's scratch/H01/ and the skeptic's scratch/h01_*).
+- (the owner's, under R4) U1: For the owner: MUTATE — in a scratch copy of the whole kit (scratch/m/), in
+  engine/__main__.py starting(), the resume branch's carried events were replaced: `return prior["input"],
+  prior["events"], dict(...)` became `return prior["input"], [], dict(...)`. This throws away the saved record's events
+  on `resume`. The copy's own evaluator gave "214 pass, 0 fail, 20 waiting for the owner". No line fails because nothing
+  in the evaluator or in scripts/selfcheck.py runs `python3 -m engine resume`. To tell the two apart, two records would
+  have to differ: one written by `resume` from a saved record, whose events begin with that record's events, and one
+  whose events begin with only the newly played segment.
+
 ## T11
 
 Round 1, fresh skeptic: **VERDICT: PASS**. No F-line and no U-line. No engine change (`git diff --stat 4703373 --

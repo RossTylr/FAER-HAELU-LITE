@@ -2,7 +2,6 @@
 # and its lines, counted from its def line to its last line. Evaluator line E9 fails when a function not listed
 # here is over 40 lines, or a listed one is longer than the lines given. The list is debt, not room to grow: a
 # function split to 40 lines or fewer leaves it. The owner keeps this file; the loop may not edit it.
-engine/__main__.py main 73
 engine/contract.py resolve 68
 engine/laws.py check_action 78
 engine/readback.py observe 193
