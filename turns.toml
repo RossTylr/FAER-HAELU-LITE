@@ -5,10 +5,13 @@
 # rule = "cases"      the named hand cases must pass (E1). A turn whose cases have no expected rows yet is
 #                     WAITING for the owner and the loop will not start it.
 #
-# The order below is the one the 19 to 22 December review found by doing it: pin first, move the route into data
-# in five behaviour-identical steps (T01 to T05), finish the job in the rest of the engine (N01 to N07), then the
-# rules of care in the plain 1/1/0 (T06 to T10), then FREEZE the engine and modify the 1/1/0 by data alone (T11 to
-# T16). SCALING.md gives the stages these turns belong to and what comes after them.
+# The order, as the owner set it on 23 December: built turns first (T00 to T05, N01 to N05, R01, T08); then the
+# turns whose hand cases are signed (T09, T11); then four turns that close debt HC-10 and need no hand case (H01 to
+# H04); then the turns still waiting for the owner's rows or rulings (T06, T07, T10, T12 to T16); then the two held
+# turns (N06, N07). SCALING.md gives the stages these turns belong to and what comes after them.
+#
+# short               optional. "engine/file.py function", ...: after the turn each named function is 40 lines or
+#                     fewer. The evaluator holds this as line E9 for the turn being built and every built turn.
 #
 # files / gone / gone_strings   optional. After the turn, none of the words in `gone` is written in the named files as
 #                     a name or inside a string, and none of the words in `gone_strings` inside a string. The
@@ -117,7 +120,7 @@ title = "A saved run names its rules"
 rule = "identical"
 mechanism = "The identity a saved state carries covers the route and every data table the run read, so a state is refused by any engine or table that would play it differently. The reader checks each arrival against the case's own arrival minute."
 
-# ---- Stage 3: the rules of care (hard constraint HC-12). Each waits for the owner's hand case.
+# ---- Stage 3, first part: the rules of care whose hand cases the owner signed on 23 December (HC-12; R8 to R10).
 
 [[turn]]
 id = "T08"
@@ -135,6 +138,9 @@ rule = "cases"
 cases = ["05_no_displacement", "06_stand_in"]
 needs_engine = true
 
+# ---- Stage 4, first change: two bays, by data alone. The gates are armed when the owner records the ratchet;
+# ---- until then the turn's own report shows that no file under engine/ changed.
+
 [[turn]]
 id = "T11"
 title = "Same engine: counts only"
@@ -142,6 +148,46 @@ mechanism = "The 1/1/0 with two ITU bays. One number changes in the facility fil
 rule = "cases"
 cases = ["s0_110_two_bays"]
 needs_engine = true
+
+# ---- Debt HC-10 (ruling R12): no function over 40 lines. Behaviour-identical; held by the pins and by E9's `short`.
+
+[[turn]]
+id = "H01"
+title = "The report's entry point is split"
+mechanism = "The report's entry point is split by job; no function over 40 lines. Behaviour does not change. No name that scripts/selfcheck.py imports is renamed or removed."
+rule = "identical"
+files = ["engine/__main__.py"]
+short = ["engine/__main__.py main"]
+needs_engine = true
+
+[[turn]]
+id = "H02"
+title = "Reading a case is split"
+mechanism = "Reading a case is split into the facility, the policy and the casualties. Behaviour does not change. No name that scripts/selfcheck.py imports is renamed or removed."
+rule = "identical"
+files = ["engine/contract.py"]
+short = ["engine/contract.py resolve"]
+needs_engine = true
+
+[[turn]]
+id = "H03"
+title = "The laws are split by kind of step"
+mechanism = "The laws for each kind of step are separate functions. Behaviour does not change. No name that scripts/selfcheck.py imports is renamed or removed."
+rule = "identical"
+files = ["engine/laws.py"]
+short = ["engine/laws.py check_action"]
+needs_engine = true
+
+[[turn]]
+id = "H04"
+title = "The reader is split"
+mechanism = "The reader is split into reading events, keeping queues and summing spans. Behaviour does not change. No name that scripts/selfcheck.py imports is renamed or removed."
+rule = "identical"
+files = ["engine/readback.py"]
+short = ["engine/readback.py observe"]
+needs_engine = true
+
+# ---- Stage 3, the rest: waiting for the owner's rows (case 02, case 07) and rulings.
 
 [[turn]]
 id = "T06"
@@ -169,7 +215,7 @@ rule = "cases"
 cases = ["07_reservation"]
 needs_engine = true
 
-# ---- Stage 4: the engine is FROZEN (gates armed, BUILD.md Part 2). Each turn is a facility file and a hand case.
+# ---- Stage 4, the rest: the engine is FROZEN (gates armed, BUILD.md Part 2). Each turn is a facility and a hand case.
 # ---- A turn that needs an engine edit is a modularity finding: name the missing general capability in the ledger.
 
 [[turn]]
