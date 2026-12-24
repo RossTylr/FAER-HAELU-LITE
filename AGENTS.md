@@ -117,6 +117,22 @@ R12. Turns H01 to H04 close debt HC-10. Under R6 each may add at most 15 engine 
    When a function is split, its line leaves `scripts/long_functions.txt` in the same turn's commit; the loop may
    make that one deletion and no other change to that file.
 
+### The owner's rulings of 24 December (R13 to R18)
+
+R13. Care received keeps counting while a patient is fit to move and cannot leave, in a place that gives it.
+R14. A patient due for evacuation is not extubated here.
+R15. A platform says what it brings. What the node lends beyond that leaves with the patient and returns with the
+   platform.
+R16. A reservation stands against a higher-priority arrival.
+R17. A lower priority may not take a resource that a waiting higher priority has also asked for. Resources may stand
+   idle as a result, with the cause printed. This is an engine change; it gets its own hand case and turn, and is NOT
+   built under instruction 6.
+R18. Standard run: staff are measured, never limiting. Nurse and doctor points are recorded as drawn and no request
+   waits for them. Where the draw exceeds what the facility has, the shortfall is printed by resource. Bays, tables,
+   ventilators and vehicles still limit. This is an engine change with its own hand case and turn, NOT built under
+   instruction 6. The runs meant to lock (l1 to l4, r_l01 to r_l04) are kept as they are until that turn, which will
+   change what they show.
+
 ### Debt
 
 Left open, each with what would close it:
