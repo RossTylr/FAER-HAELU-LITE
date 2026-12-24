@@ -3,6 +3,24 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## T10
+
+Round 1, fresh skeptic: **VERDICT: PASS**. No F-line stands. U1 is the owner's. No file under engine/ or data/ changed:
+case 07 passed at HEAD, and the engine is 1,234 code lines before and after. The skeptic checked 51 single-figure
+changes to case 07 and 3,000 random 1/1/0 facilities against rows worked out by hand rules, and 1,857 swept contests
+and 5,000 random facilities for a reservation that left its holder: none did. The builder, asked separately, found the
+same gap as U1.
+- (the owner's, under R4) U1: For the owner: MUTATE — In a scratch copy the test at engine/engine.py:92 was changed so
+  that a bay or ventilator reserved for a less urgent casualty goes to a more urgent arrival whenever that reservation
+  is all the arrival is short of. The copy's evaluator still gives 275 pass, 0 fail. In case 07, B is also short of A's
+  table and team for the whole time A's bay is reserved (30 to 150), so the reservation alone never decides anything,
+  and no other case or pin that plays has a more urgent arrival short of only a reserved bay or ventilator. (The same
+  change for a reserved ambulance is caught, by r_w20 alone.) The two things that would have to differ are the minute
+  B's operation starts when the reservation stands and the minute it starts when the reservation passes. Case 07 with
+  a second table and team (theatre places = 2, surgical_team = 2) separates them: 450 when it stands, 30 when it
+  passes. The signed rows for A and B do not change; that variant passes on the engine and fails on the changed copy
+  ("Over-allocation bay").
+
 ## H04
 
 Round 1, fresh skeptic: **VERDICT: PASS**. No F-line stands. U1 to U3 are the owner's. observe 193 → 18 lines; the reader
