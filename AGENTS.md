@@ -117,7 +117,7 @@ R12. Turns H01 to H04 close debt HC-10. Under R6 each may add at most 15 engine 
    When a function is split, its line leaves `scripts/long_functions.txt` in the same turn's commit; the loop may
    make that one deletion and no other change to that file.
 
-### The owner's rulings of 24 December (R13 to R18)
+### The owner's rulings of 24 December (R13 to R21)
 
 R13. Care received keeps counting while a patient is fit to move and cannot leave, in a place that gives it.
 R14. A patient due for evacuation is not extubated here.
@@ -132,6 +132,11 @@ R18. Standard run: staff are measured, never limiting. Nurse and doctor points a
    ventilators and vehicles still limit. This is an engine change with its own hand case and turn, NOT built under
    instruction 6. The runs meant to lock (l1 to l4, r_l01 to r_l04) are kept as they are until that turn, which will
    change what they show.
+R19. Care received counts from admission until the patient leaves the facility, including packaging and handover. This
+   changes every leaving record, so it is built as its own turn that moves pins; not now.
+R20. Care received keeps counting while the patient is back in theatre for a return operation.
+R21. The checking laws will hold general rules only: nothing held twice, every hold released, queue order kept, timers
+   honoured. The route is held by the pins and the hand cases. N07 is dropped.
 
 ### Debt
 
