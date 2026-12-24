@@ -71,11 +71,7 @@ handover_min = 15                  # P
 
 # ---------------------------------------------------------------- expected timeline
 
-[[expected]]                       # FOR THE OWNER: rows = [resource, units, from, to, class]
-rows = []
-state = []
-
-# ======== DRAFT for the owner to sign (instruction 6, step 3.1). Derived by hand from the figures above, the rules in
+# ======== SIGNED by the owner, 24 December 2026 (ruling R16). Drafted under instruction 6, step 3.1. Derived by hand from the figures above, the rules in
 # data/route.toml, data/facility.toml and data/assumptions.toml (ward_nurse_points = 30, nonvent_packaging_points = 60,
 # admission = "coverage", ready_min = 0) and ruling R16, as for cases/05_no_displacement.toml. Written before the
 # engine was run on this case.
@@ -106,40 +102,40 @@ state = []
 # named as the cause.
 #
 # ---------------------------------------------------------------- the draft
-# [[expected]]
-# casualty = "A"
-# complete = true
-# rows = [
-#   ["table",                         1,    0,  150, "working"],
-#   ["surgical_team",                 1,    0,  150, "working"],
-#   ["itu bay",                       1,    0,  150, "reserved"],
-#   ["table",                         1,  150,  180, "turnaround"],
-#   ["itu bay",                       1,  150,  420, "working"],
-#   ["nurse points",                 30,  150,  390, "working"],
-#   ["nurse points",                 60,  390,  405, "working"],
-#   ["nurse points",                 30,  405,  420, "working"],
-#   ["platform critical care place",  1,  390,  420, "reserved"],
-#   ["platform critical care place",  1,  420,  600, "working"],
-#   ["itu bay",                       1,  420,  450, "turnaround"],
-# ]
-# state = [[0, "arrives; operated on at once, the bay reserved"], [0, "operated on"], [150, "in its reserved bay"], [390, "fit to move; packaged"], [420, "leaves"]]
-#
-# [[expected]]
-# casualty = "B"
-# complete = true
-# rows = [
-#   ["table",                         1,  450,  510, "working"],
-#   ["surgical_team",                 1,  450,  510, "working"],
-#   ["itu bay",                       1,  450,  510, "reserved"],
-#   ["table",                         1,  510,  540, "turnaround"],
-#   ["itu bay",                       1,  510,  780, "working"],
-#   ["nurse points",                 30,  510,  750, "working"],
-#   ["nurse points",                 60,  750,  765, "working"],
-#   ["nurse points",                 30,  765,  780, "working"],
-#   ["platform critical care place",  1,  750,  780, "reserved"],
-#   ["platform critical care place",  1,  780,  960, "working"],
-#   ["itu bay",                       1,  780,  810, "turnaround"],
-# ]
-# state = [[30, "arrives; waits: the bay is reserved for A, and the reservation stands"], [450, "operated on"], [510, "in the bay"], [750, "fit to move; packaged"], [780, "leaves"]]
-#
-# ======== END OF THE DRAFT
+[[expected]]
+casualty = "A"
+complete = true
+rows = [
+  ["table",                         1,    0,  150, "working"],
+  ["surgical_team",                 1,    0,  150, "working"],
+  ["itu bay",                       1,    0,  150, "reserved"],
+  ["table",                         1,  150,  180, "turnaround"],
+  ["itu bay",                       1,  150,  420, "working"],
+  ["nurse points",                 30,  150,  390, "working"],
+  ["nurse points",                 60,  390,  405, "working"],
+  ["nurse points",                 30,  405,  420, "working"],
+  ["platform critical care place",  1,  390,  420, "reserved"],
+  ["platform critical care place",  1,  420,  600, "working"],
+  ["itu bay",                       1,  420,  450, "turnaround"],
+]
+state = [[0, "arrives; operated on at once, the bay reserved"], [0, "operated on"], [150, "in its reserved bay"], [390, "fit to move; packaged"], [420, "leaves"]]
+
+[[expected]]
+casualty = "B"
+complete = true
+rows = [
+  ["table",                         1,  450,  510, "working"],
+  ["surgical_team",                 1,  450,  510, "working"],
+  ["itu bay",                       1,  450,  510, "reserved"],
+  ["table",                         1,  510,  540, "turnaround"],
+  ["itu bay",                       1,  510,  780, "working"],
+  ["nurse points",                 30,  510,  750, "working"],
+  ["nurse points",                 60,  750,  765, "working"],
+  ["nurse points",                 30,  765,  780, "working"],
+  ["platform critical care place",  1,  750,  780, "reserved"],
+  ["platform critical care place",  1,  780,  960, "working"],
+  ["itu bay",                       1,  780,  810, "turnaround"],
+]
+state = [[30, "arrives; waits: the bay is reserved for A, and the reservation stands"], [450, "operated on"], [510, "in the bay"], [750, "fit to move; packaged"], [780, "leaves"]]
+
+# ======== END OF THE SIGNED ROWS
