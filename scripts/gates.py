@@ -6,7 +6,7 @@ ratchet.json. --selftest: builds a tiny repository, shows all pass, then breaks 
 M4 plays each same-engine case that plans rows by the command in the root's kit.toml and judges the record with
 scripts/journal.py, the evaluator's own comparison of planned rows; a case that plans none is named as waiting. A case's facility is a file in data/ or a [facility] table written
 in the case (the owner's ruling R11)."""
-import ast, glob, hashlib, io, json, os, re, shlex, shutil, subprocess, sys, tempfile, tokenize, tomllib
+import ast, glob, hashlib, io, json, keyword, os, re, shlex, shutil, subprocess, sys, tempfile, tokenize, tomllib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # found under python -I too
 import journal  # noqa: E402  the evaluator's reading of a record and its comparison of planned rows (line E1)
 
@@ -70,7 +70,8 @@ def measure(root):
         lines += code_lines(src)
         for t in tokenize.generate_tokens(io.StringIO(src).readline):
             if t.type in (tokenize.NAME, tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", None)):  # f-string text
-                hits += ["%s:%d %s" % (base, t.start[0], w) for w in IDENT.findall(t.string) if w in clinical]
+                own = t.type == tokenize.NAME and keyword.iskeyword(t.string)   # the language's own word, never a data word
+                hits += ["%s:%d %s" % (base, t.start[0], w) for w in IDENT.findall(t.string) if w in clinical and not own]
         for n in ast.walk(ast.parse(src)):
             mods = [a.name.split(".")[0] for a in n.names] if isinstance(n, ast.Import) else \
                 [(n.module or "").split(".")[0]] if isinstance(n, ast.ImportFrom) else \
@@ -242,6 +243,11 @@ def selftest():
     main(base, record=True)
     print("clean repository:")
     missed = main(base)
+    r = shutil.copytree(base, tempfile.mkdtemp(), dirs_exist_ok=True)      # a data key spelt like a Python keyword
+    write(r, {"data/f1.toml": FAC + 'class = "x"\n', MAIN: ENGINE + "class _Toy:\n    pass\n"})
+    stray = [x for x in measure(r)["hits"] if x.endswith(" class")]
+    missed += ["M1 keyword"] if stray else []
+    print("%s  a data key named like a keyword, and that keyword in the engine: hits = %s" % ("MISS" if stray else "ok  ", stray))
     for want, what, tree in BREAKS:
         r = shutil.copytree(base, tempfile.mkdtemp(), dirs_exist_ok=True)
         write(r, tree)
