@@ -19,7 +19,7 @@ LONG = 34  # a label of more letters than this takes half the width of the page,
 
 
 def capital(name: str) -> str:
-    return plain(name[:1].upper() + name[1:])
+    return plain(words.capital(name))
 
 
 def box(one: Laydown, b: Box, told: Told | None) -> None:

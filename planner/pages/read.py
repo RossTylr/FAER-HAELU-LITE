@@ -4,7 +4,8 @@ drawn comes from the modules beside this folder."""
 import streamlit as st
 
 from planner import account, chain, charts, facts, run, store, words
-from planner.pages.shared import bullets, called, declined, in_hand, played, refused, table, tried
+from planner.pages.shared import (bullets, called, declined, in_hand, key_to_states, played, refused, table,
+                                  tried)
 from planner.words import number, plain
 
 
@@ -37,17 +38,6 @@ def told(teller: chain.Teller) -> None:
         st.error(f"**{plain(head)}**\n\n{bullets(lines)}")
     else:
         st.info(f"**{plain(head)}**")
-
-
-def key_to_states(reading: account.Reading) -> None:
-    """Every state, always, with those this run does not have said to be so."""
-    means = words.STATES | {"wanted": words.WANTED_MEANS}
-    items = "".join(f'<span>{charts.swatch(s)} <b>{words.WANTED if s == "wanted" else s}</b>: {means[s]}'
-                    f'{"" if s in reading.stood else " <i>(none in this run)</i>"}</span>'
-                    for s in [*account.STATES, "wanted"])
-    st.html("<style>.states{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;line-height:1.35}"
-            ".states img{display:inline;vertical-align:-3px;margin-right:4px}</style>"
-            f'<div class="states">{items}</div>')
 
 
 def drawn(title: str, teller: chain.Teller, found: list[chain.Stretch]) -> None:
@@ -125,7 +115,8 @@ def staffed(teller: chain.Teller, title: str) -> None:
 
 def page() -> None:
     st.title("What each resource did")
-    st.markdown(f"**Synthetic flow in a model.** {words.SYNTHETIC} {words.SATURATION}")
+    st.markdown("**Synthetic flow in a model.** " + words.SYNTHETIC.format("one planner-designed facility's resources")
+                + f" {words.SATURATION}")
     chosen()
     raw, record, refusal = played()
     if refusal:
@@ -142,7 +133,7 @@ def page() -> None:
     told(teller)
     st.markdown(bullets(facts.facts(reading, teller.names)))
     st.subheader("The run, minute by minute")
-    key_to_states(reading)
+    key_to_states(reading.stood)
     drawn(title, teller, chain.stretches(reading, teller.names))
     tabled(teller)
     staffed(teller, title)

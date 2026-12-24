@@ -183,8 +183,8 @@ def drawing(one: Casualties) -> None:
     st.subheader("Draw a list")
     st.markdown("The same figures and the same seed draw the same list. Priority and kind are drawn apart: a T2 may "
                 "need critical care, and a T1 ward care.")
-    begin, key = one.asked or stream.begun(one.casualty), f"casualties/draw/{one.name}/{store.hand().taken}"
-
+    begin = one.asked or stream.begun(one.casualty)
+    key = f"casualties/draw/{one.name}/{store.hand().since[one.name]}"  # another for a list put in hand anew by its name
     filled = st.session_state.setdefault(f"{key}/filled", {})
 
     def keep(field: str) -> None:

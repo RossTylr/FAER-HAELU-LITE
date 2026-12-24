@@ -132,6 +132,17 @@ def test_leave_to_write_over_a_file_is_for_what_it_held_when_it_was_given(own, w
     assert store.kept(one).holds == "this"
 
 
+@SORTS
+def test_a_folder_is_never_written_over_and_is_said_to_be_one(own, what, tmp_path):
+    one = copied(own, "mine")
+    (tmp_path / "mine.toml").mkdir()
+    there = store.kept(one, tmp_path)
+    assert (there.holds, there.lost) == ("folder", "")
+    with pytest.raises(store.Declined, match="mine.toml is a folder, and no file can be written in its place"):
+        store.save(one, there.mark, tmp_path)
+    assert [*tmp_path.iterdir()] == [tmp_path / "mine.toml"]
+
+
 @pytest.mark.parametrize("there", [b"", b"not toml =", b"\xff\xfe\x00", b"name = 'two bays'\n"])
 def test_whatever_is_in_the_file_s_place_is_not_written_over_unless_the_planner_says_so(there, designs):
     designs.mkdir()

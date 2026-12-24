@@ -7,7 +7,7 @@ from pathlib import Path as File
 import pandas as pd
 import streamlit as st
 
-from planner import messages, run, store
+from planner import account, charts, messages, run, store, words
 from planner.design import Laydown
 from planner.store import Kept
 from planner.words import number, plain
@@ -51,6 +51,17 @@ def table(rows: dict[str, dict], width: int, alt: str) -> None:
         frame[column] = [value if isinstance(value, str) else number(value) for value in frame[column]]
     st.table(frame.style.format(number, subset=figures).map(lambda n: "" if n else "color: #66797d", subset=figures),
              border="horizontal", width=width, alt=alt)
+
+
+def key_to_states(stood: set[str], none: str = "none in this run") -> None:
+    """Every state, always, with those that nothing shown stood in said to be so."""
+    means = words.STATES | {"wanted": words.WANTED_MEANS}
+    items = "".join(f'<span>{charts.swatch(s)} <b>{words.WANTED if s == "wanted" else s}</b>: {means[s]}'
+                    f'{"" if s in stood else f" <i>({none})</i>"}</span>'
+                    for s in [*account.STATES, "wanted"])
+    st.html("<style>.states{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;line-height:1.35}"
+            ".states img{display:inline;vertical-align:-3px;margin-right:4px}</style>"
+            f'<div class="states">{items}</div>')
 
 
 def called(one: Laydown) -> str:
@@ -118,7 +129,9 @@ def kept(shelf: Shelf) -> None:
         return
     file = f"{shelf.folder.name}/{there.path.name}"
     st.caption(plain({"this": f"Saved: {file} holds it as it is now.",
-                      "nothing": f"Not saved. It would be kept in {file}."}.get(
+                      "nothing": f"Not saved. It would be kept in {file}.",
+                      "folder": f"Not saved, and it cannot be under this name: {file} is a folder, and no file can be "
+                                "written in its place. A copy under another name can be saved."}.get(
         there.holds, f"{file} is there already, and holds {there.lost}. Saving this one replaces it.")))
     over = f"{shelf.page}/over/{one.name}/{there.mark}"
     if there.lost:
@@ -127,7 +140,8 @@ def kept(shelf: Shelf) -> None:
     def save() -> None:
         tried(f"{shelf.page}/save", store.save, shelf.now(), there.mark if st.session_state.get(over) else "")
 
-    st.button("Save it", key=f"{shelf.page}/save it", on_click=save, disabled=there.holds == "this")
+    st.button("Save it", key=f"{shelf.page}/save it", on_click=save,
+              disabled=there.holds in ("this", "folder"))
     declined(f"{shelf.page}/save")
 
 
@@ -156,9 +170,10 @@ def opened(shelf: Shelf) -> None:
     declined(f"{shelf.page}/open")
 
 
-def played() -> tuple[dict, dict | None, messages.Told | None]:
-    """What is in hand as the engine's input, and the record of its run; or, if it is not played, why."""
-    raw = store.world()
+def played(one: Laydown | None = None) -> tuple[dict, dict | None, messages.Told | None]:
+    """A laydown, the one in hand if none is given, against the casualties in hand: the engine's input, and the record
+    of its run; or, if it is not played, why."""
+    raw = store.world(one)
     try:
         return raw, store.record(raw), None
     except run.Refused as said:

@@ -3,6 +3,43 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## A4
+
+Round 2, fresh skeptic, on the revised build: **VERDICT: REVISE**, for one narrow labelling fault; no figure it checked was
+lost or wrong. F1 STANDS: there is no second revision, and `turns.toml` has no planner turn after A4. The reviewer drove the
+first round's faults through the app again and found each closed (the unfinished row in a list by its test alone);
+recounted the states of 192 designs from the events, and all agreed. A3's two standing findings were fixed in this turn.
+- (stands) F1: a label shared by two rows — `planner/catalogue.py` (`beside`) and `planner/compare.py` (`called`) — two
+  resources given the same pair of names in opposite order by two designs are told apart by the order of the words alone,
+  and the page does not say what the order means. — In "base" the bay is called "north" and the ambulance "south", and in
+  "next" the other way round: "Where the time went" has the rows "north or south, free" and "south or north, free", and
+  nothing says which is the bay. A planner has to swap two names between designs to meet it.
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. F1 to F3 are fixed, each held by a test. The reviewer counted 60 random sets
+of three designs over five lists minute by minute from the events, held to the shared window, and found no figure that
+differed; found Read's lanes drawn as before in all 48 playable cases; and found A3's draw form kept its figures. This seat
+compared 28,152 statements over 235 random sets of designs, 59 of them with a lock, with its own count: none was false.
+- (fixed) F1: HC-4 — `planner/compare.py:135` and `:140`, `planner/catalogue.py:107` — a place's new name was counted as a
+  figure that differs, so the page said a difference could not be put down to one figure when it could. — 01_110 beside a
+  copy with two bays, the bay also renamed "High care": "2 figures differ".
+- (fixed) F2: HC-4 — `planner/pages/compare.py:72` — two places of one name shared a row in the table of what differs, and
+  one row was lost, unsaid. — The bay named "theatre", and the turnaround of both changed.
+- (fixed) F3: HC-4 — `planner/pages/compare.py:87-88` — a design whose name is also the heading of a difference had its own
+  figures written over. — Designs called "base", "two" and "two less base".
+- (fixed) S1, from this seat: ruling R23 — the page set "free" beside "free but wanted" and did not say that the second is
+  part of the first.
+- (fixed) S2, from this seat: with an unfinished row in the list in hand, every laydown was refused for the list's fault, and
+  the page then said to copy a laydown.
+- U1: For the owner: MUTATE — `Catalogue.beside`, `reversed(alike)` made `alike` (`planner/catalogue.py:108`), so a row goes by
+  the last design's name for a place and not the first's; all 1,784 planner tests pass. — Two designs that name a place
+  apart, with the row's label checked.
+- U2: For the owner: MUTATE — `Hand.compared`, `self.laydown` taken out of the default pair (`planner/store.py:68`); all pass. —
+  Three laydowns in hand, none picked, and the third the one spoken of.
+- U3: For the owner: MUTATE — `charts.beside`, `if reading.have[r]` removed (`planner/charts.py:308`), which draws a lane for a
+  thing a design has none of; all pass. — One design with no ventilator beside one with one, and nobody ventilated.
+- U4: For the owner: MUTATE — `charts.beside`, `noted(...)` made its headings alone (`planner/charts.py:309`), which loses "still
+  waiting, from minute N"; all pass. — Two runs, the one read last locking in its last minute.
+
 ## A3
 
 Round 2, fresh skeptic, on the revised build: **VERDICT: REVISE**. F1 and F2 STAND: there is no second revision. They are

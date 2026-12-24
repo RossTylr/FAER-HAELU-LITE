@@ -100,6 +100,25 @@ class Catalogue:
             out.append((f"{part.name}, {box.name}" if box else ".".join(map(str, d.path)), tell(d.was), tell(d.now)))
         return out
 
+    def beside(self, facilities: list[dict]) -> tuple[list[tuple[str, list[str]]], int]:
+        """Several facilities side by side: each figure that is not the same in all of them, in the forms' words, with
+        what it is in each; and how many of the forms' figures are the same in all. What a facility, a place or a
+        platform is called is no figure, and changes nothing in a run: one goes by each name it has. Places are matched
+        by kind, in whatever order each file writes them, and two that are called alike are told apart by it."""
+        alike = [one | {"name": "", "module": sorted(one["module"], key=lambda row: row["kind"])} for one in facilities]
+        boxes = {box.path: (part, box) for one in reversed(alike) for part in self.parts(one) for box in part.boxes
+                 if box.path[-1] != "name"}
+        paths = dict.fromkeys(d.path for other in alike[1:] for d in differs(alike[0], other) if d.path[-1] != "name")
+        each = {kind: dict.fromkeys(part.name for one in alike for part in self.parts(one) if part.kind == kind)
+                for kind in {part.kind for part, _ in boxes.values()}}
+        called, out = words.told_apart({kind: " or ".join(found) for kind, found in each.items()}, words.KINDS), []
+        for path in paths:
+            part, box = boxes.get(path, (None, None))
+            tell = box.written if box else words.written
+            out.append((f"{called[part.kind]}, {box.name}" if box else ".".join(map(str, path)),
+                        [tell(at(one, path)) for one in alike]))
+        return out, len(boxes.keys() - paths.keys())
+
     def boxes(self, kind: str, path: Path) -> list[Box]:
         """A box to each field of a part, or, where the field is a table, to each figure of the table."""
         form, out = self.form(kind), []

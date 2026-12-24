@@ -231,6 +231,47 @@ def test_what_is_filled_in_for_a_draw_is_there_still_when_the_page_is_come_back_
     assert asked["kind"][1]["surgery_min"] == {"least": 40, "greatest": 80} and asked["kind"][1]["weight"] == 5
 
 
+def filled_in(at: AppTest) -> tuple:
+    """What stands in the form for a draw: its seed, its casualties a day, and its name."""
+    boxes = {b.key.rpartition("/")[2]: b.value for b in [*at.number_input, *at.text_input] if "/draw/" in b.key}
+    return boxes["seed"], boxes["per_day"], boxes["name"]
+
+
+@pytest.mark.parametrize("then", ["a laydown copied", "the list copied", "a list drawn", "a list opened"])
+def test_what_is_filled_in_for_a_draw_stays_with_its_list_whatever_else_is_put_in_hand(then, streams):
+    store.save(design.Casualties("kept", OPENING))
+    at = begun()
+    for field, value in dict(seed=42, per_day=12).items():
+        quiet(next(b for b in at.number_input if b.key.endswith(f"/{field}")).set_value(value).run())
+    quiet(next(b for b in at.text_input if b.key.endswith("/name")).set_value("later").run())
+    if then == "a laydown copied":
+        go(at, "laydown").text_input(key="laydown/copy").set_value("my pod")
+        quiet(at.button(key="laydown/copy it").click().run())
+        go(at, "casualties")
+    elif then == "the list copied":
+        at.text_input(key="casualties/copy").set_value("second")
+        quiet(at.button(key="casualties/copy it").click().run())
+    elif then == "a list drawn":
+        quiet(at.button(key="casualties/draw it").click().run())
+    else:
+        quiet(at.selectbox(key="casualties/file").set_value("kept.toml").run())
+        quiet(at.button(key="casualties/open it").click().run())
+    if in_hand(at).name != "mine":
+        quiet(at.selectbox(key="casualties/in hand").set_value("mine").run())
+    # a list that was drawn has the name: it is no name for the next
+    assert in_hand(at).name == "mine" and filled_in(at) == (42, 12, "" if then == "a list drawn" else "later")
+
+
+def test_a_list_put_in_hand_anew_under_the_same_name_has_a_form_of_its_own(streams):
+    at = begun()
+    quiet(at.button(key="casualties/save it").click().run())
+    before = filled_in(at)
+    quiet(next(b for b in at.number_input if b.key.endswith("/seed")).set_value(42).run())
+    quiet(at.selectbox(key="casualties/file").set_value("mine.toml").run())
+    quiet(at.button(key="casualties/open it").click().run())
+    assert in_hand(at).name == "mine" and filled_in(at) == before and before[0] != 42
+
+
 @pytest.mark.parametrize("bad", [{"seed": 2**53}, {"priority": {"T1": 10**17}}, {"kind": 10**19}])
 def test_a_file_whose_specification_has_a_figure_no_box_takes_is_opened_as_a_list_and_the_page_stands(bad, streams):
     asked = stream.begun(OPENING)

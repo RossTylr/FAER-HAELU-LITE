@@ -232,6 +232,17 @@ def test_the_page_names_the_other_design_that_saving_would_write_over(page, what
     assert b"Pod: 3" not in (folder / "Pod-3.toml").read_bytes()
 
 
+@pytest.mark.parametrize("page", ["laydown", "casualties"])
+def test_a_folder_that_stands_where_the_file_would_is_said_to_be_one_and_no_tick_is_offered(page, designs, streams):
+    folder = designs if page == "laydown" else streams
+    (folder / "mine.toml").mkdir(parents=True)
+    at = app(page)
+    at.text_input(key=f"{page}/copy").set_value("mine")
+    quiet(at.button(key=f"{page}/copy it").click().run())
+    assert plain(f"{folder.name}/mine.toml is a folder, and no file can be written in its place.") in text(at)
+    assert "replaces it" not in text(at) and not at.checkbox and at.button(key=f"{page}/save it").disabled
+
+
 def test_a_design_whose_names_the_engine_refuses_is_saved_and_opened_again_as_it_was(designs):
     names = {"module.1.name": "ICU\u00a02", "platform.0.name": "van\u200b"}  # neither space nor its absence can be seen
     at = begun("pod")

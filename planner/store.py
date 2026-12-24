@@ -37,7 +37,7 @@ class There:
     """The file of a laydown or a list, and what stands in it."""
 
     path: File
-    holds: str  # "nothing", "this" one as it is in hand, a "namesake" that is not the same, or "another" thing
+    holds: str  # "nothing", "this" one as it is in hand, a "namesake" not the same, "another" thing; or it is a "folder"
     lost: str = ""  # what writing over it would lose, told apart from the one in hand; "" if it would lose nothing
     mark: str = ""  # a digest of all that is lost, so that a tick to write over it is for that and nothing put there since
 
@@ -58,7 +58,14 @@ class Hand:
     lists: dict[str, Casualties] = field(default_factory=dict)
     laydown: str = ""
     casualties: str = ""
+    beside: tuple[str, ...] | None = None  # the laydowns Compare puts side by side, as picked; None until any is
     taken: int = 0  # how many of either have been put in hand: it tells the boxes of one from those of the next
+    since: dict[str, int] = field(default_factory=dict)  # each list by name, and what taken was when it was put in hand
+
+    def compared(self) -> list[str]:
+        """The laydowns to compare: those picked; until any is, the first in hand and the one spoken of, or the next."""
+        first = next(iter(self.laydowns))
+        return [*self.beside] if self.beside is not None else [*dict.fromkeys([first, self.laydown, *self.laydowns])][:2]
 
     def named(self, one: Kept) -> dict:
         """Those of its sort that are in hand, by name."""
@@ -70,7 +77,7 @@ class Hand:
         if isinstance(one, Laydown):
             self.laydown = one.name
         else:
-            self.casualties = one.name
+            self.casualties, self.since[one.name] = one.name, self.taken
 
 
 # ---- what is in hand
@@ -92,9 +99,9 @@ def casualties() -> Casualties:
     return hand().lists[hand().casualties]
 
 
-def world() -> dict:
-    """The engine's input: the laydown in hand against the casualties in hand."""
-    one, other = laydown(), casualties()
+def world(one: Laydown | None = None) -> dict:
+    """The engine's input: a laydown, the one in hand if none is given, against the casualties in hand."""
+    one, other = one or laydown(), casualties()
     return run.world(one.name, one.facility, other.name, other.casualty)
 
 
@@ -240,6 +247,8 @@ def kept(one: Kept, folder: File | None = None) -> There:
     path, what = (folder or place(one)) / filed(one.name), WHAT[type(one)]
     if not (path.exists() or path.is_symlink()):
         return There(path, "nothing")
+    if path.is_dir() and not path.is_symlink():
+        return There(path, "folder")  # which no file can be written over
     try:
         mark = sha256(path.read_bytes()).hexdigest()  # taken first: a file changed after this is not the one marked
     except OSError:
@@ -267,6 +276,9 @@ def save(one: Kept, over: str = "", folder: File | None = None) -> File:
     else:
         listed(one.casualty, f"{one.name} was not saved")
     there = kept(one, folder)
+    if there.holds == "folder":
+        raise Declined(f"{one.name} was not saved: {there.path.name} is a folder, and no file can be written in its "
+                       "place. A copy under another name can be saved.")
     if there.lost and over != there.mark:
         raise Declined(f"{one.name} was not saved: {there.path.name} is there already and holds {there.lost}. It is "
                        "written over if you tick that it may be.")

@@ -77,9 +77,9 @@ CASUALTY = {
 WANTED = "free but wanted"
 WANTED_MEANS = "a waiting casualty asks for it and is short of something else"
 
-SYNTHETIC = ("This shows how one planner-designed facility's resources spent their time against one list of "
-             "casualties, written or drawn before the run. Every figure on this page is synthetic model output. It "
-             "says nothing about what happens to patients and is not a forecast.")
+SYNTHETIC = ("This shows how {} spent their time against one list of casualties, written or drawn before the run. "
+             "Every figure on this page is synthetic model output. It says nothing about what happens to patients and is "
+             "not a forecast.")
 SATURATION = ("Results describe the facility up to saturation. Beyond it the model shows that capacity is exceeded and "
               "does not model what would then be done.")
 
@@ -100,6 +100,11 @@ def count(n: int, thing: str) -> str:
     """1 casualty, 3 casualties: a count with its noun, for the nouns this app counts."""
     many = thing[:-1] + "ies" if re.search("[^aeiou]y$", thing) else thing + "s"
     return f"{number(n)} {thing if n == 1 else many}"
+
+
+def capital(name: str) -> str:
+    """A name at the head of a sentence or over a box: its first letter large, and the rest as the planner wrote it."""
+    return name[:1].upper() + name[1:]
 
 
 def listed(things: Iterable[str]) -> str:
@@ -173,9 +178,14 @@ def names(pools: list[dict], facility: dict) -> Names:
         itself = row["field"] in (["places"], ["count"])  # the resource is the place or the platform, not what is in it
         own = parts[row["module"]].get("name") if itself else None
         found[row["name"]] = own or RESOURCES.get(row["name"], row["name"])
-    while twice := {name for name, n in Counter(found.values()).items() if n > 1}:  # a planner may call two alike
-        found = {r: f"{name} ({RESOURCES.get(r, r)})" if name in twice else name for r, name in found.items()}
-    return Names(found, {row["name"]: row["scale"] for row in pools})
+    return Names(told_apart(found, RESOURCES), {row["name"]: row["scale"] for row in pools})
+
+
+def told_apart(found: dict[str, str], known: dict[str, str]) -> dict[str, str]:
+    """Names, by what each is the name of. A planner may call two alike: each of those has what it is after it."""
+    while twice := {name for name, n in Counter(found.values()).items() if n > 1}:
+        found = {r: f"{name} ({known.get(r, r)})" if name in twice else name for r, name in found.items()}
+    return found
 
 
 def request(line: str) -> str:
