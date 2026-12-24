@@ -218,6 +218,36 @@ mechanism = "Ruling R22 withdraws R17: remove the hold-back of resources for a w
 rule = "identical"
 needs_engine = true
 
+# ---- The planner app, slices 1 to 4 (owner, 24 December). They run on the engine as it is and change nothing in it.
+# Read AGENTS.md "The planner app" and design/README.md first. The papers in design/ are the specification; the
+# rulings decide where they differ. Each slice leaves a working app: streamlit run planner/app.py
+
+[[turn]]
+id = "A1"
+title = "Planner app: read a run"
+mechanism = "Slice 1 of design/planner-app-architecture.md section i, to the Read screen of design/planner-app-ux.md. In planner/: run the engine in-process on any case in cases/; the account of unit-minutes by resource and state, written as a sweep, with its identity and the free-but-wanted part of Free (R23); resource lanes with fill and pattern, one chart trace per state; waiting casualties above the lanes; the block chain for a chosen stretch; the plain end facts; the run's status and the synthetic-output label. A test holds the identity on every pinned case. No engine, data, case, script or viewer file changes."
+rule = "identical"
+
+[[turn]]
+id = "A2"
+title = "Planner app: design by counts"
+mechanism = "Slice 2. Named designs held in the session; copy a design; edit the counts and figures the engine accepts today (tables, bays, ventilators, staff, platform, policy) through forms generated from data/facility.toml and data/pools.toml; check before running; engine refusals given in planner language with the field named; save and open a design as TOML under designs/ with a writer of the app's own and a read-back guard. Priority and level of care are named as AGENTS.md says. No engine change."
+rule = "identical"
+
+[[turn]]
+id = "A3"
+title = "Planner app: casualty streams"
+mechanism = "Slice 3. Take the casualties of a case, edit them in a grid, or draw a stream from a seeded specification (rate, days, mix by priority, field draws); show asked against drawn; save the drawn list under streams/ so a run can be replayed without the generator. The generator lives in planner/, not in the engine. No engine change."
+rule = "identical"
+
+[[turn]]
+id = "A4"
+title = "Planner app: compare"
+mechanism = "Slice 4, to the Compare screen. Two or three designs played against the same casualty list, which the app enforces; what differs between the designs; lanes on one time axis; a difference account in unit-minutes on a common window; three plain facts. Minutes are compared, not shares. The page states differences and prefers no design. No engine change."
+rule = "identical"
+
+# ---- Parked by the owner on 24 December, no date: T06, T07 and the rules of care behind case 02.
+
 [[turn]]
 id = "T06"
 title = "Platform says what it brings"

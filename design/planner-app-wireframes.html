@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HAELU-lite planner application: wireframes</title>
+<style>
+:root{color-scheme:light;--paper:#f4f5ef;--panel:#fff;--ink:#153438;--muted:#476266;--line:#d4dedb;--rule:#153438;--sea:#006c67;--tint:#e0ede8;--hot:#973519;--warn:#fbeee8}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--paper);font-variant-numeric:tabular-nums}
+.wrap{max-width:1160px;margin:auto;padding:0 28px 60px}
+.wfbar{background:var(--ink);color:#fff;font:600 12px/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;padding:8px 28px}
+h1,h2,h3,p{margin:0}
+h1{font:normal clamp(26px,4vw,40px)/1.12 Georgia,serif;letter-spacing:-.02em;margin:26px 0 8px}
+h2{font:normal clamp(21px,3vw,27px)/1.2 Georgia,serif;margin:0 0 4px}
+h3{font:600 12px/1.4 ui-monospace,Menlo,Consolas,monospace;text-transform:uppercase;letter-spacing:.09em;color:var(--sea);margin:22px 0 8px}
+p{max-width:84ch}.dim{color:var(--muted);font-size:13.5px}
+.screen{margin-top:44px}
+.screenhead{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;border-bottom:2px solid var(--rule);padding-bottom:6px;margin-bottom:14px}
+.screenhead .no{font:600 12px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.09em;color:var(--sea);text-transform:uppercase}
+.sheet{background:var(--panel);border:1px solid var(--line);padding:20px 22px;margin:0 0 18px}
+.nav{display:flex;flex-wrap:wrap;gap:0;border:1px solid var(--line);background:var(--panel);margin:14px 0 0}
+.nav span{padding:9px 16px;border-right:1px solid var(--line);font-size:14px}
+.nav .here{background:var(--ink);color:#fff;font-weight:600}
+.nav .run{margin-left:auto;border-left:1px solid var(--line);border-right:0;font-weight:600;color:var(--sea)}
+.band{border-left:4px solid var(--sea);background:var(--tint);padding:10px 14px;margin:0 0 12px;font-size:14px}
+.band.warn{border-color:#cc5936;background:var(--warn);color:#5d200d}
+.band.plain{border-color:var(--ink);background:#fff;border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.scroll{overflow-x:auto;margin:0 -6px;padding:0 6px}
+table{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.35;margin:4px 0 6px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-weight:600;font-size:12.5px;border-bottom:1px solid var(--rule);vertical-align:bottom}
+td.l,th.l{text-align:left}td.wrapc{white-space:normal;min-width:190px}
+tr.tot td{border-top:1px solid var(--rule);border-bottom:3px double var(--rule);font-weight:600}
+td.z{color:#9fb1ae}td.chg{font-weight:650}
+td small,th small{display:block;color:var(--muted);font-weight:400;font-size:11.5px}
+.in{display:inline-block;min-width:46px;border:1px solid #9fb1ae;background:#fbfcfa;padding:2px 7px;text-align:right;font:inherit}
+.in.t{text-align:left;min-width:110px}.in.bad{border:2px solid #cc5936;background:var(--warn)}
+.sel{display:inline-block;border:1px solid #9fb1ae;background:#fbfcfa;padding:2px 22px 2px 7px;position:relative}
+.sel:after{content:"";position:absolute;right:7px;top:9px;border:4px solid transparent;border-top-color:var(--ink)}
+.btn{display:inline-block;border:1px solid var(--ink);padding:6px 13px;font-size:13.5px;font-weight:600;background:#fff;margin:0 6px 6px 0}
+.btn.pri{background:var(--ink);color:#fff}.btn.ghost{border-color:#9fb1ae;font-weight:400}
+.lock{font:600 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);padding:1px 6px;white-space:nowrap}
+.src{font:600 11px ui-monospace,Menlo,Consolas,monospace;color:var(--muted)}
+.path{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin:6px 0}
+.path .b{border:1px solid var(--ink);padding:8px 11px;background:#fff;flex:1 1 170px;font-size:13.5px}
+.path .b b{display:block}.path .b small{color:var(--muted);display:block;line-height:1.35}
+.path .arrow{align-self:center;font-size:18px;color:var(--muted)}
+.path .b.blockd{border:2px solid #7a2a10;background:var(--warn)}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin:2px 0 4px}
+.facts div{border-top:2px solid var(--ink);padding-top:8px;font-size:14.5px;line-height:1.42}
+.facts div b{font-weight:650}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;margin:8px 0 10px}
+.key span{display:inline-flex;align-items:center;gap:6px}
+svg{display:block}.chart svg{min-width:780px;width:100%;height:auto;font:12px system-ui,sans-serif}
+svg text{fill:var(--ink)}svg .lab{font-weight:650;font-size:13px}svg .sub{fill:var(--muted);font-size:11px}
+svg .on{fill:#fff;font-weight:650;font-size:11px}svg .dark{fill:var(--ink);font-weight:650;font-size:11px}
+svg .grp{font:600 11px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.07em;text-transform:uppercase;fill:#006c67;paint-order:stroke;stroke:#fff;stroke-width:4px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.note{font-size:13px;color:var(--muted);margin-top:6px;max-width:92ch}
+ul.plain{margin:6px 0 0;padding-left:18px}ul.plain li{margin:3px 0;max-width:84ch}
+.refuse{border:1px dashed #9fb1ae;padding:9px 13px;background:#fbfcfa;font-size:13.5px;margin:6px 0}
+.strip svg{min-width:520px;width:100%;height:auto;font:12px system-ui,sans-serif}
+@media(max-width:760px){.facts[style]{grid-template-columns:1fr !important}.wrap{padding:0 14px 40px}.wfbar{padding:8px 14px}.sheet{padding:14px 13px}.facts{grid-template-columns:1fr;gap:10px}.two{grid-template-columns:minmax(0,1fr)}.nav span{padding:7px 10px;font-size:13px}.nav .run{margin-left:0}.path .arrow{display:none}th,td{padding:5px 6px}}
+@media print{body{background:#fff}.sheet{border:0;padding:0}}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<pattern id="p-block" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#e58a69"/><rect width="3" height="6" fill="#7a2a10"/></pattern>
+<pattern id="p-turn" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#f1e3bd"/><rect width="1.6" height="5" fill="#8a6a1c"/></pattern>
+<pattern id="p-off" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#dfe4e6"/><path d="M0 0L6 6M6 0L0 6" stroke="#5c6b72" stroke-width="1"/></pattern>
+<pattern id="p-want" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#973519"/></pattern>
+</defs></svg>
+<div class="wfbar">Wireframe · not the application · every figure is synthetic model output from two engine runs (cases 01_110 and s0_110_two_bays), not a prediction about patients</div>
+<div class="wrap">
+<h1>HAELU-lite planner application</h1>
+<p>Static wireframes for the four screens: Read, Laydown, Casualties, Compare. The figures in the Read and Compare screens are copied from the run records the engine wrote on 24 December 2026; the laydown and casualty forms show the same case as its inputs.</p>
+
+<!-- ============================================================ READ -->
+<section class="screen" id="read">
+<div class="screenhead"><span class="no">Screen 1 · Read</span><h2>What each resource did</h2><span class="dim">Opens first, already run, with nothing configured.</span></div>
+<div class="nav"><span class="here">Read</span><span>Laydown</span><span>Casualties</span><span>Compare</span><span class="run">Run is current · 1/1/0 × three surgical casualties</span></div>
+<div class="sheet">
+<div class="band plain"><b>Synthetic flow in a model.</b> This shows how one planner-designed facility's resources spent their time against one written casualty list. It says nothing about what happens to patients and is not a forecast. Results describe the facility up to saturation; beyond it the model shows that capacity is exceeded and does not model what would then be done.</div>
+<div class="band"><b>Run complete.</b> All 3 casualties left; nobody was waiting at the end. Capacity was not exceeded in this run. <span class="dim">Other states of this line: “Capacity exceeded from minute N” · “Locked at minute N” · “Design changed since this run: run again”.</span></div>
+
+<h3>Four facts from the record</h3>
+<div class="facts">
+<div>The run played <b>3 casualties</b> and ended at minute <b>1,440</b>, when the last ambulance returned.</div>
+<div>The <b>ITU bay</b> was held for <b>1,290 of 1,440</b> minutes. Every one of the 1,320 casualty-minutes waited was short of a bay.</div>
+<div>The <b>table</b> worked <b>360</b> minutes and stood free for <b>570</b> more while a casualty waited, each time for want of a bay.</div>
+<div>Staff drawn peaked at <b>1.0 nurse of 1</b> and <b>0.5 doctor of 1</b>. No shortfall.</div>
+</div>
+
+<h3>Resource lanes</h3>
+<p class="dim">One lane per unit. Fill is the state; the letter is the casualty the unit was held for. Select any block or any dotted stretch to see its cause below.</p>
+<div class="key"><span><svg width="26" height="14" viewBox="0 0 26 14"><rect x="1" y="1" width="24" height="12" fill="#0b5f5a"/></svg>Working</span><span><svg width="26" height="14" viewBox="0 0 26 14"><rect x="1" y="1" width="24" height="12" fill="url(#p-block)" stroke="#7a2a10" stroke-width="1"/></svg>Blocked (occupied, cannot hand on)</span><span><svg width="26" height="14" viewBox="0 0 26 14"><rect x="1" y="1" width="24" height="12" fill="#e6e8f6" stroke="#4a4f9a" stroke-width="1.5"/></svg>Reserved</span><span><svg width="26" height="14" viewBox="0 0 26 14"><rect x="1" y="1" width="24" height="12" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/></svg>Turnaround</span><span><svg width="26" height="14" viewBox="0 0 26 14"><rect x="1" y="1" width="24" height="12" fill="url(#p-off)" stroke="#5c6b72" stroke-width="0.8"/></svg>Off</span><span><svg width="26" height="14" viewBox="0 0 26 14"><rect x="1" y="1" width="24" height="12" fill="url(#p-want)" stroke="#973519" stroke-width="1" stroke-dasharray="3 3"/></svg>Free, but wanted and unusable</span><span><svg width="26" height="14" viewBox="0 0 26 14"><line x1="1" x2="25" y1="13" y2="13" stroke="#9fb1ae"/></svg>Free</span></div>
+<div class="scroll chart"><svg viewBox="0 0 1100 571" role="img" aria-label="Resource lanes, 1/1/0 against three casualties"><line x1="150.0" x2="150.0" y1="18" y2="535" stroke="#d4dedb"/><text class="sub" x="150.0" y="549" text-anchor="middle">0</text><line x1="266.2" x2="266.2" y1="18" y2="535" stroke="#d4dedb"/><text class="sub" x="266.2" y="549" text-anchor="middle">180</text><line x1="382.5" x2="382.5" y1="18" y2="535" stroke="#d4dedb"/><text class="sub" x="382.5" y="549" text-anchor="middle">360</text><line x1="498.8" x2="498.8" y1="18" y2="535" stroke="#d4dedb"/><text class="sub" x="498.8" y="549" text-anchor="middle">540</text><line x1="615.0" x2="615.0" y1="18" y2="535" stroke="#d4dedb"/><text class="sub" x="615.0" y="549" text-anchor="middle">720</text><line x1="731.2" x2="731.2" y1="18" y2="535" stroke="#d4dedb"/><text class="sub" x="731.2" y="549" text-anchor="middle">900</text><line x1="847.5" x2="847.5" y1="18" y2="535" stroke="#d4dedb"/><text class="sub" x="847.5" y="549" text-anchor="middle">1,080</text><line x1="963.8" x2="963.8" y1="18" y2="535" stroke="#d4dedb"/><text class="sub" x="963.8" y="549" text-anchor="middle">1,260</text><line x1="1080.0" x2="1080.0" y1="18" y2="535" stroke="#d4dedb"/><text class="sub" x="1080.0" y="549" text-anchor="middle">1,440</text><text class="sub" x="1080.0" y="565" text-anchor="end">minutes since the first arrival</text><text class="grp" x="0" y="32">Casualties waiting</text><line x1="0" x2="1100" y1="37" y2="37" stroke="#153438"/><text class="lab" x="0" y="57.0">Arrivals</text><line x1="150" x2="1080.0" y1="60.0" y2="60.0" stroke="#9fb1ae"/><path d="M150.0 60.0 l-4 -7 h8 z" fill="#153438"/><text class="sub" x="150.0" y="50.0" text-anchor="middle">A</text><path d="M169.4 60.0 l-4 -7 h8 z" fill="#153438"/><text class="sub" x="169.4" y="50.0" text-anchor="middle">B</text><path d="M188.8 60.0 l-4 -7 h8 z" fill="#153438"/><text class="sub" x="188.8" y="50.0" text-anchor="middle">C</text><text class="lab" x="0" y="80.0">C  T1</text><line x1="150" x2="1080.0" y1="83.0" y2="83.0" stroke="#9fb1ae"/><rect x="188.8" y="69.0" width="271.2" height="14" fill="#fff" stroke="#153438" stroke-width="1.2"/><text class="dark" x="324.4" y="80.0" text-anchor="middle">waits 420: table, then bay</text><text class="lab" x="0" y="103.0">B  T2</text><line x1="150" x2="1080.0" y1="106.0" y2="106.0" stroke="#9fb1ae"/><rect x="169.4" y="92.0" width="581.2" height="14" fill="#fff" stroke="#153438" stroke-width="1.2"/><text class="dark" x="460.0" y="103.0" text-anchor="middle">waits 900: table, then bay (C taken first at 480)</text><text class="grp" x="0" y="137">Places and things (these limit)</text><line x1="0" x2="1100" y1="142" y2="142" stroke="#153438"/><text class="lab" x="0" y="163.0">Table</text><text class="sub" x="0" y="176.0">1</text><line x1="150" x2="1080.0" y1="175.0" y2="175.0" stroke="#9fb1ae"/><rect x="150.0" y="151.0" width="96.9" height="24" fill="#0b5f5a"/><text class="on" x="198.4" y="167.0" text-anchor="middle">A</text><rect x="246.9" y="151.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><rect x="460.0" y="151.0" width="96.9" height="24" fill="#0b5f5a"/><text class="on" x="508.4" y="167.0" text-anchor="middle">C</text><rect x="556.9" y="151.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><rect x="750.6" y="151.0" width="38.8" height="24" fill="#0b5f5a"/><text class="on" x="770.0" y="167.0" text-anchor="middle">B</text><rect x="789.4" y="151.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><rect x="266.2" y="151.0" width="193.8" height="24" fill="url(#p-want)" stroke="#973519" stroke-width="1" stroke-dasharray="3 3"/><rect x="306.6" y="156.0" width="113" height="14" fill="#fff" opacity=".88"/><text class="dark" x="363.1" y="167.0" text-anchor="middle">idle, wants bay</text><rect x="576.2" y="151.0" width="174.4" height="24" fill="url(#p-want)" stroke="#973519" stroke-width="1" stroke-dasharray="3 3"/><rect x="606.9" y="156.0" width="113" height="14" fill="#fff" opacity=".88"/><text class="dark" x="663.4" y="167.0" text-anchor="middle">idle, wants bay</text><text class="lab" x="0" y="206.0">Surgical team</text><text class="sub" x="0" y="219.0">1</text><line x1="150" x2="1080.0" y1="218.0" y2="218.0" stroke="#9fb1ae"/><rect x="150.0" y="194.0" width="96.9" height="24" fill="#0b5f5a"/><text class="on" x="198.4" y="210.0" text-anchor="middle">A</text><rect x="460.0" y="194.0" width="96.9" height="24" fill="#0b5f5a"/><text class="on" x="508.4" y="210.0" text-anchor="middle">C</text><rect x="750.6" y="194.0" width="38.8" height="24" fill="#0b5f5a"/><text class="on" x="770.0" y="210.0" text-anchor="middle">B</text><rect x="246.9" y="194.0" width="213.1" height="24" fill="url(#p-want)" stroke="#973519" stroke-width="1" stroke-dasharray="3 3"/><rect x="296.9" y="199.0" width="113" height="14" fill="#fff" opacity=".88"/><text class="dark" x="353.4" y="210.0" text-anchor="middle">idle, wants bay</text><rect x="556.9" y="194.0" width="193.8" height="24" fill="url(#p-want)" stroke="#973519" stroke-width="1" stroke-dasharray="3 3"/><rect x="597.2" y="199.0" width="113" height="14" fill="#fff" opacity=".88"/><text class="dark" x="653.8" y="210.0" text-anchor="middle">idle, wants bay</text><text class="lab" x="0" y="249.0">ITU bay</text><text class="sub" x="0" y="262.0">1</text><line x1="150" x2="1080.0" y1="261.0" y2="261.0" stroke="#9fb1ae"/><rect x="150.0" y="237.0" width="96.9" height="24" fill="#e6e8f6" stroke="#4a4f9a" stroke-width="1.5"/><text class="dark" x="198.4" y="253.0" text-anchor="middle">for A</text><rect x="246.9" y="237.0" width="193.8" height="24" fill="#0b5f5a"/><text class="on" x="343.8" y="253.0" text-anchor="middle">A</text><rect x="440.6" y="237.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><rect x="460.0" y="237.0" width="96.9" height="24" fill="#e6e8f6" stroke="#4a4f9a" stroke-width="1.5"/><text class="dark" x="508.4" y="253.0" text-anchor="middle">for C</text><rect x="556.9" y="237.0" width="174.4" height="24" fill="#0b5f5a"/><text class="on" x="644.1" y="253.0" text-anchor="middle">C</text><rect x="731.2" y="237.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><rect x="750.6" y="237.0" width="38.8" height="24" fill="#e6e8f6" stroke="#4a4f9a" stroke-width="1.5"/><text class="dark" x="770.0" y="253.0" text-anchor="middle">B</text><rect x="789.4" y="237.0" width="174.4" height="24" fill="#0b5f5a"/><text class="on" x="876.6" y="253.0" text-anchor="middle">B</text><rect x="963.8" y="237.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><text class="lab" x="0" y="292.0">Ventilator</text><text class="sub" x="0" y="305.0">1</text><line x1="150" x2="1080.0" y1="304.0" y2="304.0" stroke="#9fb1ae"/><rect x="150.0" y="280.0" width="96.9" height="24" fill="#e6e8f6" stroke="#4a4f9a" stroke-width="1.5"/><text class="dark" x="198.4" y="296.0" text-anchor="middle">for A</text><rect x="246.9" y="280.0" width="193.8" height="24" fill="#0b5f5a"/><text class="on" x="343.8" y="296.0" text-anchor="middle">A</text><text class="lab" x="0" y="335.0">Ambulance</text><text class="sub" x="0" y="348.0">unit 1 of 2</text><line x1="150" x2="1080.0" y1="347.0" y2="347.0" stroke="#9fb1ae"/><rect x="401.9" y="323.0" width="38.8" height="24" fill="#e6e8f6" stroke="#4a4f9a" stroke-width="1.5"/><text class="dark" x="421.2" y="339.0" text-anchor="middle">A</text><rect x="440.6" y="323.0" width="116.2" height="24" fill="#0b5f5a"/><text class="on" x="498.8" y="339.0" text-anchor="middle">A away</text><rect x="711.9" y="323.0" width="19.4" height="24" fill="#e6e8f6" stroke="#4a4f9a" stroke-width="1.5"/><rect x="731.2" y="323.0" width="116.2" height="24" fill="#0b5f5a"/><text class="on" x="789.4" y="339.0" text-anchor="middle">C away</text><rect x="944.4" y="323.0" width="19.4" height="24" fill="#e6e8f6" stroke="#4a4f9a" stroke-width="1.5"/><rect x="963.8" y="323.0" width="116.2" height="24" fill="#0b5f5a"/><text class="on" x="1021.9" y="339.0" text-anchor="middle">B away</text><text class="lab" x="0" y="378.0">Ambulance</text><text class="sub" x="0" y="391.0">unit 2 of 2</text><line x1="150" x2="1080.0" y1="390.0" y2="390.0" stroke="#9fb1ae"/><text class="grp" x="0" y="431">Staff drawn (measured; bar height is the share of those present)</text><line x1="0" x2="1100" y1="436" y2="436" stroke="#153438"/><text class="lab" x="0" y="457.0">Nurse</text><text class="sub" x="0" y="470.0">1 present</text><line x1="150" x2="1080.0" y1="469.0" y2="469.0" stroke="#9fb1ae"/><rect x="246.9" y="445.0" width="193.8" height="24.0" fill="#0b5f5a"/><rect x="556.9" y="457.0" width="155.0" height="12.0" fill="#0b5f5a"/><rect x="711.9" y="445.0" width="9.7" height="24.0" fill="#0b5f5a"/><rect x="721.6" y="457.0" width="9.7" height="12.0" fill="#0b5f5a"/><rect x="789.4" y="457.0" width="155.0" height="12.0" fill="#0b5f5a"/><rect x="944.4" y="445.0" width="9.7" height="24.0" fill="#0b5f5a"/><rect x="954.1" y="457.0" width="9.7" height="12.0" fill="#0b5f5a"/><text class="lab" x="0" y="500.0">Doctor</text><text class="sub" x="0" y="513.0">1 present</text><line x1="150" x2="1080.0" y1="512.0" y2="512.0" stroke="#9fb1ae"/><rect x="246.9" y="506.0" width="155.0" height="6.0" fill="#0b5f5a"/><rect x="401.9" y="500.0" width="29.1" height="12.0" fill="#0b5f5a"/><rect x="430.9" y="506.0" width="9.7" height="6.0" fill="#0b5f5a"/></svg></div>
+<p class="note">Blocked and Off do not occur in this run. Which ambulance of the two took each trip is a drawing convention: the record counts units held, not which unit. The table is recorded as free while it waits on a bay (ruling R8); the dotted mark is derived from the record's own lines saying what each waiting casualty was short of.</p>
+
+<h3>Selected: table, minutes 180 to 480 · why it stood free</h3>
+<div class="path">
+<div class="b blockd"><b>ITU bay: none free</b><small>1 of 1 held by A: working to 450, turnaround to 480</small></div><div class="arrow">→</div>
+<div class="b"><b>Table and team: free, unusable</b><small>Surgery does not start until a bay is reserved. Table 300 min, team 330 min</small></div><div class="arrow">→</div>
+<div class="b"><b>C (T1) and B (T2) wait</b><small>C asked at 60, B at 30. At 480 the bay goes to C, the more urgent; B waits on</small></div>
+</div>
+<p class="note">Second chain in this run: bay held by C to 930 → table free 660 to 930 (270 min) → B waits to 930.</p>
+
+<h3>Ledger: unit-minutes by resource and state</h3>
+<div class="scroll"><table>
+<tr><th class="l">Resource</th><th>Have</th><th>Working</th><th>Blocked</th><th>Reserved</th><th>Turnaround</th><th>Off</th><th>Free</th><th>Total<small>= have × 1,440</small></th><th>Held<small>share</small></th><th>Free but wanted<small>part of Free</small></th></tr>
+<tr><td class="l">Table</td><td>1</td><td>360</td><td class="z">0</td><td class="z">0</td><td>90</td><td class="z">0</td><td>990</td><td>1,440</td><td>31%</td><td class="chg">570<small>wants bay</small></td></tr>
+<tr><td class="l">Surgical team</td><td>1</td><td>360</td><td class="z">0</td><td class="z">0</td><td class="z">0</td><td class="z">0</td><td>1,080</td><td>1,440</td><td>25%</td><td class="chg">630<small>wants bay, table</small></td></tr>
+<tr><td class="l">ITU bay</td><td>1</td><td>840</td><td class="z">0</td><td>360</td><td>90</td><td class="z">0</td><td>150</td><td>1,440</td><td>90%</td><td class="z">0</td></tr>
+<tr><td class="l">Ventilator</td><td>1</td><td>300</td><td class="z">0</td><td>150</td><td class="z">0</td><td class="z">0</td><td>990</td><td>1,440</td><td>31%</td><td class="z">0</td></tr>
+<tr><td class="l">Ambulance</td><td>2</td><td>540</td><td class="z">0</td><td>120</td><td class="z">0</td><td class="z">0</td><td>2,220</td><td>2,880</td><td>23%</td><td class="z">0</td></tr>
+<tr class="tot"><td class="l">Check</td><td colspan="10" class="l">Every row: working + blocked + reserved + turnaround + off + free = have × run length. All five rows balance.</td></tr>
+</table></div>
+<p class="note">A free share is an average, not a reserve: the same resource may have been full for hours. The run length is set by the last event (here an ambulance returning), so shares fall if the run is read for longer.</p>
+
+<div class="two">
+<div><h3>What waiting casualties were short of</h3>
+<div class="scroll"><table>
+<tr><th class="l">Short of</th><th>Casualty-minutes</th><th>Of 1,320 waited</th></tr>
+<tr><td class="l">ITU bay</td><td>1,320</td><td>100%</td></tr>
+<tr><td class="l">Table</td><td>450</td><td>34%</td></tr>
+<tr><td class="l">Surgical team</td><td>360</td><td>27%</td></tr>
+<tr><td class="l">Ventilator, ambulance</td><td class="z">0</td><td class="z">0%</td></tr>
+</table></div>
+<p class="note">A wait can be short of several things at once, so the rows do not sum. Waits: C 420, B 900. Shown as flow, not as a clinical result.</p></div>
+<div><h3>Staff: measured, never limiting</h3>
+<div class="scroll"><table>
+<tr><th class="l">Staff</th><th>Present</th><th>Drawn<small>person-minutes</small></th><th>Peak drawn</th><th>Shortfall</th></tr>
+<tr><td class="l">Nurse</td><td>1</td><td>585</td><td>1.0</td><td>none</td></tr>
+<tr><td class="l">Doctor</td><td>1</td><td>86</td><td>0.5</td><td>none</td></tr>
+<tr><td class="l">Surgical team</td><td>1</td><td>360</td><td>1</td><td>none</td></tr>
+</table></div>
+<p class="note">Where the draw exceeds those present, the shortfall prints here by resource and the run continues.</p></div>
+</div>
+
+<h3>What was assumed</h3>
+<ul class="plain dim">
+<li>Queue: most needed first, then time of asking. Nobody displaced; a reservation stands.</li>
+<li>Surgery does not start until an ITU bay is reserved. Fit to move 240 min after surgery <span class="src">P</span>. One patient per ambulance trip.</li>
+<li>Figures marked <span class="src">P</span> are planner placeholders with no source; <span class="src">M</span> and <span class="src">N</span> carry one. Run record 01_110 · 42 events · engine version shown here.</li>
+</ul>
+</div>
+</section>
+
+<!-- ============================================================ LAYDOWN -->
+<section class="screen" id="laydown">
+<div class="screenhead"><span class="no">Screen 2 · Laydown</span><h2>Design the facility</h2><span class="dim">The planner sets every figure. The tool sets none.</span></div>
+<div class="nav"><span>Read</span><span class="here">Laydown</span><span>Casualties</span><span>Compare</span><span class="run">Run ▸</span></div>
+<div class="sheet">
+<p><span class="btn ghost">Open laydown (.toml)</span><span class="btn ghost">Save laydown (.toml)</span><span class="btn ghost">Duplicate as…</span> <span class="dim">Name</span> <span class="in t">1/1/0</span></p>
+
+<h3>Places</h3>
+<div class="scroll"><table>
+<tr><th class="l">Kind</th><th class="l">Called</th><th>Count</th><th>Turnaround<small>min</small></th><th class="l">Also gives care for</th><th class="l">Own figures</th><th></th></tr>
+<tr><td class="l"><span class="sel">Theatre table</span></td><td class="l"><span class="in t">table</span></td><td><span class="in">1</span></td><td><span class="in">30</span> <span class="src">P</span></td><td class="l dim">none</td><td class="l dim">none</td><td class="dim">remove</td></tr>
+<tr><td class="l"><span class="sel">Critical care bay</span></td><td class="l"><span class="in t">itu bay</span></td><td><span class="in bad">0</span></td><td><span class="in">30</span> <span class="src">P</span></td><td class="l"><span class="sel">ward</span></td><td class="l">ventilators <span class="in">1</span></td><td class="dim">remove</td></tr>
+<tr><td class="l dim" colspan="7">+ Add a place <span class="dim">(kinds offered are those the engine's facility table lists: theatre table, critical care bay, ward bed, resuscitation bay…)</span></td></tr>
+</table></div>
+<div class="band warn"><b>ITU bay, count:</b> a critical care module needs at least 1 bay. You wrote 0. <span class="dim">Nothing runs until this is put right. The tool will not choose a number.</span></div>
+
+<h3>Teams and staff</h3>
+<div class="scroll"><table>
+<tr><th class="l">Staff</th><th class="l">Belongs to</th><th>Present</th><th class="l">Patients to each</th><th class="l">How it counts</th></tr>
+<tr><td class="l">Surgical team</td><td class="l">table</td><td><span class="in">1</span></td><td class="l dim">one team, one table, indivisible</td><td class="l"><span class="lock">limits</span></td></tr>
+<tr><td class="l">Nurse</td><td class="l">itu bay</td><td><span class="in">1</span></td><td class="l">ventilated <span class="in">1</span> · not ventilated <span class="in">2</span> <span class="src">P</span></td><td class="l"><span class="lock">measured</span></td></tr>
+<tr><td class="l">Doctor</td><td class="l">itu bay</td><td><span class="in">1</span></td><td class="l">cover <span class="in">4</span> · packaging <span class="in">2</span> <span class="src">P</span></td><td class="l"><span class="lock">measured</span></td></tr>
+</table></div>
+<p class="note">Measured staff never hold a casualty back in the standard run; their draw and any shortfall are printed. A ratio must divide 60 exactly, because staff time is drawn in sixtieths.</p>
+
+<h3>Platforms</h3>
+<div class="scroll"><table>
+<tr><th class="l">Called</th><th>Count</th><th>Ready from<small>min</small></th><th>Round trip<small>min</small></th><th class="l">Carries, per trip</th></tr>
+<tr><td class="l"><span class="in t">ambulance</span></td><td><span class="in">2</span></td><td><span class="in">0</span></td><td><span class="in">180</span> <span class="src">P</span></td><td class="l">critical care <span class="in">1</span> · stretcher <span class="in">2</span></td></tr>
+</table></div>
+
+<h3>Pathway through this laydown <span class="lock">read from the route table · not edited here</span></h3>
+<div class="path">
+<div class="b"><b>Arrive</b><small>already resuscitated</small></div><div class="arrow">→</div>
+<div class="b"><b>Surgery</b><small>holds table + surgical team; reserves an ITU bay first</small></div><div class="arrow">→</div>
+<div class="b"><b>Post-operative care</b><small>in the ITU bay; a ward-level patient is held there too (stands in)</small></div><div class="arrow">→</div>
+<div class="b"><b>Fit to move, packaged</b><small>after <span class="in">240</span> min <span class="src">P</span>; reserves an ambulance</small></div><div class="arrow">→</div>
+<div class="b"><b>Leaves</b><small>bay and table reset; ambulance away for its round trip</small></div>
+</div>
+<p class="note">The planner chooses places, counts, figures and which place stands in for which. The order of steps and the rules between them (surgery reserves a bay; most needed first; nobody displaced) are fixed building blocks with a hand case behind each. A route written by hand can be opened as a file; it is then marked “custom route” on every screen.</p>
+
+<h3>Other messages this screen can give, in the planner's words</h3>
+<div class="scroll"><table>
+<tr><th class="l">The engine's refusal</th><th class="l">What the planner reads</th></tr>
+<tr><td class="l"><code>Non-integral points for nurse_not_ventilated</code></td><td class="l wrapc">ITU bay, patients to each nurse (not ventilated): must divide 60 exactly. Use 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60. You wrote 7.</td></tr>
+<tr><td class="l"><code>no supported post-op place</code></td><td class="l wrapc">Casualty B needs ward care after surgery. This laydown has no ward and no place set to give ward care. Add one, or set a place to “also give care for: ward”.</td></tr>
+<tr><td class="l"><code>no suitable transport</code></td><td class="l wrapc">Casualty A leaves needing a critical care place. The ambulance carries none.</td></tr>
+<tr><td class="l"><code>Duplicate module kind</code></td><td class="l wrapc">Two separately staffed ITUs are not supported yet. Put all bays in one row and raise its count.</td></tr>
+</table></div>
+<p class="note">Each message names the row and field, says what the model needs, and repeats what was written. It states what is missing; where a remedy is given it lists every option the model accepts and prefers none.</p>
+</div>
+</section>
+
+<!-- ============================================================ CASUALTIES -->
+<section class="screen" id="casualties">
+<div class="screenhead"><span class="no">Screen 3 · Casualties</span><h2>What is played against it</h2><span class="dim">A written list, or a generated stream with its seed shown.</span></div>
+<div class="nav"><span>Read</span><span>Laydown</span><span class="here">Casualties</span><span>Compare</span><span class="run">Run ▸</span></div>
+<div class="sheet">
+<p><span class="btn pri">Written list</span><span class="btn">Generated stream</span><span class="btn ghost">Open (.toml)</span><span class="btn ghost">Save (.toml)</span></p>
+<div class="strip scroll"><svg viewBox="0 0 700 64" role="img" aria-label="Arrivals over time by priority">
+<text class="sub" x="0" y="20">T1</text><text class="sub" x="0" y="40">T2</text>
+<line x1="30" x2="690" y1="16" y2="16" stroke="#d4dedb"/><line x1="30" x2="690" y1="36" y2="36" stroke="#d4dedb"/>
+<rect x="30" y="8" width="3" height="16" fill="#153438"/><text class="dark" x="37" y="13">A</text>
+<rect x="250" y="8" width="3" height="16" fill="#153438"/><text class="dark" x="257" y="13">C</text>
+<rect x="140" y="28" width="3" height="16" fill="#153438"/><text class="dark" x="147" y="33">B</text>
+<text class="sub" x="30" y="58">0</text><text class="sub" x="140" y="58" text-anchor="middle">30</text><text class="sub" x="250" y="58" text-anchor="middle">60</text><text class="sub" x="690" y="58" text-anchor="end">180 min</text>
+</svg></div>
+<div class="scroll"><table>
+<tr><th class="l">Id</th><th class="l">Type</th><th>Arrives<small>min</small></th><th class="l">Priority</th><th>Surgery<small>min</small></th><th class="l">Ventilated after</th><th>Critical care need<small>min</small></th><th>Ward need<small>min</small></th><th>Packaging<small>min</small></th><th>Handover<small>min</small></th></tr>
+<tr><td class="l">A</td><td class="l">D1 blast polytrauma</td><td>0</td><td class="l">T1</td><td>150 <span class="src">M</span></td><td class="l">yes <span class="src">P</span></td><td>5,760 <span class="src">M</span></td><td>8,640 <span class="src">M</span></td><td>45 <span class="src">P</span></td><td>15 <span class="src">P</span></td></tr>
+<tr><td class="l">B</td><td class="l">D3 limb gunshot wound</td><td>30</td><td class="l">T2</td><td>60 <span class="src">M</span></td><td class="l">no</td><td>0</td><td>4,320 <span class="src">M</span></td><td>15 <span class="src">P</span></td><td>15 <span class="src">P</span></td></tr>
+<tr><td class="l">C</td><td class="l">D1 blast polytrauma</td><td>60</td><td class="l">T1</td><td>150 <span class="src">M</span></td><td class="l">no <span class="src">P</span></td><td>5,760 <span class="src">M</span></td><td>8,640 <span class="src">M</span></td><td>15 <span class="src">P</span></td><td>15 <span class="src">P</span></td></tr>
+</table></div>
+<p class="note">3 casualties over 60 minutes: 2 T1, 1 T2. Every draw is fixed. A type name labels a row of durations and needs; it carries no clinical meaning in this model.</p>
+<h3>Generated stream (second mode)</h3>
+<p>Rate <span class="in">6</span> a day · for <span class="in">3</span> days · mix T1 <span class="in">30</span>% T2 <span class="in">50</span>% T3 <span class="in">20</span>% · seed <span class="in">2026</span> <span class="btn ghost">Draw</span></p>
+<p class="note">After drawing, the same strip and table show exactly what will be played, with realised counts beside what was asked (“asked 30% T1, drew 5 of 18, 28%”). The drawn list is saved with the run, so a run is repeatable without the generator.</p>
+</div>
+</section>
+
+<!-- ============================================================ COMPARE -->
+<section class="screen" id="compare">
+<div class="screenhead"><span class="no">Screen 4 · Compare</span><h2>Two designs, one casualty list</h2><span class="dim">Differences are stated; no design is preferred.</span></div>
+<div class="nav"><span>Read</span><span>Laydown</span><span>Casualties</span><span class="here">Compare</span><span class="run">Both runs current</span></div>
+<div class="sheet">
+<div class="band plain"><b>Same casualties.</b> Both designs were played against the written list “01_110 three surgical” (3 casualties, identical list). Synthetic flow in a model; each run is valid up to saturation and neither exceeded capacity.</div>
+<h3>What differs between the designs</h3>
+<div class="scroll"><table>
+<tr><th class="l">Figure</th><th>A · 1/1/0</th><th>B · two bays</th></tr>
+<tr><td class="l">ITU bay, count</td><td>1</td><td class="chg">2</td></tr>
+<tr><td class="l">Nurse, present</td><td>1</td><td class="chg">2</td></tr>
+<tr><td class="l dim">All other figures</td><td class="dim" colspan="2" style="text-align:center">identical</td></tr>
+</table></div>
+<p class="note">Two figures differ, so a difference below cannot be put down to the bay alone.</p>
+
+<h3>Same time axis</h3>
+<div class="key"><span><svg width="26" height="14" viewBox="0 0 26 14"><rect x="1" y="1" width="24" height="12" fill="#0b5f5a"/></svg>Working</span><span><svg width="26" height="14" viewBox="0 0 26 14"><rect x="1" y="1" width="24" height="12" fill="url(#p-block)" stroke="#7a2a10" stroke-width="1"/></svg>Blocked (occupied, cannot hand on)</span><span><svg width="26" height="14" viewBox="0 0 26 14"><rect x="1" y="1" width="24" height="12" fill="#e6e8f6" stroke="#4a4f9a" stroke-width="1.5"/></svg>Reserved</span><span><svg width="26" height="14" viewBox="0 0 26 14"><rect x="1" y="1" width="24" height="12" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/></svg>Turnaround</span><span><svg width="26" height="14" viewBox="0 0 26 14"><rect x="1" y="1" width="24" height="12" fill="url(#p-off)" stroke="#5c6b72" stroke-width="0.8"/></svg>Off</span><span><svg width="26" height="14" viewBox="0 0 26 14"><rect x="1" y="1" width="24" height="12" fill="url(#p-want)" stroke="#973519" stroke-width="1" stroke-dasharray="3 3"/></svg>Free, but wanted and unusable</span><span><svg width="26" height="14" viewBox="0 0 26 14"><line x1="1" x2="25" y1="13" y2="13" stroke="#9fb1ae"/></svg>Free</span></div>
+<div class="scroll chart"><svg viewBox="0 0 1100 429" role="img" aria-label="Two designs against the same three casualties"><line x1="150.0" x2="150.0" y1="18" y2="393" stroke="#d4dedb"/><text class="sub" x="150.0" y="407" text-anchor="middle">0</text><line x1="266.2" x2="266.2" y1="18" y2="393" stroke="#d4dedb"/><text class="sub" x="266.2" y="407" text-anchor="middle">180</text><line x1="382.5" x2="382.5" y1="18" y2="393" stroke="#d4dedb"/><text class="sub" x="382.5" y="407" text-anchor="middle">360</text><line x1="498.8" x2="498.8" y1="18" y2="393" stroke="#d4dedb"/><text class="sub" x="498.8" y="407" text-anchor="middle">540</text><line x1="615.0" x2="615.0" y1="18" y2="393" stroke="#d4dedb"/><text class="sub" x="615.0" y="407" text-anchor="middle">720</text><line x1="731.2" x2="731.2" y1="18" y2="393" stroke="#d4dedb"/><text class="sub" x="731.2" y="407" text-anchor="middle">900</text><line x1="847.5" x2="847.5" y1="18" y2="393" stroke="#d4dedb"/><text class="sub" x="847.5" y="407" text-anchor="middle">1,080</text><line x1="963.8" x2="963.8" y1="18" y2="393" stroke="#d4dedb"/><text class="sub" x="963.8" y="407" text-anchor="middle">1,260</text><line x1="1080.0" x2="1080.0" y1="18" y2="393" stroke="#d4dedb"/><text class="sub" x="1080.0" y="407" text-anchor="middle">1,440</text><text class="sub" x="1080.0" y="423" text-anchor="end">minutes since the first arrival</text><text class="grp" x="0" y="32">Design A: 1/1/0, one ITU bay, one nurse</text><line x1="0" x2="1100" y1="37" y2="37" stroke="#153438"/><text class="lab" x="0" y="57.0">C waits</text><line x1="150" x2="1080.0" y1="60.0" y2="60.0" stroke="#9fb1ae"/><rect x="188.8" y="46.0" width="271.2" height="14" fill="#fff" stroke="#153438" stroke-width="1.2"/><text class="dark" x="324.4" y="57.0" text-anchor="middle">420</text><text class="lab" x="0" y="80.0">B waits</text><line x1="150" x2="1080.0" y1="83.0" y2="83.0" stroke="#9fb1ae"/><rect x="169.4" y="69.0" width="581.2" height="14" fill="#fff" stroke="#153438" stroke-width="1.2"/><text class="dark" x="460.0" y="80.0" text-anchor="middle">900</text><text class="lab" x="0" y="104.0">Table</text><text class="sub" x="0" y="117.0">1</text><line x1="150" x2="1080.0" y1="116.0" y2="116.0" stroke="#9fb1ae"/><rect x="150.0" y="92.0" width="96.9" height="24" fill="#0b5f5a"/><text class="on" x="198.4" y="108.0" text-anchor="middle">A</text><rect x="246.9" y="92.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><rect x="460.0" y="92.0" width="96.9" height="24" fill="#0b5f5a"/><text class="on" x="508.4" y="108.0" text-anchor="middle">C</text><rect x="556.9" y="92.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><rect x="750.6" y="92.0" width="38.8" height="24" fill="#0b5f5a"/><text class="on" x="770.0" y="108.0" text-anchor="middle">B</text><rect x="789.4" y="92.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><rect x="266.2" y="92.0" width="193.8" height="24" fill="url(#p-want)" stroke="#973519" stroke-width="1" stroke-dasharray="3 3"/><rect x="306.6" y="97.0" width="113" height="14" fill="#fff" opacity=".88"/><text class="dark" x="363.1" y="108.0" text-anchor="middle">idle, wants bay</text><rect x="576.2" y="92.0" width="174.4" height="24" fill="url(#p-want)" stroke="#973519" stroke-width="1" stroke-dasharray="3 3"/><rect x="606.9" y="97.0" width="113" height="14" fill="#fff" opacity=".88"/><text class="dark" x="663.4" y="108.0" text-anchor="middle">idle, wants bay</text><text class="lab" x="0" y="147.0">ITU bay</text><text class="sub" x="0" y="160.0">1</text><line x1="150" x2="1080.0" y1="159.0" y2="159.0" stroke="#9fb1ae"/><rect x="150.0" y="135.0" width="96.9" height="24" fill="#e6e8f6" stroke="#4a4f9a" stroke-width="1.5"/><text class="dark" x="198.4" y="151.0" text-anchor="middle">for A</text><rect x="246.9" y="135.0" width="193.8" height="24" fill="#0b5f5a"/><text class="on" x="343.8" y="151.0" text-anchor="middle">A</text><rect x="440.6" y="135.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><rect x="460.0" y="135.0" width="96.9" height="24" fill="#e6e8f6" stroke="#4a4f9a" stroke-width="1.5"/><text class="dark" x="508.4" y="151.0" text-anchor="middle">for C</text><rect x="556.9" y="135.0" width="174.4" height="24" fill="#0b5f5a"/><text class="on" x="644.1" y="151.0" text-anchor="middle">C</text><rect x="731.2" y="135.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><rect x="750.6" y="135.0" width="38.8" height="24" fill="#e6e8f6" stroke="#4a4f9a" stroke-width="1.5"/><text class="dark" x="770.0" y="151.0" text-anchor="middle">B</text><rect x="789.4" y="135.0" width="174.4" height="24" fill="#0b5f5a"/><text class="on" x="876.6" y="151.0" text-anchor="middle">B</text><rect x="963.8" y="135.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><text class="grp" x="0" y="200">Design B: as A with two ITU bays and two nurses</text><line x1="0" x2="1100" y1="205" y2="205" stroke="#153438"/><text class="lab" x="0" y="225.0">C waits</text><line x1="150" x2="1080.0" y1="228.0" y2="228.0" stroke="#9fb1ae"/><rect x="188.8" y="214.0" width="77.5" height="14" fill="#fff" stroke="#153438" stroke-width="1.2"/><text class="dark" x="227.5" y="225.0" text-anchor="middle">120</text><text class="lab" x="0" y="248.0">B waits</text><line x1="150" x2="1080.0" y1="251.0" y2="251.0" stroke="#9fb1ae"/><rect x="169.4" y="237.0" width="290.6" height="14" fill="#fff" stroke="#153438" stroke-width="1.2"/><text class="dark" x="314.7" y="248.0" text-anchor="middle">450</text><text class="lab" x="0" y="272.0">Table</text><text class="sub" x="0" y="285.0">1</text><line x1="150" x2="1080.0" y1="284.0" y2="284.0" stroke="#9fb1ae"/><rect x="150.0" y="260.0" width="96.9" height="24" fill="#0b5f5a"/><text class="on" x="198.4" y="276.0" text-anchor="middle">A</text><rect x="246.9" y="260.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><rect x="266.2" y="260.0" width="96.9" height="24" fill="#0b5f5a"/><text class="on" x="314.7" y="276.0" text-anchor="middle">C</text><rect x="363.1" y="260.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><rect x="382.5" y="260.0" width="77.5" height="24" fill="url(#p-want)" stroke="#973519" stroke-width="1" stroke-dasharray="3 3"/><rect x="385.8" y="265.0" width="71" height="14" fill="#fff" opacity=".88"/><text class="dark" x="421.2" y="276.0" text-anchor="middle">wants bay</text><rect x="460.0" y="260.0" width="38.8" height="24" fill="#0b5f5a"/><text class="on" x="479.4" y="276.0" text-anchor="middle">B</text><rect x="498.8" y="260.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><text class="lab" x="0" y="315.0">ITU bay</text><text class="sub" x="0" y="328.0">unit 1 of 2</text><line x1="150" x2="1080.0" y1="327.0" y2="327.0" stroke="#9fb1ae"/><rect x="150.0" y="303.0" width="96.9" height="24" fill="#e6e8f6" stroke="#4a4f9a" stroke-width="1.5"/><text class="dark" x="198.4" y="319.0" text-anchor="middle">for A</text><rect x="246.9" y="303.0" width="193.8" height="24" fill="#0b5f5a"/><text class="on" x="343.8" y="319.0" text-anchor="middle">A</text><rect x="440.6" y="303.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><rect x="460.0" y="303.0" width="38.8" height="24" fill="#e6e8f6" stroke="#4a4f9a" stroke-width="1.5"/><text class="dark" x="479.4" y="319.0" text-anchor="middle">B</text><rect x="498.8" y="303.0" width="174.4" height="24" fill="#0b5f5a"/><text class="on" x="585.9" y="319.0" text-anchor="middle">B</text><rect x="673.1" y="303.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><text class="lab" x="0" y="358.0">ITU bay</text><text class="sub" x="0" y="371.0">unit 2 of 2</text><line x1="150" x2="1080.0" y1="370.0" y2="370.0" stroke="#9fb1ae"/><rect x="169.4" y="346.0" width="96.9" height="24" fill="url(#p-want)" stroke="#973519" stroke-width="1" stroke-dasharray="3 3"/><rect x="175.3" y="351.0" width="85" height="14" fill="#fff" opacity=".88"/><text class="dark" x="217.8" y="362.0" text-anchor="middle">wants table</text><rect x="266.2" y="346.0" width="96.9" height="24" fill="#e6e8f6" stroke="#4a4f9a" stroke-width="1.5"/><text class="dark" x="314.7" y="362.0" text-anchor="middle">for C</text><rect x="363.1" y="346.0" width="174.4" height="24" fill="#0b5f5a"/><text class="on" x="450.3" y="362.0" text-anchor="middle">C</text><rect x="537.5" y="346.0" width="19.4" height="24" fill="url(#p-turn)" stroke="#8a6a1c" stroke-width="0.8"/><line x1="789.4" x2="789.4" y1="342.0" y2="374.0" stroke="#153438" stroke-width="1.5"/><text class="sub" x="795.4" y="362.0">run ends 990</text></svg></div>
+
+<h3>Difference ledger: unit-minutes</h3>
+<div class="scroll"><table>
+<tr><th class="l">Resource</th><th class="l">Measure</th><th>A</th><th>B</th><th>B − A</th></tr>
+<tr><td class="l">Table</td><td class="l">Working</td><td>360</td><td>360</td><td class="z">0</td></tr>
+<tr><td class="l"></td><td class="l">Free but wanted (wants bay)</td><td>570</td><td>120</td><td class="chg">−450</td></tr>
+<tr><td class="l">Surgical team</td><td class="l">Free but wanted</td><td>630</td><td>180</td><td class="chg">−450</td></tr>
+<tr><td class="l">ITU bay</td><td class="l">Have</td><td>1</td><td>2</td><td class="chg">+1</td></tr>
+<tr><td class="l"></td><td class="l">Working + reserved + turnaround</td><td>1,290</td><td>1,290</td><td class="z">0</td></tr>
+<tr><td class="l"></td><td class="l">Free but wanted (wants table)</td><td>0</td><td>150</td><td class="chg">+150</td></tr>
+<tr><td class="l">Waiting</td><td class="l">Casualty-minutes short of a bay</td><td>1,320</td><td>300</td><td class="chg">−1,020</td></tr>
+<tr><td class="l"></td><td class="l">Casualty-minutes short of the table</td><td>450</td><td>450</td><td class="z">0</td></tr>
+<tr><td class="l"></td><td class="l">Casualty-minutes waited, all causes</td><td>1,320</td><td>570</td><td class="chg">−750</td></tr>
+<tr><td class="l">Nurse</td><td class="l">Peak drawn, of present</td><td>1.0 of 1</td><td>1.5 of 2</td><td>+0.5</td></tr>
+<tr><td class="l">Run</td><td class="l">Ended at minute</td><td>1,440</td><td>990</td><td class="chg">−450</td></tr>
+</table></div>
+<p class="note">Minutes are compared, not shares: the runs differ in length, so a share of one run is not a share of the other.</p>
+
+<h3>Three facts from the two records</h3>
+<div class="facts" style="grid-template-columns:repeat(3,1fr)">
+<div>With two bays and two nurses the table stood free-but-wanted for <b>120</b> minutes instead of <b>570</b>.</div>
+<div>Casualty-minutes short of a bay fell from <b>1,320</b> to <b>300</b>; short of the table stayed at <b>450</b>.</div>
+<div>The same bay work was done in both: <b>1,290</b> unit-minutes held. Design B has 150 bay-minutes free while a casualty waited for the table.</div>
+</div>
+<div class="refuse"><b>Not said here:</b> which design is better, whether the second bay is worth having, or what any casualty's wait means. The planner decides.</div>
+</div>
+</section>
+</div></body></html>

@@ -215,3 +215,51 @@ reference/               stand-in engine, throwaway benches and the concept docu
 
 - Commit per turn. Message: `turn(T03): built — evaluator clean, skeptic PASS`.
 - Report plainly: the evaluator's output verbatim, then what changed in plain words.
+
+## Rulings of 24 December 2026 (evening), and the planner app
+
+These follow a fresh design review; the papers are in `design/`. Where a paper and a ruling differ, the ruling stands.
+
+### Two words that must not be mixed
+
+- **Priority** (T1, T2, T3) says who goes first when two casualties want the same thing. It says nothing about which
+  kind of bed a casualty needs.
+- **Level of care** says which kind of place a casualty needs after surgery: critical care, enhanced care, or ward
+  care. A T2 may need surgery and enhanced care; a T1 may need only the ward. Screens, cases and messages name the
+  level of care when they mean the place, and the priority only when they mean the order.
+
+### Rulings
+
+R23. "Free but wanted" is shown. A unit that is free while a waiting casualty has asked for it, and lacks something
+   else, is marked so on the page and counted in the account as part of Free, so the states still sum. It is derived
+   from the record outside the engine; the engine records as R8 says. It is how a blocked chain is seen when R8 and
+   R10 leave the table recorded as free.
+R24. A planner may keep bays for the highest priority. A critical care module may carry a count of bays kept for
+   priority T1; a bay is given to any other priority only while more than that count stay free. The planner sets the
+   count; the default is nought, which changes nothing. The engine never looks at who is waiting to decide this, so
+   it is not the hold-back R22 withdrew. A T2 or T3 who needs a bay takes one of the bays not kept. Engine change,
+   own turn, own hand case; not built in the app turns.
+R25. Step down, never step up. Where a facility has a ward, a casualty needing ward care never takes a critical care
+   bay because the ward is full. A ward carries beds and surge places, both set by the planner; the engine sees one
+   pool and the page marks time above the bed count as surge. With ward and surge both full, a casualty fit to step
+   down stays in the bay, which shows as blocked. Where a facility has no ward (the 1/1/0), the bay holds every level
+   of care as it does today. Built with the ward turn.
+
+### The planner app (turns A1 to A6)
+
+- The app lives in `planner/`, with its tests in `planner/tests/` and its needs in `planner/requirements.txt`. An app
+  turn writes only there. It does not edit `engine/`, `data/`, `cases/`, `scripts/`, `tests/`, `turns.toml`,
+  `kit.toml` or `viewer/`; `viewer/` stays as it is because the kit's tests drive it.
+- The app calls the engine in-process and adds nothing to it. If a slice cannot be built without an engine change,
+  the builder stops and says which, as a line beginning "For the owner:".
+- No module in `planner/` is named `ledger` or `journal` (both names exist under `scripts/`).
+- Logic is importable and tested without Streamlit; pages are tested with `streamlit.testing.v1.AppTest`. One test
+  holds the account's identity on every pinned case in `cases/`: for each resource, the states sum to what the
+  facility has times the run length. The account is written as a sweep over time, so that a "short" column can be
+  added when staff are measured (R18).
+- The app never chooses, ranks or recommends a facility, states no clinical outcome and no time standard, labels
+  every figure as synthetic model output, and says plainly when a run locks or ends with casualties waiting.
+- The app never writes into `cases/`. Designs are saved under `designs/` and streams under `streams/`.
+- State is shown by fill and pattern together, never by colour alone. Lanes are pools, not individual beds, and the
+  page says so. Staff are drawn as load against those present, not as lanes.
+
