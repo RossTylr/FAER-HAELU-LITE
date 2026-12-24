@@ -183,7 +183,7 @@ class Teller:
         blocked, unusable = stuck(group), {}
         for who, during in group.items():
             for i in during:
-                unusable |= {(r, i): i.wanted[r][0] * i.length for r in i.unusable(who) if r in i.wanted}
+                unusable |= {(r, i): sum(i.wanted[r].values()) * i.length for r in i.unusable(who) if r in i.wanted}
         free = self.names.sort({r for r, _ in unusable})
         heads = [f"{self.names.all(blocked)}: blocked"] if blocked else []
         heads += [f"{self.names.all(free)}: free, unusable"] if free else []
@@ -239,6 +239,7 @@ class Teller:
         last, round_ = self.reading.intervals[-1], set()
         if self.reading.status != "locked":
             return ""
+        who = who & last.asks.keys()  # one of them who has been served since is short of nothing now
         for step in range(2 * len(last.asks)):
             who = {h for w in who for r in last.lacks(w) for h in last.held[r]}
             if not who or not who <= last.asks.keys():

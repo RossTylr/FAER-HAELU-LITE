@@ -34,7 +34,7 @@ def test_the_states_sum_to_what_the_facility_has_times_the_run(case):
 @pytest.mark.parametrize("case", PINNED)
 def test_free_but_wanted_and_waited_are_the_same_counted_a_minute_at_a_time(case):
     count = by_hand(case)
-    for figure in ("wanted", "waited", "held"):
+    for figure in ("wanted", "waited", "held", "wants"):
         assert {r: getattr(row, figure) for r, row in reading(case).rows.items()} == count[figure], figure
 
 

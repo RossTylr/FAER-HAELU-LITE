@@ -4,29 +4,43 @@ drawn comes from the modules beside this folder."""
 import pandas as pd
 import streamlit as st
 
-from planner import account, chain, charts, facts, run, words
+from planner import account, chain, charts, facts, run, store, words
+from planner.pages.shared import bullets, called, declined, in_hand, played, refused, tried
 from planner.words import number, plain
-
-OPENS_ON = "01_110"
-
-
-@st.cache_data(max_entries=64, show_spinner=False)
-def played(key: str, engine: str, _raw: dict) -> dict:
-    """One run for each plan key and engine. The key covers the facility, the casualties and every data table."""
-    return run.play(_raw)
-
-
-def bullets(lines: list[str]) -> str:
-    return "\n".join(f"- {plain(line)}" for line in lines)
 
 
 def table(rows: dict[str, dict], width: int, alt: str) -> None:
     """A ruled table, a row to each name: figures to the right with their thousands marked, a nought printed but greyed.
-    On a window narrower than width it scrolls sideways under its names."""
+    On a window narrower than width it scrolls sideways under its names. A column that has a figure larger than a table
+    can hold is given as text, so that every figure is told whole."""
     frame = pd.DataFrame.from_dict({plain(name): row for name, row in rows.items()}, orient="index")
     figures = list(frame.select_dtypes("number"))
+    for column in frame.columns.difference(figures):
+        frame[column] = [value if isinstance(value, str) else number(value) for value in frame[column]]
     st.table(frame.style.format(number, subset=figures).map(lambda n: "" if n else "color: #66797d", subset=figures),
              border="horizontal", width=width, alt=alt)
+
+
+def chosen() -> None:
+    """Which laydown is played against which casualties; and a hand case's two put in hand together. That box goes back
+    to blank, so it never says that the case is what is shown."""
+    now = store.hand()
+    laydown, casualties, case = st.columns(3)
+    with laydown:
+        in_hand("Laydown", [*now.laydowns], now.laydown, "read/laydown", lambda name: store.choose(laydown=name),
+                lambda name: called(now.laydowns[name]))
+    with casualties:
+        in_hand("Casualties", [*now.lists], now.casualties, "read/casualties",
+                lambda name: store.choose(casualties=name))
+
+    def opened() -> None:
+        name, st.session_state["read/case"] = st.session_state["read/case"], None
+        if name:
+            tried("case", store.open_case, name)
+
+    case.selectbox("Open a hand case", run.cases(), index=None, key="read/case", on_change=opened,
+                   placeholder="its laydown and its casualties together")
+    declined("case")
 
 
 def told(teller: chain.Teller) -> None:
@@ -40,20 +54,19 @@ def told(teller: chain.Teller) -> None:
 
 def key_to_states(reading: account.Reading) -> None:
     """Every state, always, with those this run does not have said to be so."""
-    total = {s: sum(row.states[s] for row in reading.rows.values()) for s in account.STATES}
-    total["wanted"] = sum(row.wanted for row in reading.rows.values())
     means = words.STATES | {"wanted": words.WANTED_MEANS}
     items = "".join(f'<span>{charts.swatch(s)} <b>{words.WANTED if s == "wanted" else s}</b>: {means[s]}'
-                    f'{"" if total[s] else " <i>(none in this run)</i>"}</span>' for s in [*account.STATES, "wanted"])
+                    f'{"" if s in reading.stood else " <i>(none in this run)</i>"}</span>'
+                    for s in [*account.STATES, "wanted"])
     st.html("<style>.states{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;line-height:1.35}"
             ".states img{display:inline;vertical-align:-3px;margin-right:4px}</style>"
             f'<div class="states">{items}</div>')
 
 
-def drawn(case: str, teller: chain.Teller, found: list[chain.Stretch]) -> None:
+def drawn(title: str, teller: chain.Teller, found: list[chain.Stretch]) -> None:
     """The lanes, the list of stretches, and the chain behind the one chosen. A click on the chart sets the list."""
     reading, names = teller.reading, teller.names
-    chosen, clicked = f"stretch/{case}", f"lanes/{case}"
+    chosen, clicked = f"stretch/{title}", f"lanes/{title}"
     by = {s.id: s for s in found}
     if found and st.session_state.get(chosen) not in by:
         st.session_state[chosen] = chain.opening(reading, found).id
@@ -67,7 +80,6 @@ def drawn(case: str, teller: chain.Teller, found: list[chain.Stretch]) -> None:
         elif points:
             st.toast("Nobody was held up there, so the stretch shown is the one shown before.")
 
-    title = f"{case}, {reading.record['input']['facility']['name']}"
     st.plotly_chart(charts.lanes(reading, names, title, shown), theme=None, key=clicked, on_select=pick,
                     selection_mode="points", config=dict(displaylogo=False), alt=charts.described(reading, names))
     st.caption("A lane is a pool, not a bed or a vehicle: the record says how many units are held and by whom, never "
@@ -97,9 +109,7 @@ def tabled(teller: chain.Teller) -> None:
            for name, row in things.items()}, 1000, "Unit-minutes of each place and thing in each state")
     st.caption(f"Checked for every resource, staff included: {' + '.join(account.STATES)} = have × {number(end)} "
                "minutes, the length of the run.")
-    wanted = [f"{names.of(r)}, {names.minutes(r, row.wanted)}, for want of {facts.because(names, r, row.wants)}"
-              for r, row in reading.rows.items() if row.wanted]
-    st.markdown(f"Free but wanted is part of free: {plain('; '.join(wanted) or 'none in this run')}.")
+    st.markdown(f"Free but wanted is part of free: {plain(facts.idle(reading, names))}.")
     waited = sum(w.end - w.start for w in reading.waits)
     st.subheader("What waiting casualties were short of")
     measured = f"casualty-minutes, of {number(waited)} waited"
@@ -129,30 +139,28 @@ def staffed(teller: chain.Teller, title: str) -> None:
 def page() -> None:
     st.title("What each resource did")
     st.markdown(f"**Synthetic flow in a model.** {words.SYNTHETIC} {words.SATURATION}")
-    names = run.cases()
-    case = st.selectbox("Case", names, index=names.index(OPENS_ON), key="case")
-    try:
-        raw = run.load(case)
-        record, have = played(run.key(raw), run.ENGINE, raw), run.capacities(raw)
-    except run.Refused as said:
-        st.warning("The engine does not play this case as it is written, so there is no run to read. It said:")
-        st.code(str(said), language=None)
+    chosen()
+    raw, record, refusal = played()
+    if refusal:
+        refused(refusal)
         return
     try:
-        reading = account.read(record, have)
+        reading = account.read(record, run.capacities(raw))
     except account.Unbalanced as said:
         st.error(f"**The account of this run does not add up, so none of its figures are shown.** {plain(said)}")
         return
+    one = store.laydown()
+    title = f"laydown {called(one)} against casualties {store.casualties().name}"
     teller = chain.Teller(reading, words.names(run.pools(), raw["facility"]))
     told(teller)
     st.markdown(bullets(facts.facts(reading, teller.names)))
     st.subheader("The run, minute by minute")
     key_to_states(reading)
-    drawn(case, teller, chain.stretches(reading, teller.names))
+    drawn(title, teller, chain.stretches(reading, teller.names))
     tabled(teller)
-    staffed(teller, f"{case}, {raw['facility']['name']}")
+    staffed(teller, title)
     st.subheader("What was assumed")
-    st.markdown(bullets(facts.assumptions(reading, teller.names, run.assumed(case), run.ENGINE)))
+    st.markdown(bullets(facts.assumptions(reading, teller.names, store.assumed(), run.ENGINE)))
 
 
 page()

@@ -39,7 +39,7 @@ class Interval:
     end: int
     held: dict[str, dict[str, tuple[str, int]]]  # by resource and holder: the state it is held in, and the units
     free: dict[str, int]  # by resource: the units nobody holds
-    asks: dict[str, str]  # by waiting casualty: the line of the request it waits in
+    asks: dict[str, str]  # by waiting casualty, in the order the queue serves them: the line of the request it waits in
     short: dict[str, dict[str, tuple[int, int]]]  # by line, each resource it is short of: units asked for, units free
 
     @property
@@ -56,15 +56,16 @@ class Interval:
         return bill(self.asks[who]).keys() - self.lacks(who).keys()
 
     @cached_property
-    def wanted(self) -> dict[str, tuple[int, frozenset[str]]]:
-        """Free but wanted (ruling R23), by resource: the free units, up to those asked for by waiting casualties whose
-        request is not short of it and is short of something else; and everything else those requests are short of."""
-        units, lacks = Counter(), defaultdict(set)
+    def wanted(self) -> dict[str, dict[frozenset[str], int]]:
+        """Free but wanted (ruling R23), by resource: its free units, handed out in the order the queue serves to the
+        waiting casualties whose request asks for it, is not short of it and is short of something else. They are
+        counted by what the casualty each unit would go to is short of."""
+        found = defaultdict(Counter)
         for who, line in self.asks.items():
-            for r in self.unusable(who):
-                units[r] += bill(line)[r]
-                lacks[r] |= self.lacks(who).keys()
-        return {r: (min(n, self.free[r]), frozenset(lacks[r])) for r, n in units.items() if min(n, self.free[r])}
+            for r in sorted(self.unusable(who)):
+                units = min(bill(line)[r], self.free[r] - found[r].total())
+                found[r][frozenset(self.lacks(who))] += units
+        return {r: dict(+shares) for r, shares in found.items() if +shares}
 
 
 @dataclass
@@ -72,8 +73,9 @@ class Standing:
     """What stands at one minute of the sweep, as the events so far leave it."""
 
     held: dict[str, dict[str, tuple[str, int]]]
-    asks: dict[str, str]
+    asks: dict[str, tuple[int, str]]  # by waiting casualty: the minute it asked, and the line
     short: dict[str, dict[str, tuple[int, int]]]
+    rank: dict[str, str]  # by casualty: what goes before the minute it asked in the queue's order, if anything does
 
     def write(self, e: dict) -> None:
         """One event of the record: what it says each request is short of, or what it changes hands and who asks."""
@@ -92,11 +94,11 @@ class Standing:
                 require(type(units) is int and units > 0, f"{r}, minute {e['t']}: {units} units held")
                 self.held[r][e["who"]] = (state, units)
         if e["take"]:
-            require(self.asks.pop(e["who"], None) == e["take"],
+            require(self.asks.pop(e["who"], (0, ""))[1] == e["take"],
                     f"minute {e['t']}: {e['who']} is given what it never asked for")
         if e["join"]:
             require(bill(e["join"]).keys() <= self.held.keys(), f"minute {e['t']}: {e['join']} is not in the facility")
-            self.asks[e["who"]] = e["join"]
+            self.asks[e["who"]] = e["t"], e["join"]
 
     def until(self, start: int, end: int, have: dict[str, int]) -> Interval:
         """These things as they stand from start to end. What each waiting request is short of, as the barriers say it,
@@ -105,11 +107,24 @@ class Standing:
         free = {r: n - sum(units for _, units in self.held[r].values()) for r, n in have.items()}
         for r, n in free.items():
             require(n >= 0, f"{r}, minute {start}: {have[r] - n} units held, and the facility has {have[r]}")
-        for line in set(self.asks.values()):
+        asks = {who: self.asks[who][1] for who in sorted(self.asks, key=self.turn)}
+        for line in set(asks.values()):
             lacks = {r: (n, free[r]) for r, n in bill(line).items() if n > free[r]}
             require(bool(lacks) and lacks == self.short.get(line),
                     f"minute {start}: the record does not say truly what {line} waits for")
-        return Interval(start, end, {r: dict(v) for r, v in self.held.items()}, free, dict(self.asks), dict(self.short))
+        return Interval(start, end, {r: dict(v) for r, v in self.held.items()}, free, asks, dict(self.short))
+
+    def turn(self, who: str) -> tuple[str, int, str]:
+        """Where a waiting casualty comes in the order the engine serves: its rank, the minute it asked, its id."""
+        return self.rank.get(who, ""), self.asks[who][0], who
+
+
+def ranks(record: dict) -> dict[str, str]:
+    """Each casualty's priority, if the facility's queue goes by it before the minute of asking; otherwise nothing."""
+    given = record.get("input")
+    if not given or given["facility"]["policy"]["queue"] != "priority_age":
+        return {}
+    return {c["id"]: c["priority"] for c in given["casualty"]}
 
 
 def sweep(record: dict, have: dict[str, int], window: int | None = None) -> list[Interval]:
@@ -121,7 +136,7 @@ def sweep(record: dict, have: dict[str, int], window: int | None = None) -> list
     stop = until if window is None else window
     require(stop >= until, f"the window ends at minute {stop}, before the run does at {until}")
     require(stop == until or record["state"]["status"] != "pending", f"the run is cut at minute {until}, still going")
-    now, out, standing = 0, [], Standing({r: {} for r in have}, {}, {})
+    now, out, standing = 0, [], Standing({r: {} for r in have}, {}, {}, ranks(record))
     for t, events in groupby(record["events"], key=lambda e: e["t"]):
         require(now <= t <= until, f"minute {t} is written out of order, or after the run's end")
         if t > now:
@@ -146,7 +161,7 @@ class Row:
     have: int  # units the facility has
     states: dict[str, int]  # unit-minutes in each of STATES; they sum to have x the window
     wanted: int  # the part of free in which a waiting casualty asked for it and was short of something else (R23)
-    wants: dict[str, int]  # of those, the unit-minutes in which such a casualty was short of each other resource
+    wants: dict[str, int]  # of those, the unit-minutes that would go to a casualty short of each other resource
     blocks: dict[str, int]  # of the blocked, the unit-minutes in which the casualty holding it was short of each other
     peak: int  # the most units held at any one minute
     waited: int  # the casualty-minutes waited short of it
@@ -170,9 +185,10 @@ def account(intervals: list[Interval], have: dict[str, int]) -> dict[str, Row]:
                 minutes[r][state] += units * i.length
                 if state == "blocked" and who in i.asks:
                     blocks[r].update(dict.fromkeys(i.lacks(who), units * i.length))
-        for r, (units, lacks) in i.wanted.items():
-            wanted[r] += units * i.length
-            wants[r].update(dict.fromkeys(lacks, units * i.length))
+        for r, shares in i.wanted.items():
+            for lacks, units in shares.items():
+                wanted[r] += units * i.length
+                wants[r].update(dict.fromkeys(lacks, units * i.length))
         for who in i.asks:
             waited.update(dict.fromkeys(i.lacks(who), i.length))
     window = intervals[-1].end
@@ -275,6 +291,14 @@ class Reading:
                 found[h.resource].append(hold)
             hold.append(h)
         return found
+
+    @cached_property
+    def stood(self) -> set[str]:
+        """Each state that any unit stood in at any time, how the run ends among it, and "wanted" if one stood free but
+        wanted. What begins in the run's last minute has no unit-minutes, and stood so all the same."""
+        held = {state for i in self.intervals for by in i.held.values() for state, _ in by.values()}
+        return (held | ({"free"} if any(any(i.free.values()) for i in self.intervals) else set())
+                | ({"wanted"} if any(i.wanted for i in self.intervals) else set()))
 
     @cached_property
     def priority(self) -> dict[str, str]:

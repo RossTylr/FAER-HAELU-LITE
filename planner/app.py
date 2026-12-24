@@ -13,4 +13,10 @@ if ROOT not in sys.path:  # Streamlit puts planner/ itself on the path; the pack
     sys.path.insert(0, ROOT)
 
 st.set_page_config(page_title="HAELU-lite planner", layout="wide")
-st.navigation([st.Page("pages/read.py", title="Read", default=True)], position="top").run()
+page = st.navigation([st.Page("pages/read.py", title="Read", default=True),
+                      st.Page("pages/laydown.py", title="Laydown")], position="top")
+asked = st.session_state.get("asked for")
+st.session_state["asked for"] = ""
+if asked:  # a page opened at its own address before this file had run sent the reader here: go on to it
+    st.switch_page(asked)
+page.run()

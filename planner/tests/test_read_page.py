@@ -12,34 +12,36 @@ from streamlit.testing.v1 import AppTest
 
 from planner import run, words
 from planner.facts import facts
-from planner.tests.support import LOCKED, PLAYED, by_hand, played, reading, stretches, teller
+from planner.tests.support import LOCKED, PLAYED, app, by_hand, go, played, quiet, reading, stretches, teller, text
 from planner.words import plain
 
 
 def opened(case: str = "", **state: str) -> AppTest:
-    at = AppTest.from_file(str(run.ROOT / "planner" / "app.py"), default_timeout=30)
-    for key, value in state.items():
-        at.session_state[key] = value
-    at.run()
+    at = app(**state)
     return chosen(at, case) if case else at
 
 
 def chosen(at: AppTest, case: str) -> AppTest:
-    at.selectbox(key="case").set_value(case).run()
-    assert not at.exception, case
-    return at
+    return quiet(at.selectbox(key="read/case").set_value(case).run())
 
 
-def text(at: AppTest) -> str:
-    """Everything the page says, but for its tables and charts."""
-    kinds = ("title", "subheader", "markdown", "caption", "info", "error", "warning", "code")
-    return "\n".join(e.value for kind in kinds for e in getattr(at, kind))
+def pair(at: AppTest) -> str:
+    """Which laydown the page says it plays against which casualties, on its charts."""
+    titles = {json.loads(chart.proto.spec)["layout"]["title"]["text"] for chart in at.main.get("plotly_chart")}
+    return " ".join(titles.pop().split("<br>")[1:]) if len(titles) == 1 else ""
+
+
+def stretch(at: AppTest):
+    """The list of stretches, which has a place of its own for each pair in hand."""
+    return next(box for box in at.selectbox if box.key.startswith("stretch/"))
 
 
 def test_the_page_opens_on_a_finished_run_with_nothing_configured():
     at = opened()
     assert not at.exception and not at.warning and not at.error
-    assert at.selectbox(key="case").value == "01_110" and at.selectbox(key="case").options == run.cases()
+    assert [box.value for box in at.selectbox][:3] == ["01_110", "01_110", None]
+    assert at.selectbox(key="read/case").options == run.cases()
+    assert pair(at) == "laydown 01_110 (1/1/0) against casualties 01_110"
     assert plain("Run complete at minute 1,440") in at.info[0].value
     assert "synthetic model output" in text(at) and words.SATURATION in text(at)
     assert all(plain(fact) in text(at) for fact in facts(reading("01_110"), teller("01_110").names))
@@ -67,20 +69,40 @@ def every_case() -> dict[str, dict[str, list]]:
     for case in run.cases():
         chosen(at, case)
         found[case] = {kind: [e.value for e in getattr(at, kind)]
-                       for kind in ("error", "info", "warning", "code", "markdown", "table")}
+                       for kind in ("error", "info", "warning", "caption", "markdown", "table")}
+        found[case] |= {"pair": pair(at), "boxes": [box.value for box in at.selectbox][:3]}
     return found
 
 
-def test_every_case_opens_and_a_locked_one_says_so_first():
-    for case, page in every_case().items():
-        assert len(page["error"]) == (case in LOCKED), case
-        assert len(page["info"]) + len(page["error"]) + len(page["warning"]) == 1, case
-        assert bool(page["warning"]) == bool(page["code"]) == (not page["table"]) == (case not in PLAYED), case
+def test_every_case_that_writes_both_opens_and_a_locked_one_says_so_first():
+    for case in PLAYED:
+        page = every_case()[case]
+        assert len(page["error"]) == (case in LOCKED) and len(page["info"]) == (case not in LOCKED), case
+        assert not page["warning"] and len(page["table"]) == 3, case
+        assert page["boxes"] == [case, case, None], case  # the box a case is opened by does not say it is what is shown
+        assert page["pair"] == " ".join(f"laydown {case} ({run.load(case)['facility']['name']}) against casualties "
+                                        f"{case}".split()), case
     page = every_case()["l2_c_at_539"]
     for said in ("Locked at minute 929", "C (T1) has waited since minute 929 for packaging to leave",
                  "held by B and C", "The chain closes on itself"):
         assert plain(said) in page["error"][0]
     assert any("The chain closes on itself" in told for told in page["markdown"])  # and again under the chain
+
+
+def test_a_case_that_writes_no_laydown_says_why_not_and_what_was_in_hand_stays_and_is_said_to_be_what_is_shown():
+    before, others = "", []
+    for case in run.cases():
+        page = every_case()[case]
+        if case not in PLAYED:
+            others.append(case)
+            sentence, = page["warning"]
+            assert plain(f"The hand case {case} writes no laydown") in sentence and "in hand still" in sentence
+            assert plain(run.refusal(run.load(case))) in "\n".join(page["caption"])
+            assert page["boxes"] == every_case()[before]["boxes"] and page["pair"] == every_case()[before]["pair"]
+            assert case not in page["pair"]
+        else:
+            before = case
+    assert len(others) == 6
 
 
 def test_the_line_under_the_account_lists_all_that_stood_free_but_wanted_staff_among_it():
@@ -97,23 +119,33 @@ def test_the_line_under_the_account_lists_all_that_stood_free_but_wanted_staff_a
             assert found and max(parts) - 0.01 <= n / names.scale[r] <= sum(parts) + 0.01, (case, r)
 
 
-def test_a_case_the_engine_does_not_play_shows_its_words_and_no_earlier_result():
-    at = opened("02_held")
-    with pytest.raises(run.Refused) as said:
-        run.key(run.load("02_held"))
-    assert at.code[0].value == str(said.value) and "does not play this case" in at.warning[0].value
+def test_a_laydown_is_read_against_other_casualties_than_its_own():
+    at = chosen(opened(), "s0_110_two_bays")
+    quiet(at.selectbox(key="read/laydown").set_value("01_110").run())
+    assert pair(at) == "laydown 01_110 (1/1/0) against casualties s0_110_two_bays"
+    raw = run.world("", run.load("01_110")["facility"], "x", run.load("s0_110_two_bays")["casualty"])
+    assert plain(f"minute {run.play(raw)['until']:,}") in at.info[0].value
+    quiet(at.selectbox(key="read/casualties").set_value("01_110").run())
+    assert pair(at) == "laydown 01_110 (1/1/0) against casualties 01_110"
+
+
+def test_a_pair_the_engine_does_not_play_is_said_in_a_planner_s_words_and_no_earlier_result_is_shown():
+    at = chosen(opened("r_w05"), "01_110")
+    quiet(at.selectbox(key="read/laydown").set_value("r_w05").run())
+    raw = run.world("", run.load("r_w05")["facility"], "x", run.load("01_110")["casualty"])
+    assert "Casualty A is ventilated after surgery" in at.warning[0].value
+    assert plain(run.refusal(raw)) == plain("A unsupported ventilation") and "A unsupported ventilation" in text(at)
     assert not at.info and not at.table and not at.subheader and not at.main.get("plotly_chart")
-    assert [box.key for box in at.selectbox] == ["case"]
+    assert [box.key for box in at.selectbox] == ["read/laydown", "read/casualties", "read/case"]
 
 
 def test_a_stretch_chosen_from_the_list_tells_its_own_chain():
     at = opened()
-    box = at.selectbox(key="stretch/01_110")
-    assert box.value == "wanted/team//150" and len(box.options) == len(stretches("01_110"))
-    for stretch in ("wanted/table//660", "waiting/C//60"):
-        at.selectbox(key="stretch/01_110").set_value(stretch).run()
-        assert not at.exception and not at.warning
-        for link in teller("01_110").chain(stretches("01_110")[stretch])[0]:
+    assert stretch(at).value == "wanted/team//150" and len(stretch(at).options) == len(stretches("01_110"))
+    for one in ("wanted/table//660", "waiting/C//60"):
+        quiet(stretch(at).set_value(one).run())
+        assert not at.warning
+        for link in teller("01_110").chain(stretches("01_110")[one])[0]:
             assert plain(link.head) in text(at) and all(plain(line) in text(at) for line in link.lines)
     assert plain("turnaround to 180)") in text(at) and plain("turnaround to 930") not in text(at)
 
@@ -121,16 +153,22 @@ def test_a_stretch_chosen_from_the_list_tells_its_own_chain():
 def test_a_stretch_set_by_a_click_is_the_one_told_and_the_one_ringed():
     """A click on the chart sets the list's value, as is done here. Which stretch it sets is chain.picked's to say."""
     at = opened()
-    at.session_state["stretch/01_110"] = "wanted/table//180"
-    at.run()
-    assert at.selectbox(key="stretch/01_110").value == "wanted/table//180" and not at.exception
+    at.session_state[stretch(at).key] = "wanted/table//180"
+    quiet(at.run())
+    assert stretch(at).value == "wanted/table//180"
     ring, = json.loads(at.main.get("plotly_chart")[0].proto.spec)["layout"]["shapes"]
     assert (ring["x0"], ring["x1"]) == (180, 480) and plain("itu bay: none free") in text(at)
 
 
 def test_a_stretch_the_run_no_longer_has_gives_way_to_the_opening_one():
-    at = opened(**{"stretch/01_110": "wanted/pump//180"})  # as when a case file is edited with the page open
-    assert at.selectbox(key="stretch/01_110").value == "wanted/team//150" and not at.exception
+    at = opened(**{stretch(opened()).key: "wanted/pump//180"})  # as when a figure is changed on the other page
+    assert stretch(at).value == "wanted/team//150"
+
+
+def test_the_staff_table_counts_the_minutes_casualties_waited_for_them_as_the_record_has_them():
+    at = opened("r_half")
+    waited = at.table[2].value["casualty-minutes waited for them"]
+    assert dict(waited) == {"nurse": 120, "doctor": 0} and by_hand("r_half")["waited"]["nurse"] == 120
 
 
 def test_the_page_says_that_lanes_are_pools_and_when_there_is_no_chain_to_show():
@@ -163,5 +201,4 @@ def test_a_name_in_a_case_file_is_shown_as_it_is_written(monkeypatch):
 
 
 def test_the_read_page_is_found_by_its_own_name():
-    at = opened()
-    assert not at.switch_page("pages/read.py").run().exception and at.title[0].value == "What each resource did"
+    assert go(opened(), "read").title[0].value == "What each resource did"

@@ -9,8 +9,8 @@ from engine import case as runner
 import pytest
 
 import planner
-from planner import run
-from planner.tests.support import played
+from planner import run, store
+from planner.tests.support import DESIGNS, played
 
 HOME = Path(planner.__file__).parent
 MODULES = {p.relative_to(HOME).as_posix(): p for p in HOME.rglob("*.py") if "tests" not in p.parts}
@@ -27,12 +27,13 @@ def imports(path: Path) -> set[str]:
     return found
 
 
-def test_one_module_imports_the_engine_and_the_pages_alone_import_streamlit():
+def test_one_module_imports_the_engine_and_the_pages_and_the_store_alone_import_streamlit():
     by = {name: imports(path) for name, path in MODULES.items()}
+    pages = {name for name in by if name.startswith("pages/")}
     assert {name for name, found in by.items() if "engine" in found} == {"run.py"}
     assert {name for name, found in by.items() if "plotly" in found} == {"charts.py"}
-    assert {name for name, found in by.items() if found & {"streamlit", "pandas"}} == {
-        name for name in by if name == "app.py" or name.startswith("pages/")}
+    assert {name for name, found in by.items() if "streamlit" in found} == {"app.py", "store.py"} | pages
+    assert {name for name, found in by.items() if "pandas" in found} <= pages
 
 
 def test_nothing_is_imported_from_the_rest_of_the_repository():
@@ -42,15 +43,26 @@ def test_nothing_is_imported_from_the_rest_of_the_repository():
         assert path.stem not in ("ledger", "journal")
 
 
-def test_the_app_writes_no_file_and_runs_no_text_as_code():
-    never = {"open", "write_text", "write_bytes", "mkdir", "touch", "unlink", "rename", "remove", "rmtree", "dump",
-             "exec", "eval", "compile", "__import__", "system", "Popen"}
+def test_one_module_writes_a_file_and_touches_what_is_in_hand_and_none_runs_text_as_code():
+    writes = {"open", "write_text", "write_bytes", "mkdir", "touch", "unlink", "rename", "remove", "rmdir", "rmtree",
+              "dump", "symlink_to", "hardlink_to", "copy", "copy_into", "move", "move_into"}
+    runs = {"exec", "eval", "compile", "__import__", "system", "Popen"}
     for name, path in MODULES.items():
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        source = path.read_text(encoding="utf-8")
+        for node in ast.walk(ast.parse(source)):
             if isinstance(node, ast.Call):
-                called = getattr(node.func, "id", getattr(node.func, "attr", ""))
-                assert called not in never or ast.unparse(node.func) == "re.compile", f"{name}:{node.lineno} {called}"
-        assert "unsafe_allow_html" not in path.read_text(encoding="utf-8"), name
+                called, whole = getattr(node.func, "id", getattr(node.func, "attr", "")), ast.unparse(node.func)
+                assert called not in runs or whole == "re.compile", f"{name}:{node.lineno} {whole}"
+                if name != "store.py":
+                    assert called not in writes or whole == "store.copy", f"{name}:{node.lineno} {whole}"
+        assert "unsafe_allow_html" not in source, name
+        if name != "store.py":
+            assert not imports(path) & {"os", "shutil", "tempfile", "io", "subprocess", "socket", "urllib"}, name
+            assert "HAND" not in source and f'"{store.HAND}"' not in source, name
+
+
+def test_a_laydown_is_kept_in_the_folder_designs_of_the_repository():
+    assert DESIGNS == HOME.parent / "designs" and not (HOME.parent / "cases").is_relative_to(DESIGNS)
 
 
 def test_no_function_is_longer_than_forty_lines():

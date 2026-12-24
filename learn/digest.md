@@ -3,6 +3,45 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## A2
+
+Round 2, fresh skeptic, on the revised build: **VERDICT: REVISE**. F1 STANDS: there is no second revision. It is the
+first work given to A3, which edits the same files. The reviewer drove the first round's three faults through the app
+again and found each closed; checked 409,235 lines on who waited and 11,182 lock closings, over 6,834 random runs,
+against the record; and tried 3,975 refusals. None of those was false.
+- (stands) F1: GENERAL — `planner/pages/laydown.py:57`, `:59`, `planner/store.py:169-179`, `:192` — the page does not say
+  when saving will write over a different design. Two laydowns whose names differ only in case, spaces, punctuation or
+  non-Latin letters go to one file, and the words are the same whether that file holds an older state of this laydown or
+  another laydown altogether. — "Pod 3" with 7 bays was saved; in a new session "Pod-3" was begun with 2 bays, ticked
+  and saved, and "Pod 3" was then in no file. Its name was never shown. The planner does have to tick a box, so the loss
+  is not silent; what is untold is that the file holds a different design.
+- U1: For the owner: MUTATE — `planner/catalogue.py:45`, the carriage return dropped from what a text box cannot hold; all
+  1,014 planner tests pass. — A name with a carriage return and no line feed, against the same name without it.
+- U2: For the owner: MUTATE — `planner/chain.py:242`, the lock's closing told of everyone waiting at the end, not of those
+  in the stretch; all 1,014 planner tests pass. — A locked run with two separate rings of casualties. The reviewer found
+  none: the two agreed on all 11,466 open stretches of 987 random locked runs.
+- U3: ORDER — Unknown — whether a browser can send a changed figure and a change of laydown in one step. In a test step
+  carrying both, 7 bays typed in a box of "one" were written to "two", and nothing said so
+  (`planner/pages/laydown.py:98-100`). It would need a real browser to decide.
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. F1 to F3 are fixed, each held by a test that failed before the fix. A1's
+three standing findings were checked and are closed. This seat then checked the page's words against its own reading of
+the record: 18,082 statements over the hand cases and 18,952 over 57 edited designs, none false.
+- (fixed) F1: GENERAL — `planner/words.py:39` and `:62` — the pages said the packaging figure is what is drawn. The engine
+  draws the larger of that figure and what the casualty already draws (`engine/flow.py:268`), so the sentence was false
+  whenever the box is set below the casualty's care draw. — With the box at 10, the record draws 30.
+- (fixed) F2: lost work — `planner/store.py:182` against `:232` and `planner/catalogue.py:45` — the app saved a laydown
+  that it would not open again. — A bay or platform named with a no-break space (U+00A0) or a U+200B.
+- (fixed) F3: GENERAL — `planner/chain.py:234` and `:243` — in a locked run, choosing a "free but wanted, still so at the
+  end" stretch could stop Read with a KeyError: `loop` was given casualties served before the end. The code was A1's. —
+  `r_w02` copied, tables 2 to 1 and bays 2 to 3, did it.
+- U1: lost work — Unknown — the same as U3 above.
+- U2: For the owner: MUTATE — the names of the two doctor ratios swapped in `planner/words.py`; all 991 planner tests
+  pass. — The label expected for each of those two boxes, written in a test and not read from `words.py`.
+- U3: For the owner: MUTATE — `kept` (`planner/store.py:179`) made to compare the facility alone, not the notes saved with
+  it; all 991 planner tests pass. — A saved file and the laydown in hand that share a facility and differ in their list
+  of unstated settings.
+
 ## A1
 
 Round 2, fresh skeptic, on the revised build: **VERDICT: REVISE**. F1 to F3 STAND: there is no second revision. All three

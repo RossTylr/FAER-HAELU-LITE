@@ -1,0 +1,227 @@
+# What the engine says when it will not play a laydown against a list of casualties, and what a planner reads beside it.
+# Read by planner/messages.py. The engine reads a facility and then the casualties, and names the first thing it will
+# not play.
+#
+# One rule for every sentence: name the row and the figure, say what the model needs, repeat what was written. Where
+# there is more than one way to satisfy it, the sentence lists them all and prefers none. A figure's name, what is
+# written there and what it may be come from planner/catalogue.py, so one row serves every count and one every ratio.
+#
+# [[refusal]]  one refusal. The rows are tried in the order written. The first whose pattern is the whole of what the
+#              engine said, and whose every slot can be filled, is used: a second row for the same words tells the other
+#              cause that they can have.
+#   says       the engine's words, as a pattern. A part of it with a name fills the slot of that name.
+#   figure     optional. The figure of the laydown the refusal is about, as the engine or the catalogue calls it. Left
+#              out, it is the part of the pattern named figure.
+#   about      optional. The figures whose boxes the sentence stands under, where it is not that one: "unfit" (the staff
+#              figures that do not fit together), "care" (the levels of care each place gives) or "ventilation" (the
+#              resources a ventilated casualty needs and the laydown has none of).
+#   sentence   what the planner reads. Its slots:
+#              {place} {name} {wrote} {scale} {fits} {choices}: of the figure: whose it is, what it is called, what is
+#              written there, the points of one person, every ratio that divides them, every value a choice may take.
+#              After a colon another figure may be named: {wrote:settle}.
+#              {casualty:<field>} {minutes:<field>}: what is written of the casualty the refusal names, in that field.
+#              {level} {needed} {needs}: the level of care that casualty needs and for how many minutes; every need.
+#              {gives}: the levels of care each place gives.  {equipment} {has}: what ventilation needs, and what of
+#              that the laydown has.  {seat}: the place on the platform that casualty leaves in, as the engine calls
+#              it.
+#              {field} {each}: a figure of the casualties, and what is written there for each that the model refuses.
+#              {rows}: the casualties with the same fields left out.  {same}: the ids written twice.
+#              {kinds} {here} {strange} {twice} {platforms}: the places the engine plays, those in the laydown, those
+#              it does not play, those written twice; and how many platforms.
+#              {part} {there} {lacks}: a table of the file, what stands in its place, and the fields left out or not
+#              read.
+#
+# [[called]]   what the engine calls a figure, where that is neither its field nor what it counts.
+#   says       the engine's word, as a pattern.
+#   field      the figure: its part's kind and its field, with a dot between; or casualty and the field of one.
+
+# ---- one figure of the laydown
+
+[[refusal]]
+says = '(?P<figure>.+) needs an integer >= (?P<least>\d+)'
+sentence = "{place}, {name}: the model needs a whole number, {least} or more. You wrote {wrote}."
+
+[[refusal]]
+says = 'Non-integral points for (?P<figure>.+)'
+sentence = "{place}, {name}: the model needs a number that divides {scale} exactly, because staff time is drawn in points, {scale} to a person. These all do: {fits}. You wrote {wrote}."
+
+[[refusal]]
+says = 'Unsupported staff ratio'
+about = "unfit"
+sentence = "The staff figures do not fit together, and the model needs both of these. {place:ward_nurse_points}, {name:ward_nurse_points}: no more than {scale:ward_nurse_points}, the points of one nurse; you wrote {wrote:ward_nurse_points}. {place:doctor_packaging}, {name:doctor_packaging}: no more than are written for {name:doctor_cover}; you wrote {wrote:doctor_packaging} and {wrote:doctor_cover}."
+
+[[refusal]]
+says = 'Unsupported (?P<figure>nonvent_packaging_points)'
+sentence = "{place}, {name}: the model needs a whole number from 1 to {scale}, the points of one nurse. You wrote {wrote}."
+
+[[refusal]]
+says = 'Invalid (?P<figure>.+\.name)'
+sentence = "{place}, {name}: the model needs a name, printable and on one line. You wrote {wrote}."
+
+[[refusal]]
+says = 'Invalid (facility\.)?name'
+sentence = "The name of the laydown and of the run: the model needs a name, printable and on one line. You wrote {called}."
+
+[[refusal]]
+says = 'Unsupported admission policy'
+figure = "policy.admission"
+sentence = "{place}, {name}: the engine plays any of these: {choices}. You wrote {wrote}."
+
+# ---- what the engine plays one value of
+
+[[refusal]]
+says = 'Unsupported policy send_on_when_fit'
+sentence = "policy, sending on: the model packages a casualty to leave once it is fit to move, and plays no other rule. The file says {setting:send_on_when_fit}."
+
+[[refusal]]
+says = 'Unsupported policy surgery_reserves_itu_bay'
+sentence = "policy, reserving: in the model surgery does not start until a place to go to afterwards is reserved, and it plays no other rule. The file says {setting:surgery_reserves_itu_bay}."
+
+[[refusal]]
+says = 'Only single-patient missions supported'
+sentence = "policy, trips: in the model each platform takes one casualty on each trip, and it plays no other rule. The file says {setting:transfer}."
+
+[[refusal]]
+says = 'Unsupported queue'
+sentence = "policy, who goes first: the model needs the higher priority first, then the earlier to ask. The file says {setting:queue}."
+
+# ---- which places and platforms there are, and how the file is written
+
+[[refusal]]
+says = 'Expected .+ modules'
+sentence = "The engine plays a laydown of exactly {kinds}. This one has {here}."
+
+[[refusal]]
+says = 'Unsupported module kind'
+sentence = "This laydown has a kind of place the engine does not play: {strange}. It plays {kinds}."
+
+[[refusal]]
+says = 'Duplicate module kind'
+sentence = "This laydown writes one kind of place twice: {twice}. The engine plays one place of each kind, with any number of units in it."
+
+[[refusal]]
+says = 'Expected one platform'
+sentence = "The engine plays one platform, with any number of vehicles. This laydown has {platforms}."
+
+[[refusal]]
+says = 'casualty: missing \[(?P<missing>.*)\], unsupported \[(?P<extra>.*)\]'
+sentence = "{rows}: {lacks}."
+
+[[refusal]]
+says = '(?P<label>.+): missing \[(?P<missing>.*)\], unsupported \[(?P<extra>.*)\]'
+sentence = "{part}: {lacks}."
+
+[[refusal]]
+says = 'Expected (?P<label>.+) = \{\.\.\.\}'
+sentence = "{part}: the model needs a table of figures there. What is written there is {there}."
+
+# ---- the laydown and the casualties together
+
+[[refusal]]
+says = '(?P<id>\S+) no supported post-op place'
+about = "care"
+sentence = "Casualty {id} needs {level} after surgery. The model needs a place in the laydown that gives it. You wrote {gives}."
+
+[[refusal]]
+says = '(?P<id>\S+) no supported post-op place'
+sentence = "Casualty {id} has no minutes of care after surgery. The model needs minutes of critical care, of ward care, or of both. You wrote {needs}."
+
+[[refusal]]
+says = '(?P<id>\S+) no suitable transport'
+figure = "{seat}"
+sentence = "Casualty {id} needs {level} and leaves in a place on the platform for that. {place}, {name}: the model needs 1 or more. You wrote {wrote}."
+
+[[refusal]]
+says = '(?P<id>\S+) unsupported ventilation'
+about = "ventilation"
+sentence = "Casualty {id} is ventilated after surgery. For that the model needs minutes of critical care for the casualty, and in the laydown one or more of each of these: {equipment}. You wrote {minutes:critical_care_need_min} of critical care, and the laydown has {has}."
+
+[[refusal]]
+says = '(?P<id>\S+) next transition would occur before or at settling'
+figure = "settle"
+sentence = "Casualty {id} needs {needed} of {level} after surgery. The model needs that to be more than the minutes until a casualty is fit to move. {place}, {name}: you wrote {wrote}."
+
+[[refusal]]
+says = '(?P<id>\S+) local return unsupported'
+figure = "settle"
+sentence = "Casualty {id} is due back in theatre after {minutes:return_to_theatre_due_min} of care. The model needs that to be no more than the casualty's minutes of critical care, {casualty:critical_care_need_min}, and more than the minutes until a casualty is fit to move. {place}, {name}: you wrote {wrote}."
+
+# ---- the casualties
+
+[[refusal]]
+says = '(?P<figure>.+) needs an integer >= (?P<least>\d+)'
+sentence = "Casualties, {field}: the model needs a whole number, {least} or more, for every one of them. You wrote {each}."
+
+[[refusal]]
+says = 'Expected casualty list'
+sentence = "There is nobody in this list of casualties. The model needs one or more."
+
+[[refusal]]
+says = 'Invalid (?P<figure>id)( .*)?'
+sentence = "Casualties, {field}: the model needs 1 to 64 of the letters A to Z, digits, full stops, hyphens and underscores, for every one of them. You wrote {each}."
+
+[[refusal]]
+says = 'Duplicate casualty id'
+sentence = "Casualties, id: the model tells them apart by it, and more than one has the id {same}."
+
+[[refusal]]
+says = 'Invalid (?P<figure>type)'
+sentence = "Casualties, {field}: the model needs a name, printable and on one line, for every one of them. You wrote {each}."
+
+[[refusal]]
+says = '(?P<id>\S+) needs upstream resuscitation'
+sentence = "Casualty {id}, arrives resuscitated: the engine plays no resuscitation, so the model needs true for every casualty. You wrote {casualty:arrives_resuscitated}."
+
+[[refusal]]
+says = '(?P<id>\S+) priority'
+sentence = "Casualty {id}, priority: the model needs T1, T2 or T3. You wrote {casualty:priority}."
+
+[[refusal]]
+says = '(?P<id>\S+) ventilation flag'
+sentence = "Casualty {id}, ventilated after surgery: the model needs true or false. You wrote {casualty:ventilated_after_surgery}."
+
+# ---- any other choice that data/facility.toml lists, last because its pattern is the widest
+
+[[refusal]]
+says = 'Unsupported (?P<figure>.+)'
+sentence = "{place}, {name}: the engine plays any of these: {choices}. You wrote {wrote}."
+
+[[called]]
+says = '(\w+) turnaround'
+field = '\1.turnaround_min'
+
+[[called]]
+says = 'settle'
+field = 'policy.fit_to_move_min'
+
+[[called]]
+says = 'ready'
+field = 'platform.ready_min'
+
+[[called]]
+says = 'trip'
+field = 'platform.round_trip_min'
+
+[[called]]
+says = 'arrival'
+field = 'casualty.arrives_min'
+
+[[called]]
+says = 'surgery|packaging|handover'
+field = 'casualty.\g<0>_min'
+
+[[called]]
+says = 'repeat'
+field = 'casualty.return_to_theatre_due_min'
+
+[[called]]
+says = 'critical'
+field = 'casualty.critical_care_need_min'
+
+[[called]]
+says = 'ward'
+field = 'casualty.ward_need_min'
+
+[[called]]
+says = 'id|type'
+field = 'casualty.\g<0>'

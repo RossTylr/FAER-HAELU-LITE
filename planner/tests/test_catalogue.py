@@ -1,0 +1,97 @@
+"""The forms: that they come from the engine's own tables, show every figure, and say what each is."""
+
+import ast
+from copy import deepcopy
+import re
+
+import pytest
+
+import planner.catalogue
+from planner import run
+from planner.catalogue import BIGGEST, Catalogue
+from planner.design import at
+from planner.pages import shared
+from planner.tests.support import PLAYED
+
+CATALOGUE = Catalogue(run.forms(), run.pools())
+
+
+def leaves(value: object, path: tuple = ()) -> list[tuple]:
+    """The path of every figure in a facility; a list of names is one figure."""
+    rows = value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) and any(
+        isinstance(x, dict) for x in value) else ()
+    return [p for k, v in rows for p in leaves(v, (*path, k))] or [path]
+
+
+@pytest.mark.parametrize("case", PLAYED)
+def test_every_figure_of_every_case_has_one_box_that_holds_it_or_is_told_in_words(case):
+    """But for a place's kind, which is what its form is for, and the laydown's name, which it is copied under."""
+    facility = run.load(case)["facility"]
+    found = [box.path for part in CATALOGUE.parts(facility) for box in part.boxes]
+    told = [("policy", name) for name in ("send_on_when_fit", "surgery_reserves_itu_bay", "queue", "transfer")]
+    kinds = [("module", 0, "kind"), ("module", 1, "kind")]
+    assert sorted(map(str, [("name",), *kinds, *told, *found])) == sorted(map(str, leaves(facility)))
+    assert len(CATALOGUE.facts(facility)) == len(told) and not [*CATALOGUE.gaps(facility)]
+
+
+def test_a_new_kind_of_place_and_a_new_field_appear_as_the_tables_write_them():
+    forms, pools = deepcopy(run.forms()), deepcopy(run.pools())
+    forms["module"][0]["fields"] += " lamps"
+    forms["module"].append(dict(kind="holding", count=1, fields="kind name cots staff", check={
+        "name": {"label": "holding.name"}, "staff": {"label": "holding.staff", "keys": "porter"}}))
+    pools.append(dict(name="porter", module="holding", field=["staff", "porter"], counts="porters", least=1, scale=30))
+    facility = deepcopy(run.load("01_110")["facility"])
+    facility["module"][0]["lamps"] = 4
+    facility["module"].append(dict(kind="holding", name="tent", cots=6, staff=dict(porter=2)))
+    parts = Catalogue(forms, pools).parts(facility)
+    assert "lamps" in [box.name for box in parts[0].boxes] and [p.kind for p in parts][2] == "holding"
+    assert [(b.name, b.kind, b.group, b.scale, at(facility, b.path)) for b in parts[2].boxes] == [
+        ("name", "text", "", 1, "tent"), ("cots", "number", "", 1, 6), ("porters", "number", "staff", 30, 2)]
+    assert not [*Catalogue(forms, pools).gaps(facility)]
+
+
+def test_the_forms_and_the_pages_name_no_kind_of_place_and_no_field_of_one():
+    known = {word for row in [*run.forms()["module"], run.forms()["platform"]]
+             for word in [row.get("kind"), *row["fields"].split(), *(k for c in row.get("check", {}).values()
+                                                                     for k in c.get("keys", "").split())]}
+    known |= {row["name"] for row in run.pools()} - {"table"}  # Streamlit's own word for a table
+    known -= {None, "kind", "name"}
+    for path in (planner.catalogue.__file__, shared.__file__, shared.__file__.replace("shared", "laydown")):
+        with open(path, encoding="utf-8") as file:
+            words = {node.value for node in ast.walk(ast.parse(file.read()))
+                     if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+        assert not words & known, path
+
+
+def test_which_places_stand_in_is_a_level_of_care_and_no_box_speaks_of_priority():
+    facility = run.load("01_110")["facility"]
+    boxes = {box.field: box for part in CATALOGUE.parts(facility) for box in part.boxes}
+    care = boxes["critical_care.stands_in_for"]
+    assert care.name == "levels of care it gives"
+    assert care.choices == {"critical care": [], "critical care and ward care": ["ward"]}
+    said = " ".join(f"{box.name} {' '.join(box.choices)}" for box in boxes.values())
+    assert not re.search(r"\bT[1-3]\b|priorit|\bage\b", said, re.I)
+    assert boxes["critical_care.patients_per.nurse_ventilated"].name == \
+        "patients to each nurse, for a casualty who is ventilated"
+
+
+def test_who_goes_first_is_no_box_and_a_file_that_has_another_rule_is_told_as_it_is():
+    facility = run.load("r_age")["facility"]
+    assert facility["policy"]["queue"] == "age"
+    assert any("the earlier to ask, whatever the priority" in fact for fact in CATALOGUE.facts(facility))
+    assert ("policy", "queue") not in [box.path for part in CATALOGUE.parts(facility) for box in part.boxes]
+
+
+@pytest.mark.parametrize("path, value, takes", [
+    (("module", 0, "places"), 1.5, "whole number"), (("module", 0, "places"), "1", "whole number"),
+    (("module", 0, "places"), True, "whole number"), (("module", 0, "places"), -1, "whole number"),
+    (("module", 0, "places"), BIGGEST + 1, "whole number"), (("module", 0, "places"), None, "whole number"),
+    (("module", 1, "name"), 7, "text"), (("module", 1, "name"), "a\nb", "text"),
+    (("module", 1, "stands_in_for"), ["theatre"], "critical care and ward care"),
+    (("policy", "admission"), "never", "packaging to leave"), (("module", 1), "itu", "a table with its kind"),
+    (("policy",), [], "a table of settings"), (("platform",), {}, "a list of platforms")])
+def test_what_no_box_can_hold_is_found_and_named(path, value, takes):
+    facility = deepcopy(run.load("01_110")["facility"])
+    at(facility, path[:-1])[path[-1]] = value
+    (figure, written, form), = [*CATALOGUE.gaps(facility)]
+    assert figure and written == value and takes in form

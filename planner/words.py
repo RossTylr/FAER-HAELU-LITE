@@ -1,12 +1,13 @@
 """What the app calls things. Pure: names and figures in, plain words out.
 
-A place or a platform goes by the planner's own name for it in the facility file. Other resources, the requests and
-the states go by the small tables below. Whatever is in none of them is shown as it is written, so a new resource or a
-new request is never hidden, and never guessed at.
+A place or a platform goes by the planner's own name for it in the facility file. Other resources, the requests, the
+states and the figures a planner sets go by the small tables below. Whatever is in none of them is shown as it is
+written, so a new resource, a new request or a new figure is never hidden, and never guessed at.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 import re
@@ -22,20 +23,56 @@ STATES = {
     "off": "not yet open",
     "free": "available, nobody asking",
 }
+# What the engine does at each value of a setting that is a choice.
+CHOICES = {"coverage": "the staff needed at that moment", "packaging_margin": "the staff needed for packaging to leave"}
 # The settings a facility file writes under its policy, and what each means for a run: by value, or for any value.
 SETTINGS = {
     "queue": {"priority_age": "who goes first: the higher priority, then the earlier to ask; nobody is displaced",
               "age": "who goes first: the earlier to ask, whatever the priority; nobody is displaced"},
     "surgery_reserves_itu_bay": {True: "surgery does not start until a place to go to afterwards is reserved, and a "
                                        "reservation stands"},
-    "admission": {"coverage": "admission after surgery waits for the staff the casualty needs at that moment",
-                  "packaging_margin": "admission after surgery waits for the staff the casualty will need while it is "
-                                      "packaged to leave"},
+    "admission": {name: f"admission after surgery waits for {what}" for name, what in CHOICES.items()},
     "send_on_when_fit": {True: "a casualty is packaged to leave once it is fit to move and what that asks for is free"},
     "transfer": {"single": "each platform takes one casualty on each trip"},
     "fit_to_move_min": "a casualty is fit to move {} minutes after it is admitted from surgery",
     "ward_nurse_points": "nurse points drawn for a casualty whose level of care is the ward: {}",
-    "nonvent_packaging_points": "nurse points drawn while a casualty who is not ventilated is packaged: {}",
+    "nonvent_packaging_points": "nurse points drawn while a casualty who is not ventilated is packaged: {}, or what "
+                                "its care draws where that is more",
+}
+# The kinds of place, and the level of care each kind gives. A level of care says which place a casualty needs after
+# surgery; its priority says who goes first and is another thing.
+KINDS = {"theatre": "theatre", "critical_care": "critical care place"}
+LEVELS = {"critical_care": "critical care", "ward": "ward care"}
+# The figures of a laydown, by the field that holds each, or for a count by what data/pools.toml says it counts. {scale}
+# is the points of one member of staff.
+FIGURES = {
+    "teams": "surgical teams",
+    "turnaround_min": "turnaround (minutes)",
+    "stands_in_for": "levels of care it gives",
+    "patients_per.nurse_ventilated": "patients to each nurse, for a casualty who is ventilated",
+    "patients_per.nurse_not_ventilated": "patients to each nurse, for a critical care casualty who is not ventilated",
+    "patients_per.doctor_cover": "patients to each doctor, for a casualty who is ventilated",
+    "patients_per.doctor_packaging": "patients to each doctor, while a ventilated casualty is packaged",
+    "ready_min": "ready from (minute)",
+    "round_trip_min": "round trip (minutes)",
+    "places.critical_care": "critical care places on each trip",
+    "places.stretcher": "stretcher places on each trip",
+    "fit_to_move_min": "fit to move (minutes after admission from surgery)",
+    "admission": "admission after surgery waits for",
+    "ward_nurse_points": "nurse points for a casualty whose level of care is the ward ({scale} to a nurse)",
+    "nonvent_packaging_points": "nurse points while a casualty who is not ventilated is packaged, where its care does "
+                                "not draw more ({scale} to a nurse)",
+}
+# The tables of figures within a part of a laydown, by the field that holds each.
+GROUPS = {"staff": "staff", "patients_per": "patients to each member of staff", "places": "places on each trip"}
+# What a casualty list writes of each casualty.
+CASUALTY = {
+    "id": "id", "type": "type", "arrives_min": "arrives (minute)", "arrives_resuscitated": "arrives resuscitated",
+    "priority": "priority", "surgery_min": "surgery (minutes)", "ventilated_after_surgery": "ventilated after surgery",
+    "critical_care_need_min": "critical care needed after surgery (minutes)",
+    "ward_need_min": "ward care needed after surgery (minutes)",
+    "return_to_theatre_due_min": "due back in theatre (after minutes of care)", "packaging_min": "packaging (minutes)",
+    "handover_min": "handover (minutes)",
 }
 WANTED = "free but wanted"
 WANTED_MEANS = "a waiting casualty asks for it and is short of something else"
@@ -48,8 +85,10 @@ SATURATION = ("Results describe the facility up to saturation. Beyond it the mod
 
 
 def plain(text: object) -> str:
-    """Text as Streamlit's Markdown shows it word for word: whatever a name in a case file holds, it is no markup."""
-    return re.sub(r"([\\`*_{}\[\]()#+\-.!|$:~<>&^=])", r"\\\1", str(text))
+    """Text as Streamlit's Markdown shows it letter for letter: whatever a name in a case file holds, it is no markup.
+    Streamlit draws >= and six more as one sign of its own, so U+2060, which has no width, parts the letters of each."""
+    parted = re.sub(r"(?<!\S)(<->|->|<-|--|>=|<=|~=)(?!\S)", lambda found: "\u2060".join(found[0]), str(text))
+    return re.sub(r"([\\`*_{}\[\]()#+\-.!|$:~<>&^=])", r"\\\1", parted)
 
 
 def number(n: float) -> str:
@@ -67,6 +106,31 @@ def listed(things: Iterable[str]) -> str:
     """a, b and c."""
     *most, last = list(things) or ["nothing"]
     return f"{', '.join(most)} and {last}" if most else last
+
+
+def figure(field: str, scale: int = 1) -> str:
+    """What a figure of a laydown is called, by its field within its part; the last part of the field as written if
+    there is no word for it."""
+    known = FIGURES.get(field)
+    return known.format(scale=scale) if known else field.rpartition(".")[2]
+
+
+def care(kinds: Iterable[str]) -> str:
+    """The levels of care that kinds of place give: critical care and ward care."""
+    return listed(LEVELS.get(kind, kind) for kind in kinds)
+
+
+def written(value: object) -> str:
+    """A figure as the planner wrote it, and as a box shows it: 1440, T4, true, ward and stretcher."""
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, list):
+        return listed(map(written, value)) if value else "an empty list"
+    if isinstance(value, dict):
+        return "a table"
+    if isinstance(value, str):
+        return (value if value.isprintable() else repr(value)[1:-1]) if value.strip() else "a blank"
+    return "nothing" if value is None else str(value)
 
 
 @dataclass(frozen=True)
@@ -109,6 +173,8 @@ def names(pools: list[dict], facility: dict) -> Names:
         itself = row["field"] in (["places"], ["count"])  # the resource is the place or the platform, not what is in it
         own = parts[row["module"]].get("name") if itself else None
         found[row["name"]] = own or RESOURCES.get(row["name"], row["name"])
+    while twice := {name for name, n in Counter(found.values()).items() if n > 1}:  # a planner may call two alike
+        found = {r: f"{name} ({RESOURCES.get(r, r)})" if name in twice else name for r, name in found.items()}
     return Names(found, {row["name"]: row["scale"] for row in pools})
 
 

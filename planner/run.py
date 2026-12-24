@@ -1,7 +1,8 @@
 """The engine, called in this process. The one module of the app that imports it, so a reshaped engine breaks one file.
 
 Nothing is added to the engine and nothing is written to disk. The engine's own input goes in and the record it writes
-comes out. If the engine will not play an input, its own words come out in Refused.
+comes out. If the engine will not play an input, its own words come out in Refused. The tables it checks a facility by
+are read through it too, so the forms are made from what the engine reads.
 """
 
 from __future__ import annotations
@@ -43,27 +44,43 @@ def load(name: str) -> dict:
     return asked(case.world, CASES / f"{name}.toml")
 
 
-def assumed(name: str) -> dict[str, object]:
-    """Each setting the case does not state, by where it goes, and the value data/assumptions.toml gives it."""
+def assumed(name: str) -> dict[tuple, object]:
+    """Each setting the case does not state, by its path in the engine's input, and the value data/assumptions.toml
+    gives it."""
     return dict(added(tomllib.loads((CASES / f"{name}.toml").read_text(encoding="utf-8")), load(name)))
 
 
-def added(before: object, after: object, path: str = "") -> Iterator[tuple[str, object]]:
+def added(before: object, after: object, path: tuple = ()) -> Iterator[tuple[tuple, object]]:
     """Each value that after has and before does not, and the path to it."""
     if isinstance(before, dict) and isinstance(after, dict):
         for key, value in after.items():
             if key in before:
-                yield from added(before[key], value, f"{path}{key}.")
+                yield from added(before[key], value, (*path, key))
             else:
-                yield path + key, value
+                yield (*path, key), value
     elif isinstance(before, list) and isinstance(after, list):
-        for one, other in zip(before, after):
-            yield from added(one, other, path)
+        for n, (one, other) in enumerate(zip(before, after)):
+            yield from added(one, other, (*path, n))
+
+
+def world(laydown: str, facility: dict, casualties: str, casualty: list[dict]) -> dict:
+    """The engine's input for a facility and a list of casualties. A hand case's own two make the case itself."""
+    return dict(name=laydown if laydown == casualties else f"{laydown} against {casualties}", facility=facility,
+                casualty=casualty)
 
 
 def key(raw: dict) -> str:
     """The plan's own key. It covers the facility, the casualties and every data table the engine plays them by."""
     return asked(contract.resolve, raw).key()
+
+
+def refusal(raw: dict) -> str:
+    """What the engine says of an input it does not play; "" for one it resolves to a plan."""
+    try:
+        key(raw)
+    except Refused as said:
+        return str(said)
+    return ""
 
 
 def capacities(raw: dict) -> dict[str, int]:
@@ -75,6 +92,12 @@ def capacities(raw: dict) -> dict[str, int]:
 def pools() -> list[dict]:
     """The rows of data/pools.toml: which field of the facility counts each resource, and at what scale."""
     return contract.pool_rows()[0]
+
+
+def forms() -> dict:
+    """data/facility.toml: the kinds of place and the platform with the fields each carries, the figures made of staff
+    points, and the levels of care."""
+    return contract.facility_rows()
 
 
 def play(raw: dict) -> dict:

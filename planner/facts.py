@@ -60,20 +60,25 @@ def fullest(reading: Reading, names: Names, things: dict[str, Row]) -> str:
     top = most({r: row.held / max(1, sum(row.states.values())) for r, row in things.items()})
     parts = [f"{names.of(r)}, {number(things[r].held)} of {number(sum(things[r].states.values()))} unit-minutes"
              for r in top]
-    told = f"Place or thing held for the largest part of the run: {listed(parts)}"
+    told = f"Place or thing whose units were held for the largest part of the run: {listed(parts)}"
     waited = sum(w.end - w.start for w in reading.waits)
-    short = {r: row.waited for r, row in reading.rows.items() if row.waited}
-    if not waited:
+    short, last = {r: row.waited for r, row in reading.rows.items() if row.waited}, reading.intervals[-1]
+    if not reading.waits:
         return f"{told}. Nobody waited for anything."
+    if not waited:
+        return (f"{told}. {count(len(last.asks), 'casualty')} began to wait in the run's last minute, short of "
+                f"{names.all({r for who in last.asks for r in last.lacks(who)})}, and "
+                f"{'waits' if len(last.asks) == 1 else 'wait'} still.")
     parts = [f"{'all ' if short[r] == waited else ''}{number(short[r])} short of {names.of(r)}"
              for r in sorted(names.sort(short), key=lambda r: -short[r])]
     return f"{told}. Casualties waited {number(waited)} casualty-minutes in all, {listed(parts)}."
 
 
-def longest(names: Names, rows: dict[str, Row], figure: Callable[[Row], int],
+def largest(names: Names, rows: dict[str, Row], figure: Callable[[Row], int],
             parts: Callable[[Row], dict[str, int]]) -> list[tuple[str, str]]:
     """The largest of a figure over every resource, one person's minute counting as one unit's, and what was lacking: a
-    pair for each set of resources that share both."""
+    pair for each set of resources that share both. It is a count of unit-minutes, so two units side by side count
+    twice: it does not say which resource stood so for the longest time."""
     found = {}
     for r in most({r: figure(row) / names.scale[r] for r, row in rows.items()}):
         minutes = names.minutes(r, figure(rows[r]))
@@ -82,33 +87,62 @@ def longest(names: Names, rows: dict[str, Row], figure: Callable[[Row], int],
             for (minutes, lacking), rs in found.items()]
 
 
-def stopped(names: Names, rows: dict[str, Row]) -> str:
-    """The largest blocked figure and the largest free-but-wanted figure, staff among them, each with what was lacking.
-    Nothing is said to have stood so if no resource did, whether or not it has a lane."""
-    told = [f"Blocked for longest: {what}, the casualty there being short of {lacking}."
-            for what, lacking in longest(names, rows, lambda row: row.states["blocked"], lambda row: row.blocks)]
-    idle = [f"Free but wanted for longest: {what}, for want of {lacking}."
-            for what, lacking in longest(names, rows, lambda row: row.wanted, lambda row: row.wants)]
+def ending(reading: Reading, names: Names) -> tuple[dict[str, str], dict[str, str]]:
+    """What stands blocked as the run ends, and what stands free but wanted: each resource with what is lacking."""
+    last, blocked = reading.intervals[-1], {}
+    for r in reading.have:
+        for who in [who for who, (state, _) in last.held[r].items() if state == "blocked" and who in last.asks]:
+            blocked.setdefault(r, set()).update(last.lacks(who))
+    wanted = {r: set().union(*last.wanted[r]) for r in reading.have if r in last.wanted}
+    return tuple({r: names.all(lacks) for r, lacks in found.items()} for found in (blocked, wanted))
+
+
+def stopped(reading: Reading, names: Names) -> str:
+    """The most unit-minutes blocked and the most free but wanted, staff among them, each with what was lacking. Nothing
+    is said to have stood so if no resource did, whether or not it has a lane; and one that came to stand so in the
+    run's last minute, and stands so still, is named though it has no minutes."""
+    blocked, wanted = ending(reading, names)
+    told = [f"Blocked most: {what}, the casualty there being short of {lacking}." for what, lacking in
+            largest(names, reading.rows, lambda row: row.states["blocked"], lambda row: row.blocks)]
+    late = [f"{names.of(r)}, the casualty there being short of {lacking}" for r, lacking in blocked.items()]
+    told += [f"Blocked from the run's last minute: {'; '.join(late)}."] if late and not told else []
+    idle = [f"Free but wanted most: {what}, for want of {lacking}." for what, lacking in
+            largest(names, reading.rows, lambda row: row.wanted, lambda row: row.wants)]
+    late = [f"{names.of(r)}, for want of {lacking}" for r, lacking in wanted.items()]
+    idle += [f"Free but wanted from the run's last minute: {'; '.join(late)}."] if late and not idle else []
     return " ".join((told or ["Nothing stood blocked."])
                     + (idle or ["Nothing stood free while a waiting casualty asked for it."]))
 
 
-def staffed(names: Names, staff: dict[str, Row]) -> str:
-    """The most staff drawn at once, and whether any casualty waited for want of them."""
+def idle(reading: Reading, names: Names) -> str:
+    """Every resource that stood free but wanted, staff among them, for how many unit-minutes and for want of what."""
+    told = [f"{names.of(r)}, {names.minutes(r, row.wanted)}, for want of {because(names, r, row.wants)}"
+            for r, row in reading.rows.items() if row.wanted]
+    told += [f"{names.of(r)}, from the run's last minute, for want of {lacking}"
+             for r, lacking in ending(reading, names)[1].items() if not reading.rows[r].wanted]
+    return "; ".join(told) or "none in this run"
+
+
+def staffed(reading: Reading, names: Names) -> str:
+    """The most staff drawn at once, and whether any casualty waited for want of them, those among it who began to wait
+    in the run's last minute."""
+    staff, last = {r: row for r, row in reading.rows.items() if names.staff(r)}, reading.intervals[-1]
     drawn = [f"{names.of(r)} {names.amount(r, row.peak)} of {names.amount(r, row.have)} present" if row.have
              else f"{names.of(r)} none, there being none here" for r, row in staff.items()]
     waited = [f"{number(row.waited)} casualty-minutes short of {names.of(r)}" for r, row in staff.items() if row.waited]
-    held_back = (f"Casualties waited {listed(waited)}: as the engine stands, staff can still hold a casualty back."
-                 if waited else "No casualty waited for staff.")
-    return f"Most staff drawn at once: {listed(drawn)}. {held_back}"
+    still = {who: last.lacks(who).keys() & staff.keys() for who in last.asks if last.lacks(who).keys() & staff.keys()}
+    held_back = f"Casualties waited {listed(waited)}" if waited else (
+        f"{count(len(still), 'casualty')} {'waits' if len(still) == 1 else 'wait'} for "
+        f"{names.all(set().union(*still.values()))} from the run's last minute")
+    return (f"Most staff drawn at once: {listed(drawn)}. "
+            + (f"{held_back}: as the engine stands, staff can still hold a casualty back." if waited or still
+               else "No casualty waited for staff."))
 
 
 def facts(reading: Reading, names: Names) -> list[str]:
     """Four facts, in one order: how far the run went, what was held and waited for, what stood idle, and the staff."""
     things = {r: row for r, row in reading.rows.items() if not names.staff(r)}
-    staff = {r: row for r, row in reading.rows.items() if names.staff(r)}
-    return [extent(reading, names), fullest(reading, names, things), stopped(names, reading.rows),
-            staffed(names, staff)]
+    return [extent(reading, names), fullest(reading, names, things), stopped(reading, names), staffed(reading, names)]
 
 
 def assumptions(reading: Reading, names: Names, filled: dict[str, object], engine: str) -> list[str]:
@@ -116,9 +150,9 @@ def assumptions(reading: Reading, names: Names, filled: dict[str, object], engin
     facility = reading.record["input"]["facility"]
     told = [setting(k, v) for k, v in facility["policy"].items()]
     if filled:
-        given = listed(f"{path.rpartition('.')[2]} = {value}" for path, value in filled.items())
-        told.append(f"the case does not state {given}: taken from data/assumptions.toml, working assumptions and not "
-                    "the owner's rulings")
+        given = listed(f"{name} = {value}" for name, value in filled.items())
+        told.append(f"the hand case this laydown is from does not state {given}: taken from data/assumptions.toml, "
+                    "working assumptions and not the owner's rulings")
     told.append("care times, shares and staff ratios are planner placeholders, except where the case file marks a "
                 "source")
     told.append(f"engine {engine[:12]} (the start of the SHA-256 of its source); plan "

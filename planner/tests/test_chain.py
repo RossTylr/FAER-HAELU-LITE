@@ -1,15 +1,17 @@
 """The chain behind a stretch: what was full, what stood idle because of it, who waited, and how a lock closes."""
 
 from collections import defaultdict
+from copy import deepcopy
 import re
 
 import pytest
 
-from planner import chain
+from planner import chain, run
 from planner.account import Interval, Reading, read
 from planner.chain import Teller, opening, picked
 from planner.charts import blocks
 from planner.tests.support import LOCKED, PINNED, PLAYED, cut, played, reading, stretches, teller
+from planner.tests.support import told as played_and_read
 from planner.words import Names, number
 
 
@@ -39,6 +41,20 @@ def test_a_chain_says_what_was_full_and_whose_then_what_stood_idle_then_who_wait
             "C (T1): asked for surgery at 60, given it at 480",
             "B (T2): asked for surgery at 30, waited on, to 930"])]
     assert closing == ""
+
+
+def test_a_wait_that_ends_is_said_to_be_given_and_one_that_never_does_is_not():
+    """C asks for surgery at 60 and has it at 480 in 01_110; in l2 its request to leave is open when the run locks."""
+    assert told("01_110", "waiting/C//60")[0][-1][1] == ["C (T1): asked for surgery at 60, given it at 480"]
+    assert told("l2_c_at_539", "waiting/C//929")[0][-1][1] == [
+        "C (T1): asked for packaging to leave at 929, never given it"]
+
+
+def test_units_that_stand_free_side_by_side_are_each_counted():
+    """r_o01, while D waits from 168 to 328: one table free for its 160 minutes, and two bays, so 320 of them."""
+    lines = told("r_o01", "waiting/D//168")[0][1][1]
+    assert lines[:2] == ["table: free and unusable for 160 unit-minutes",
+                         "itu bay: free and unusable for 320 unit-minutes"]
 
 
 def test_a_chain_from_a_blocked_table_names_who_waited_behind_it():
@@ -151,6 +167,20 @@ def test_a_lock_says_who_is_in_it_and_not_who_waits_behind_it():
     assert told("r_l01", "waiting/D//231")[1] == (
         "The chain closes on itself: A and B wait for nurse, and A and B hold all of it that is in use. Nothing "
         "further is due, so nothing is given back.")
+
+
+def test_a_stretch_still_open_at_a_lock_is_told_though_some_who_asked_in_it_were_served_before_the_end():
+    """r_w02 with one table and three bays: D asks while the team stands free from 0, is served, and the run locks with
+    it so. Every stretch can be told, and one that is part of the lock closes as the lock does, on those who wait."""
+    raw = deepcopy(run.load("r_w02"))
+    raw["facility"]["module"][0]["places"], raw["facility"]["module"][1]["places"] = 1, 3
+    t = played_and_read(raw)
+    last, found = t.reading.intervals[-1], {s.id: s for s in chain.stretches(t.reading, t.names)}
+    s = found["wanted/team//0"]
+    assert t.reading.status == "locked" and s.open
+    assert {who for i in t.reading.over(s.start, s.end, s.open) for who in i.asks} - last.asks.keys()
+    closing = {s.id: t.chain(s)[1] for s in found.values()}
+    assert closing[s.id] == t.loop({*last.asks}) != "" and {closing[s.id] for s in found.values() if not s.open} == {""}
 
 
 def by_hand(asks: dict, held: dict, status: str = "locked") -> Teller:

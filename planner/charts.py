@@ -12,6 +12,7 @@ from base64 import b64encode
 from collections import defaultdict
 from dataclasses import dataclass
 from html import escape
+from itertools import count as counted
 from textwrap import wrap
 
 import plotly.graph_objects as go
@@ -24,6 +25,7 @@ INK, MUTED, RULE, PAPER = "#153438", "#476266", "#d4dedb", "#ffffff"
 FONT = dict(family="system-ui, -apple-system, 'Segoe UI', sans-serif", size=12, color=INK)
 LABEL = "Synthetic model output, not a forecast"
 ROW = 29  # pixels to a row
+FEW = 8  # a pool of this many units or fewer is drawn whole; of a larger one, the rows ever held or wanted and one more
 
 
 @dataclass(frozen=True)
@@ -50,7 +52,8 @@ LOOKS = {
 
 @dataclass(frozen=True)
 class Block:
-    """One unit of a resource in one state from start to end, on one row of the resource's lane."""
+    """One unit of a resource in one state from start to end, on one row of the resource's lane. The last row of a large
+    pool may stand for many units: all those that no casualty ever held and none wanted, which stand alike."""
 
     resource: str
     row: int
@@ -59,30 +62,46 @@ class Block:
     lacks: frozenset[str]  # for one free but wanted, what those who asked for it were short of
     start: int
     end: int
+    units: int = 1
+
+
+def seated(reading: Reading, r: str) -> list[dict[int, tuple[str, str, frozenset[str]]]]:
+    """For each interval, which row of a resource's lane each unit held or wanted is on, with its state, its holder and
+    what it lacks: a holder keeps its row while it holds, a new one takes the first row nobody has, and what is free but
+    wanted goes on the first rows free, in the order the queue serves. What is not yet open is held by nobody."""
+    out, taken = [], {}
+    for i in reading.intervals:
+        held = {who: v for who, v in i.held[r].items() if v[0] != "off"}
+        taken, now = {row: who for row, who in taken.items() if who in held}, {}
+        for who, (state, units) in held.items():
+            mine = [row for row, holder in taken.items() if holder == who]
+            spare = (row for row in counted() if row not in taken)
+            for row in [*mine[:units], *(next(spare) for _ in range(units - len(mine)))]:
+                taken[row] = who
+                now[row] = state, who, frozenset()
+            for row in mine[units:]:
+                del taken[row]
+        spare = (row for row in counted() if row not in now)
+        idle = [lacks for lacks, units in i.wanted.get(r, {}).items() for _ in range(units)]
+        out.append(now | {row: ("wanted", "", lacks) for row, lacks in zip([next(spare) for _ in idle], idle)})
+    return out
 
 
 def blocks(reading: Reading, resources: list[str]) -> list[Block]:
-    """Every unit of these resources over the whole run, on rows: a holder keeps its row while it holds, a new one takes
-    the first row nobody has, and what is free but wanted goes on the first rows free."""
-    rows, steps = defaultdict(dict), []
-    for i in reading.intervals:
-        now = {}
-        for r in resources:
-            taken = rows[r] = {row: who for row, who in rows[r].items() if who in i.held[r]}
-            for who, (state, units) in i.held[r].items():
-                mine = [row for row, holder in taken.items() if holder == who]
-                spare = (row for row in range(reading.have[r]) if row not in taken)
-                for row in [*mine[:units], *(next(spare) for _ in range(units - len(mine)))]:
-                    taken[row] = who
-                    now[r, row] = state, who, frozenset()
-                for row in mine[units:]:
-                    del taken[row]
-            free = [row for row in range(reading.have[r]) if (r, row) not in now]
-            wanted, lacks = i.wanted.get(r, (0, frozenset()))
-            now |= {(r, row): ("wanted", "", lacks) if n < wanted else ("free", "", frozenset())
-                    for n, row in enumerate(free)}
-        steps.append((i.start, i.end, now))
-    return [Block(r, row, *what, a, b) for (r, row), what, a, b in runs(steps) if b > a]
+    """Every unit of these resources over the whole run, on the rows of their lanes. A pool of more than FEW units is
+    drawn on the rows that are ever held or wanted, and one more row that stands for all the rest."""
+    out = []
+    for r in resources:
+        seats, steps, have = seated(reading, r), [], reading.have[r]
+        size = have if have <= FEW else min(have, max((row for now in seats for row in now), default=-1) + 2)
+        for i, now in zip(reading.intervals, seats):
+            free = i.free[r] - sum(state == "wanted" for state, *_ in now.values())
+            rest = [row for row in range(size) if row not in now]
+            now |= {row: ("free" if n < free else "off", "", frozenset()) for n, row in enumerate(rest)}
+            steps.append((i.start, i.end, now))
+        out += [Block(r, row, *what, a, b, have - size + 1 if row == size - 1 else 1)
+                for row, what, a, b in runs(steps) if b > a]
+    return out
 
 
 def ticks(until: int) -> int:
@@ -95,12 +114,15 @@ def laid_out(fig: go.Figure, reading: Reading, names: Names, rows: float, places
              title: str) -> go.Figure:
     """The frame both figures share: the same width kept for the names at the side, so that one minute falls at one
     place in both of them, and the label that every figure carries, in a saved picture too."""
-    widest = max(len(line) for name in names.resources.values() for line in [*folded(name), "1 present"])
+    widest = max(len(line) for r, n in reading.have.items() for line in side(names, r, n))
+    head = [LABEL, *wrap(title, 58, max_lines=2, placeholder=" ...")]  # short lines, for a window as small as a phone's
+    top = 18 + 14 * len(head)
     fig.update_layout(
-        barmode="overlay", bargap=0, height=int(ROW * rows) + 92, margin=dict(l=7 * widest + 14, r=22, t=32, b=60),
+        barmode="overlay", bargap=0, height=int(ROW * rows) + top + 60,
+        margin=dict(l=7 * widest + 14, r=22, t=top, b=60),
         font=FONT, plot_bgcolor=PAPER, paper_bgcolor=PAPER, showlegend=False, hovermode="closest", dragmode=False,
-        title=dict(text=f"{LABEL} · {escape(title)}", font=dict(size=11, color=MUTED), x=0, xref="container",
-                   y=1, yref="container", yanchor="top", pad=dict(t=8, l=8)),
+        title=dict(text="<br>".join(map(escape, head)), font=dict(size=11, color=MUTED), x=0, xref="container",
+                   y=1, yref="container", yanchor="top", pad=dict(t=18, l=8)),  # Plotly sets lines a line high
         uniformtext=dict(minsize=11, mode="hide"),  # one size for all: a label with no room for it is left to the hover
         hoverlabel=dict(bgcolor=PAPER, font=FONT, align="left"),
         xaxis=dict(title=dict(text="minutes from the start of the run", font=dict(size=11, color=MUTED)),
@@ -116,9 +138,16 @@ def folded(name: str) -> list[str]:
     return wrap(name, 15, max_lines=3, placeholder=" ...") or [name]
 
 
-def lane(name: str, size: int = 1) -> str:
-    """A lane's name at its side, with how many units the pool has where that is more than one."""
-    return "<br>".join(escape(line) for line in folded(name)) + (f" ({size})" if size > 1 else "")
+def side(names: Names, r: str, have: int) -> list[str]:
+    """What stands at the side of a lane, line by line: its name, and how many there are where that is not one."""
+    *lines, last = folded(names.of(r))
+    if names.staff(r):
+        return [*lines, last, f"{names.amount(r, have)} present"]
+    return [*lines, f"{last} ({number(have)})" if have > 1 else last]
+
+
+def lane(names: Names, r: str, have: int) -> str:
+    return "<br>".join(escape(line) for line in side(names, r, have))
 
 
 def bars(state: str, rows: list[tuple], text: list[str], width: float) -> go.Bar:
@@ -159,46 +188,61 @@ def told(b: Block, names: Names) -> str:
     """What a pointer held over a block shows."""
     how = {"off": "not open yet", "wanted": f"{WANTED}, for want of {names.all(b.lacks)}"}.get(
         b.state, f"{b.state}, for {b.who}" if b.who else b.state)
-    return f"{escape(names.of(b.resource))}: {escape(how)}<br>{span(b.start, b.end)}"
+    many = f" ({number(b.units)} of them)" if b.units > 1 else ""
+    return f"{escape(names.of(b.resource))}{many}: {escape(how)}<br>{span(b.start, b.end)}"
 
 
-def marked(b: Block, names: Names) -> str:
-    """What is written in a block, where there is room: whom it is held for, or what it wants to be used."""
+def marked(b: Block, names: Names, until: int) -> str:
+    """What is written in a block, where there is room: whom it is held for, what it wants to be used, or, on the row
+    that stands for the rest of a large pool, how many more there are."""
+    if b.units > 1:
+        how = "not open" if b.state == "off" else "free throughout" if b.end - b.start == until else "free"
+        return f"{number(b.units)} more, {how}"
     text = {"off": "not open", "wanted": f"wants {names.all(b.lacks)}", "reserved": f"for {b.who}"}
     return escape(text.get(b.state, b.who))
+
+
+def waited(reading: Reading) -> list[str]:
+    """The casualties who waited, most needed first, one whose wait began in the run's last minute among them."""
+    return sorted({w.who for w in reading.waits}, key=lambda w: (reading.priority[w], w))
+
+
+def noted(fig: go.Figure, reading: Reading, heads: list[tuple[float, str]], spots: dict[str, float]) -> None:
+    """The headings of a figure; and beside a casualty whose wait has no length to draw, since when it waits."""
+    for y, head in heads:
+        fig.add_annotation(text=f"<b>{head}</b>", x=0, xref="paper", y=y, showarrow=False, xanchor="left",
+                           font=dict(size=12, color="#006c67"))
+    for w in reading.waits:
+        if w.end == w.start:
+            fig.add_annotation(text=f"still waiting, from minute {number(w.start)}", x=reading.end, y=spots[w.who],
+                               showarrow=False, xanchor="right", bgcolor=PAPER)
 
 
 def lanes(reading: Reading, names: Names, title: str, shown: Stretch | None = None) -> go.Figure:
     """The casualties who waited, most needed first, over a lane for each place or thing the facility has, on one time
     axis. The stretch shown below the chart is ringed."""
-    who = sorted({w.who for w in reading.waits if w.end > w.start}, key=lambda w: (reading.priority[w], w))
+    who = waited(reading)
     things = [r for r, n in reading.have.items() if n and not names.staff(r)]
-    fig, places, at = go.Figure(), {}, 0.9
+    fig, found, drawn, places, at = go.Figure(), blocks(reading, things), defaultdict(list), {}, 0.9
     spots = {w: at + k + 0.5 for k, w in enumerate(who)}
-    heads = [(0.45, "Casualties waiting" if who else "Nobody waited")]
     places |= {spot: f"{w} · {reading.priority[w]}" for w, spot in spots.items()}
-    at += len(who)
-    heads.append((at + 0.45, "Places and things"))
-    at += 0.9
-    first = {}
+    heads = [(0.45, "Casualties waiting" if who else "Nobody waited"), (at + len(who) + 0.45, "Places and things")]
+    at += len(who) + 0.9
+    first, tall = {}, {r: max((b.row + 1 for b in found if b.resource == r), default=0) for r in things}
     for r in things:
-        first[r], places[at + reading.have[r] / 2] = at, lane(names.of(r), reading.have[r])
-        at += reading.have[r] + 0.35
-    drawn = defaultdict(list)
-    for b in blocks(reading, things):
-        drawn[b.state].append((first[b.resource] + b.row + 0.5, b.start, b.end,
-                               [b.state, b.resource, b.who, b.start, b.end], told(b, names), marked(b, names)))
+        first[r], places[at + tall[r] / 2] = at, lane(names, r, reading.have[r])
+        at += tall[r] + 0.35
+    for b in found:
+        drawn[b.state].append((first[b.resource] + b.row + 0.5, b.start, b.end, [
+            b.state, b.resource, b.who, b.start, b.end], told(b, names), marked(b, names, reading.end)))
     for state in [s for s in LOOKS if drawn[s]]:
         fig.add_trace(bars(state, [r[:5] for r in drawn[state]], [r[5] for r in drawn[state]], 0.86))
     if who:
         fig.add_trace(waiting(reading, spots))
-    for y, head in heads:
-        fig.add_annotation(text=f"<b>{head}</b>", x=0, xref="paper", y=y, showarrow=False, xanchor="left",
-                           font=dict(size=12, color="#006c67"))
+    noted(fig, reading, heads, spots)
     if shown and shown.end > shown.start:
-        waited = shown.kind == "waiting"
-        top, tall = (spots[shown.of] - 0.46, 0.92) if waited else (first[shown.of], reading.have[shown.of])
-        fig.add_shape(type="rect", x0=shown.start, x1=shown.end, y0=top, y1=top + tall, line=dict(color=INK, width=3))
+        top, high = (spots[shown.of] - 0.46, 0.92) if shown.kind == "waiting" else (first[shown.of], tall[shown.of])
+        fig.add_shape(type="rect", x0=shown.start, x1=shown.end, y0=top, y1=top + high, line=dict(color=INK, width=3))
     return laid_out(fig, reading, names, at, places, title)
 
 
@@ -209,7 +253,7 @@ def staff(reading: Reading, names: Names, title: str) -> go.Figure:
     fig, places, drawn, present = go.Figure(), {}, [], []
     for k, r in enumerate(kinds):
         floor, tall = 1.5 * (k + 1), 1.1
-        places[floor - tall / 2] = f"{lane(names.of(r))}<br>{names.amount(r, reading.have[r])} present"
+        places[floor - tall / 2] = lane(names, r, reading.have[r])
         most = max(reading.have[r], reading.rows[r].peak, 1)
         for _, units, a, b in runs((i.start, i.end, {r: reading.have[r] - i.free[r]}) for i in reading.intervals):
             if units and b > a:
@@ -229,9 +273,8 @@ def staff(reading: Reading, names: Names, title: str) -> go.Figure:
 
 def described(reading: Reading, names: Names) -> str:
     """The lanes in words, for a reader who cannot see them. The tables below the chart hold every figure it draws."""
-    waited = {w.who for w in reading.waits if w.end > w.start}
     things = [r for r, n in reading.have.items() if n and not names.staff(r)]
-    return (f"{LABEL}. {count(len(waited), 'casualty')} waiting, over one lane each for {names.all(things)}, "
+    return (f"{LABEL}. {count(len(waited(reading)), 'casualty')} waiting, over one lane each for {names.all(things)}, "
             f"from minute 0 to {number(reading.end)}.")
 
 

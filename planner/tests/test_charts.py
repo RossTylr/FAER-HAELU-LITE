@@ -8,7 +8,7 @@ import pytest
 
 from planner import charts, run, words
 from planner.account import STATES, read
-from planner.tests.support import PINNED, played, reading, stretches, teller
+from planner.tests.support import PINNED, locked_at_once, played, reading, stretches, teller, told
 
 LARGEST = max(PINNED, key=lambda case: len(played(case)[1]["events"]))
 
@@ -92,6 +92,73 @@ def test_the_casualties_who_waited_stand_above_the_lanes_most_needed_first():
     assert [names[y] for y in sorted(names)] == [
         "C · T1", "B · T2", "table", "surgical team", "itu bay", "ventilator", "ambulance (2)"]
     assert fig.layout.yaxis.range[0] > fig.layout.yaxis.range[1]  # drawn from the top down
+
+
+def test_a_casualty_whose_wait_begins_as_the_run_ends_has_a_row_of_its_own():
+    """It has no length to draw, so the row says in words since when. The heading and the alternative text count it."""
+    t = locked_at_once()
+    fig = charts.lanes(t.reading, t.names, "")
+    said = [a.text for a in fig.layout.annotations]
+    assert "<b>Casualties waiting</b>" in said and not [text for text in said if "Nobody" in text]
+    assert {*fig.layout.yaxis.ticktext} >= {"B · T2", "C · T2"}
+    assert sum("still waiting, from minute 300" in text for text in said) == 2
+    assert "2 casualties waiting" in charts.described(t.reading, t.names)
+
+
+def test_each_idle_unit_says_what_the_casualty_it_would_go_to_lacks():
+    """r_o01, 168 to 328: of two bays, one would go to D, short of the team, and one to E, short of a ventilator too."""
+    idle = drawn("r_o01")["wanted"]
+    at = [text for text, c in zip(idle.text, idle.customdata) if c[1] == "bay" and c[3] <= 168 and c[4] >= 328]
+    assert at == ["wants surgical team", "wants surgical team and ventilator"]
+
+
+def pooled(**have: int):
+    """The opening case with more of some of its places and things: tables, bays, vehicles; and when they open."""
+    raw = deepcopy(run.load("01_110"))
+    (theatre, care), (platform,) = raw["facility"]["module"], raw["facility"]["platform"]
+    theatre["places"], care["places"] = have.get("table", 1), have.get("bay", 1)
+    platform.update(count=have.get("vehicle", 2), ready_min=have.get("ready", 0))
+    return told(raw)
+
+
+@pytest.mark.parametrize("units", [2, 8, 9, 400])
+def test_a_pool_of_many_units_is_drawn_on_the_rows_ever_used_and_one_row_for_the_rest(units):
+    """Eight units or fewer are each on a row. Of more, those that no casualty ever held or wanted share one, which
+    says how many they are. Every unit is somewhere at every minute either way."""
+    t = pooled(table=units, vehicle=units)
+    found = charts.blocks(t.reading, ["table", "vehicle"])
+    for r in ("table", "vehicle"):
+        mine = [b for b in found if b.resource == r]
+        used = {b.row for b in mine if b.who or b.state == "wanted"}
+        rows = max(b.row for b in mine) + 1
+        assert rows == (units if units <= 8 else max(used) + 2) and used
+        for minute in range(0, t.reading.end, 30):
+            assert sum(b.units for b in mine if b.start <= minute < b.end) == units
+        rest = [b for b in mine if b.units > 1]
+        assert [(b.start, b.end, b.state, b.units) for b in rest] == (
+            [(0, t.reading.end, "free", units - rows + 1)] if units - rows + 1 > 1 else [])
+    fig = charts.lanes(t.reading, t.names, "")
+    said = [text for trace in fig.data for text in trace.text or ()]
+    assert sum("more, free throughout" in text for text in said) == 2 * (units == 400) + 2 * (units == 9)
+    assert fig.layout.height < 900
+
+
+def test_a_large_platform_that_opens_late_is_drawn_not_open_and_then_free():
+    t = pooled(vehicle=50, ready=600)
+    rest = [b for b in charts.blocks(t.reading, ["vehicle"]) if b.units > 1]
+    assert [(b.state, b.start, b.end) for b in rest] == [("off", 0, 600), ("free", 600, t.reading.end)]
+    assert {b.units for b in rest} == {50 - max(b.row for b in rest)}
+    assert charts.marked(rest[0], t.names, t.reading.end) == f"{rest[0].units} more, not open"
+    assert charts.marked(rest[1], t.names, t.reading.end) == f"{rest[1].units} more, free"
+
+
+def test_a_figure_s_title_is_short_lines_the_first_of_them_that_it_is_model_output():
+    r, names = reading("01_110"), teller("01_110").names
+    for title in ("a against b", "a laydown whose name goes on " * 9 + "against b"):
+        for fig in (charts.lanes(r, names, title), charts.staff(r, names, title)):
+            first, *rest = fig.layout.title.text.split("<br>")
+            assert first == charts.LABEL and 1 <= len(rest) <= 2 and max(map(len, rest)) <= 58
+            assert fig.layout.margin.t >= 14 * (1 + len(rest))
 
 
 def test_the_two_figures_put_one_minute_in_one_place_and_both_say_they_are_model_output():
