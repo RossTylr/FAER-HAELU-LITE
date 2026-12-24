@@ -3,6 +3,45 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## A3
+
+Round 2, fresh skeptic, on the revised build: **VERDICT: REVISE**. F1 and F2 STAND: there is no second revision. They are
+the first work given to A4, which edits the same files. The reviewer drove the first round's three faults through the app
+again: F1 and F3 are closed; F2 is closed for leaving the page and coming back, and not for what F1 below says.
+- (stands) F1: lost work (round 1's F2, not closed in full) — `planner/pages/casualties.py:186`, with `planner/store.py:61`
+  and `:69` — what is filled in on the draw form is lost, untold, as soon as any laydown or list is put in hand: the form
+  is kept under a count that goes up for either. — `mine` in hand, seed 42 and 12 a day filled in; on Laydown "Copy it"
+  as `my pod`, and back: seed 1, 3 a day. The same after copying the list and choosing `mine` again, and after a draw.
+  What is lost is the form's seed, rate and weights; the list in hand and what is saved are not touched.
+- (stands) F2: an untrue sentence — `planner/pages/shared.py:122` — "Saving this one replaces it" is untrue when what
+  stands at that name is a folder. — With a folder `streams/mine.toml/`, ticked and saved, the page says "mine was not
+  saved: Is a directory", and nothing is written over.
+- U1: For the owner: MUTATE — `filled.pop("name", None)` taken out of `drawing` (`planner/pages/casualties.py`); all 79 tests
+  of the page and of the lists kept pass. — The name box of a list come back to after a draw from its form, which F1
+  makes a new form today.
+- U2: STALE FORM — Unknown — whether the count and mix boxes are meant to follow the list, as the kinds grid does. After a
+  T3 row was added to a list that was not drawn, the grid showed four kinds and the boxes still 3 a day and T3 weight 0,
+  until the page was left and come back to.
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. F1 to F3 are fixed, each held by a test that fails on the code reviewed. The
+reviewer broke 16 rules one at a time and a test failed for each; drew 300 seeds, each twice, and found every row the
+same, in range and in order; and found A2's standing finding closed: for lists and laydowns alike the page now says whose
+file a save would write over.
+- (fixed) F1: lost work and an untrue sentence — `planner/store.py:248`, shown by `planner/pages/shared.py:107-124` — a
+  file was known only by the name inside it, so a different list or laydown of the same name was called an earlier save
+  of the one in hand; and a tick to write over a file outlived a change of the file by another session. — `day` drawn from
+  seed 1 and saved; in a new session another `day` drawn from seed 2 and never saved: the page said the file held "day as
+  it was saved before". The page now says that the file holds one of the same name that is not the same as this one, and
+  the tick is for what the file held when it was given.
+- (fixed) F2: lost work — `planner/pages/casualties.py:180-188` — what was filled in on the draw form was lost when the
+  page was left, and nothing said so. — Seed 7, 20 a day and 2 days, then Read and back: seed 1, 3 a day, 1 day.
+- (fixed) F3: the page fails on a file it accepted — `planner/stream.py:146`, `planner/store.py:345` — a seed or weight
+  above the 2^53-1 that the boxes take was opened, and then the page raised. — `seed = 9007199254740992` in a saved list
+  edited outside the app.
+- U1: HC-10 — Unknown — whether the ceiling of 1,300 lines, written for the engine, holds for `planner/` as well. By the
+  reviewer's count `planner/` has 2,344 code lines without its tests, and had 1,831 before this turn. No function in it is
+  over 40 lines.
+
 ## A2
 
 Round 2, fresh skeptic, on the revised build: **VERDICT: REVISE**. F1 STANDS: there is no second revision. It is the

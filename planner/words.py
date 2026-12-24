@@ -77,9 +77,9 @@ CASUALTY = {
 WANTED = "free but wanted"
 WANTED_MEANS = "a waiting casualty asks for it and is short of something else"
 
-SYNTHETIC = ("This shows how one planner-designed facility's resources spent their time against one written list of "
-             "casualties. Every figure on this page is synthetic model output. It says nothing about what happens to "
-             "patients and is not a forecast.")
+SYNTHETIC = ("This shows how one planner-designed facility's resources spent their time against one list of "
+             "casualties, written or drawn before the run. Every figure on this page is synthetic model output. It "
+             "says nothing about what happens to patients and is not a forecast.")
 SATURATION = ("Results describe the facility up to saturation. Beyond it the model shows that capacity is exceeded and "
               "does not model what would then be done.")
 
@@ -98,7 +98,7 @@ def number(n: float) -> str:
 
 def count(n: int, thing: str) -> str:
     """1 casualty, 3 casualties: a count with its noun, for the nouns this app counts."""
-    many = thing[:-1] + "ies" if thing.endswith("y") else thing + "s"
+    many = thing[:-1] + "ies" if re.search("[^aeiou]y$", thing) else thing + "s"
     return f"{number(n)} {thing if n == 1 else many}"
 
 

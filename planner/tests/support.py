@@ -4,9 +4,11 @@ drives it."""
 from collections import Counter, defaultdict
 from copy import deepcopy
 from functools import cache
+import json
 
 from engine.contract import resolve
 from engine.engine import execute, prepare
+from streamlit.proto.WidgetStates_pb2 import WidgetState
 from streamlit.testing.v1 import AppTest
 
 from planner import account, chain, run, store, words
@@ -119,6 +121,15 @@ def app(page: str = "", **state: object) -> AppTest:
 
 def go(at: AppTest, page: str) -> AppTest:
     return quiet(at.switch_page(f"pages/{page}.py").run())
+
+
+def sent(at: AppTest, grid: int, **written: object) -> AppTest:
+    """One step that carries what is written in a grid of the page as a browser sends it, together with whatever else
+    the test has set, pressed or gone to since the last."""
+    states = at._tree.get_widget_states()
+    states.widgets.append(WidgetState(id=at.dataframe[grid].proto.id, string_value=json.dumps(
+        {"edited_rows": {}, "added_rows": [], "deleted_rows": []} | written)))
+    return quiet(at._run(states, 30))
 
 
 def quiet(at: AppTest) -> AppTest:

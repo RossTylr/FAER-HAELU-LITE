@@ -74,7 +74,7 @@ def test_the_store_changes_no_hand_case_whatever_asks_it_to(monkeypatch):
     now.put(store.Laydown("01_110", run.load("01_110")["facility"], own=True))
     monkeypatch.setattr(store, "hand", lambda: now)
     with pytest.raises(store.Declined, match="Copy it to change it"):
-        store.edit(("module", 1, "places"), 2)
+        store.edit("01_110", ("module", 1, "places"), 2)
     assert now.laydowns["01_110"].facility == run.load("01_110")["facility"]
 
 
@@ -107,6 +107,15 @@ def test_two_laydowns_in_hand_keep_their_own_figures():
     put(hold(at, "one"), TABLES, 4)
     assert (shown(hold(at, "two"))[BAYS], shown(at)[TABLES]) == (3, 1)
     assert (shown(hold(at, "one"))[BAYS], shown(at)[TABLES]) == (2, 4)
+
+
+def test_a_figure_written_in_the_step_in_which_another_laydown_is_chosen_is_written_in_the_one_it_stood_in():
+    """A browser can send both at once, and the box that chooses stands first on the page."""
+    at = hold(copy(begun("one"), "two"), "one")
+    box(at, BAYS).set_value(7)
+    hold(at, "two")
+    now = in_hand(at)
+    assert now.laydown == "two" and [now.laydowns[name].facility["module"][1]["places"] for name in ("one", "two")] == [7, 1]
 
 
 def test_a_nought_is_refused_beside_its_box_read_shows_no_figure_and_putting_it_right_brings_the_run_back():
@@ -167,8 +176,10 @@ def test_a_design_is_saved_opened_and_never_written_over_without_a_tick(designs)
     assert plain("Saved: designs/Pod-3.toml holds it as it is now.") in text(at)
     put(at, BAYS, 3)
     quiet(at.button(key="laydown/save it").click().run())
-    assert (designs / "Pod-3.toml").read_bytes() == saved and "is there already" in at.warning[0].value
-    at.checkbox(key="laydown/over/Pod 3").check().run()
+    assert (designs / "Pod-3.toml").read_bytes() == saved
+    same = plain("holds a laydown of the same name, Pod 3, that is not the same as this one.")
+    assert same in at.warning[0].value and f"{same} Saving this one replaces it" in text(at)
+    tick(at).check().run()
     quiet(at.button(key="laydown/save it").click().run())
     assert store.opened("Pod-3.toml").facility == in_hand(at).laydowns["Pod 3"].facility
     fresh = app("laydown")
@@ -178,6 +189,47 @@ def test_a_design_is_saved_opened_and_never_written_over_without_a_tick(designs)
     assert in_hand(fresh).laydown == "Pod 3" and shown(fresh)[BAYS] == 3
     assert fresh.selectbox(key="laydown/file").value is None and "itu bay, bays: was 1, now 3" in text(
         fresh).replace("\\", "")
+
+
+def tick(at: AppTest):
+    """The box that says a file may be written over."""
+    box, = [b for b in at.checkbox if "/over/" in b.key]
+    return box
+
+
+@pytest.mark.parametrize("page, what", [("laydown", "laydown"), ("casualties", "list")])
+def test_the_page_names_the_other_design_that_saving_would_write_over(page, what, designs, streams):
+    """Pod 3 and Pod-3 make one file. A2 asked for a tick there and did not say that it was another's."""
+    folder = designs if page == "laydown" else streams
+    at = app(page)
+
+    def begin(name: str) -> None:
+        at.text_input(key=f"{page}/copy").set_value(name)
+        quiet(at.button(key=f"{page}/copy it").click().run())
+
+    def save() -> None:
+        quiet(at.button(key=f"{page}/save it").click().run())
+
+    begin("Pod 3")
+    save()
+    saved = (folder / "Pod-3.toml").read_bytes()
+    begin("Pod-3")
+    other = plain(f"another {what}, Pod 3")
+    assert f"is there already, and holds {other}" in text(at)
+    assert tick(at).label == f"Write over {other}"
+    save()
+    assert f"holds {other}" in at.warning[0].value and (folder / "Pod-3.toml").read_bytes() == saved
+    tick(at).check().run()
+    # the tick was for what stood there: whatever another session puts there since, of any name, is not lost by it
+    for there in (saved + b"# again\n", saved.replace(b"Pod 3", b"Pod: 3")):
+        (folder / "Pod-3.toml").write_bytes(there)
+        save()
+        assert "is there already and holds another" in at.warning[0].value.replace("\\", "")
+        assert (folder / "Pod-3.toml").read_bytes() == there and not tick(at).value
+        tick(at).check().run()
+    save()
+    assert plain(f"Saved: {folder.name}/Pod-3.toml holds it as it is now.") in text(at) and not at.checkbox
+    assert b"Pod: 3" not in (folder / "Pod-3.toml").read_bytes()
 
 
 def test_a_design_whose_names_the_engine_refuses_is_saved_and_opened_again_as_it_was(designs):

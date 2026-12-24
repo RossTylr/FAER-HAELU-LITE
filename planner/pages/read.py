@@ -1,24 +1,11 @@
 """Read: what each resource did in one run, and why each stretch was held up. Widgets and layout only; what is said and
 drawn comes from the modules beside this folder."""
 
-import pandas as pd
 import streamlit as st
 
 from planner import account, chain, charts, facts, run, store, words
-from planner.pages.shared import bullets, called, declined, in_hand, played, refused, tried
+from planner.pages.shared import bullets, called, declined, in_hand, played, refused, table, tried
 from planner.words import number, plain
-
-
-def table(rows: dict[str, dict], width: int, alt: str) -> None:
-    """A ruled table, a row to each name: figures to the right with their thousands marked, a nought printed but greyed.
-    On a window narrower than width it scrolls sideways under its names. A column that has a figure larger than a table
-    can hold is given as text, so that every figure is told whole."""
-    frame = pd.DataFrame.from_dict({plain(name): row for name, row in rows.items()}, orient="index")
-    figures = list(frame.select_dtypes("number"))
-    for column in frame.columns.difference(figures):
-        frame[column] = [value if isinstance(value, str) else number(value) for value in frame[column]]
-    st.table(frame.style.format(number, subset=figures).map(lambda n: "" if n else "color: #66797d", subset=figures),
-             border="horizontal", width=width, alt=alt)
 
 
 def chosen() -> None:

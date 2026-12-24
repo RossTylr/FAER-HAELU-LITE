@@ -9,7 +9,8 @@ never says which one. Whatever comes from a case file is escaped before it goes 
 from __future__ import annotations
 
 from base64 import b64encode
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 from html import escape
 from itertools import count as counted
@@ -19,11 +20,13 @@ import plotly.graph_objects as go
 
 from planner.account import Reading, runs
 from planner.chain import Stretch
+from planner.stream import PRIORITIES
 from planner.words import WANTED, Names, count, number, request
 
 INK, MUTED, RULE, PAPER = "#153438", "#476266", "#d4dedb", "#ffffff"
 FONT = dict(family="system-ui, -apple-system, 'Segoe UI', sans-serif", size=12, color=INK)
 LABEL = "Synthetic model output, not a forecast"
+GIVEN = "Synthetic input to a model, not a forecast"  # for what the planner asks for, which no model has yet played
 ROW = 29  # pixels to a row
 FEW = 8  # a pool of this many units or fewer is drawn whole; of a larger one, the rows ever held or wanted and one more
 
@@ -112,10 +115,17 @@ def ticks(until: int) -> int:
 
 def laid_out(fig: go.Figure, reading: Reading, names: Names, rows: float, places: dict[float, str],
              title: str) -> go.Figure:
-    """The frame both figures share: the same width kept for the names at the side, so that one minute falls at one
-    place in both of them, and the label that every figure carries, in a saved picture too."""
+    """A figure of one run, with the same width kept for the names at its side whatever it draws, so that one minute
+    falls at one place in every figure of the run."""
     widest = max(len(line) for r, n in reading.have.items() for line in side(names, r, n))
-    head = [LABEL, *wrap(title, 58, max_lines=2, placeholder=" ...")]  # short lines, for a window as small as a phone's
+    return framed(fig, reading.end, widest, rows, places, title)
+
+
+def framed(fig: go.Figure, end: int, widest: int, rows: float, places: dict[float, str], title: str,
+           label: str = LABEL) -> go.Figure:
+    """The frame every figure has: minutes along, a place to each row with room for the letters of its name, and the
+    label that every figure carries, in a saved picture too."""
+    head = [label, *wrap(title, 58, max_lines=2, placeholder=" ...")]  # short lines, for a window as small as a phone's
     top = 18 + 14 * len(head)
     fig.update_layout(
         barmode="overlay", bargap=0, height=int(ROW * rows) + top + 60,
@@ -126,7 +136,7 @@ def laid_out(fig: go.Figure, reading: Reading, names: Names, rows: float, places
         uniformtext=dict(minsize=11, mode="hide"),  # one size for all: a label with no room for it is left to the hover
         hoverlabel=dict(bgcolor=PAPER, font=FONT, align="left"),
         xaxis=dict(title=dict(text="minutes from the start of the run", font=dict(size=11, color=MUTED)),
-                   range=[-reading.end / 250, reading.end * 251 / 250], tick0=0, dtick=ticks(reading.end),
+                   range=[-end / 250, end * 251 / 250], tick0=0, dtick=ticks(end),
                    tickformat=",d", gridcolor=RULE, zeroline=False),
         yaxis=dict(tickvals=list(places), ticktext=list(places.values()), range=[rows, 0], showgrid=False,
                    zeroline=False, fixedrange=True, ticks="outside", ticklen=5, tickcolor=PAPER))
@@ -269,6 +279,33 @@ def staff(reading: Reading, names: Names, title: str) -> go.Figure:
     fig.add_trace(go.Scatter(name="present", x=[p[0] for p in present], y=[p[1] for p in present], mode="lines",
                              line=dict(color=INK, width=1.5, dash="dash"), hoverinfo="skip"))
     return laid_out(fig, reading, names, 1.5 * len(kinds) + 0.2, places, title)
+
+
+def placed(rows: list[dict]) -> list[dict]:
+    """The casualties of a list that have a minute and a priority, and so a mark among the arrivals."""
+    return [row for row in rows if type(row.get("arrives_min")) is int and row.get("priority")]
+
+
+def arrivals(rows: list[dict], level: Callable[[dict], str], shapes: dict[str, str], title: str) -> go.Figure:
+    """When each casualty of a list arrives: a row to each priority, a mark to each casualty that has a place on it, and
+    the mark's shape the level of care. Those of one priority in one minute stand one over another, each showing."""
+    there = placed(rows)
+    end, seen, found = max([row["arrives_min"] for row in there], default=0), Counter(), defaultdict(list)
+    place = {p: 1.4 * n + 0.9 for n, p in enumerate(PRIORITIES)}
+    many = Counter((row["priority"], row["arrives_min"]) for row in there)
+    for row in there:
+        at = row["priority"], row["arrives_min"]
+        up = min(0.2, 0.9 / many[at]) * seen[at]
+        found[level(row)].append((at[1], place[at[0]] - up, "<br>".join(map(escape, (
+            f"{row.get('id', 'no id yet')} ({at[0]}), {row.get('type', 'no type yet')}",
+            f"arrives at minute {number(at[1])}; {level(row)}")))))
+        seen[at] += 1
+    fig = go.Figure([go.Scatter(
+        mode="markers", name=name, x=[f[0] for f in marks], y=[f[1] for f in marks], customdata=[f[2] for f in marks],
+        hovertemplate="%{customdata}<extra></extra>", cliponaxis=False, marker=dict(
+            symbol=shapes[name], size=11, color="rgba(11, 95, 90, 0.45)", line=dict(color=INK, width=1.2)))
+        for name, marks in found.items()])
+    return framed(fig, max(end, 60), 2, 1.4 * len(place), {y: p for p, y in place.items()}, title, GIVEN)
 
 
 def described(reading: Reading, names: Names) -> str:

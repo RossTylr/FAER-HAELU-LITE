@@ -192,7 +192,8 @@ class Slots:
 
     def lacks(self, _: str) -> str:
         missing, extra = (listed(map(self.plainly, found)) if found else "" for found in self.gaps())
-        return " and ".join(filter(None, [f"the file leaves out {missing}" if missing else "",
+        bare = "the file leaves out" if self.said.get("label") else "nothing is written for"  # which a blank cell is
+        return " and ".join(filter(None, [f"{bare} {missing}" if missing else "",
                                           f"the engine does not read {extra}" if extra else ""]))
 
     def plainly(self, field: str) -> str:

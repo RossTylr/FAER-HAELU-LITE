@@ -1,6 +1,7 @@
 """The files: where a laydown is kept and nowhere else, that none is lost or left half written, and what is opened."""
 
 from copy import deepcopy
+from dataclasses import replace
 import os
 from pathlib import Path
 from string import ascii_letters, digits
@@ -10,7 +11,7 @@ import pytest
 
 from planner import run, store
 from planner.catalogue import BIGGEST, Catalogue
-from planner.design import Laydown, at, copied, edited
+from planner.design import Casualties, Laydown, at, copied, edited
 from planner.store import Declined
 from planner.tomlio import dumps, same
 
@@ -25,10 +26,10 @@ def held(folder: Path) -> dict[str, bytes]:
 
 
 def test_a_laydown_saved_and_opened_is_the_same_and_plays_to_an_equal_record(designs):
-    assert store.kept(MINE) == (designs / "two-bays.toml", "nothing") and not designs.exists()
-    assert store.save(MINE) == designs / "two-bays.toml" and store.files() == ["two-bays.toml"]
+    assert store.kept(MINE) == store.There(designs / "two-bays.toml", "nothing") and not designs.exists()
+    assert store.save(MINE) == designs / "two-bays.toml" and store.files(designs) == ["two-bays.toml"]
     back = store.opened("two-bays.toml")
-    assert back == MINE and same(back.facility, MINE.facility) and store.kept(MINE)[1] == "this"
+    assert back == MINE and same(back.facility, MINE.facility) and store.kept(MINE).holds == "this"
     people = run.load("01_110")["casualty"]
     assert run.play(run.world("a", back.facility, "b", people)) == run.play(run.world("a", MINE.facility, "b", people))
 
@@ -44,7 +45,7 @@ def test_whatever_is_saved_is_opened_again_as_it_was(box, designs):
     for value in WRITTEN:
         one, before = edited(MINE, box.path, value), held(designs)
         try:
-            back = store.opened(store.save(one, over=True).name)
+            back = store.opened(store.save(one, over=store.kept(one).mark).name)
         except Declined as said:
             assert str(said).startswith("two bays was not saved") and held(designs) == before, value
             assert not box.holds(value) or value == "\ud800", value  # half a character, which no text file can hold
@@ -73,16 +74,62 @@ def test_a_name_that_leaves_nothing_for_a_file_is_refused_in_a_sentence(name, de
     assert name in str(said.value) and not designs.exists()
 
 
-def test_two_names_that_make_one_file_and_a_file_already_there(designs):
-    one, other = copied(OWN, "two bays"), edited(copied(OWN, "two/bays"), ("module", 1, "places"), 3)
+PEOPLE = Casualties("01_110", run.load("01_110")["casualty"], own=True)
+SORTS = pytest.mark.parametrize("own, what", [(OWN, "laydown"), (PEOPLE, "list")], ids=["laydown", "list"])
+
+
+@SORTS
+@pytest.mark.parametrize("first, second", [("Pod 3", "Pod-3"), ("POD", "pod"), ("病院 1", "薬局 1")])
+def test_of_two_names_that_make_one_file_the_one_that_would_be_written_over_is_named(own, what, first, second, tmp_path):
+    one, other = copied(own, first), copied(own, second)
     path = store.save(one)
-    before = held(designs)
-    assert store.kept(other) == (path, "another")
-    with pytest.raises(Declined, match="is there already and holds something else"):
+    if not store.kept(other).path.exists():
+        pytest.skip("this disk tells the two files apart")
+    before, there = held(tmp_path), store.kept(other)
+    assert (there.holds, there.lost) == ("another", f"another {what}, {first}") and there.path.samefile(path)
+    with pytest.raises(Declined, match=f"{second} was not saved: .* holds another {what}, {first}. It is written over if"):
         store.save(other)
-    assert held(designs) == before
-    store.save(other, over=True)
-    assert store.opened(path.name) == other and [*held(designs)] == [path.name]
+    assert held(tmp_path) == before
+    store.save(other, over=store.kept(other).mark)
+    assert store.kept(other).holds == "this" and store.kept(one).lost == f"another {what}, {second}"
+    assert len(held(tmp_path)) == 1
+
+
+@SORTS
+def test_a_file_that_holds_one_of_the_same_name_is_told_from_one_that_holds_another(own, what, tmp_path):
+    """And no more is said of it than the file shows: it may be an earlier save of this one, or have no part in it."""
+    one = copied(own, "Pod 3")
+    path = store.save(one)
+    now = edited(one, ("module", 1, "places"), 7) if what == "laydown" else replace(one, casualty=one.casualty[1:])
+    same = f"a {what} of the same name, Pod 3, that is not the same as this one"
+    assert (store.kept(now).holds, store.kept(now).lost) == ("namesake", same)
+    with pytest.raises(Declined, match=f"holds {same}"):
+        store.save(now)
+    for there in (b"", b"not toml =", b"\xff\xfe", b"name = 'Pod 3'"):
+        path.write_bytes(there)
+        assert (store.kept(one).holds, store.kept(one).lost) == (
+            "another", f"something this app cannot open as a {what}")
+        with pytest.raises(Declined, match=f"holds something this app cannot open as a {what}"):
+            store.save(one)
+
+
+def test_a_file_with_the_same_figures_and_other_notes_does_not_hold_this_one_as_it_is(designs):
+    store.save(MINE)
+    assert store.kept(replace(MINE, assumed=())).holds == store.kept(
+        replace(MINE, copied=None)).holds == "namesake"
+
+
+@SORTS
+def test_leave_to_write_over_a_file_is_for_what_it_held_when_it_was_given(own, what, tmp_path):
+    one = copied(own, "Pod 3")
+    path = store.save(replace(one, copied=None))
+    leave = store.kept(one).mark
+    path.write_bytes(there := path.read_bytes() + b"# saved again by another session\n")
+    for over in ("", leave):
+        with pytest.raises(Declined, match="is there already and holds"):
+            store.save(one, over=over)
+    assert path.read_bytes() == there and store.save(one, over=store.kept(one).mark) == path
+    assert store.kept(one).holds == "this"
 
 
 @pytest.mark.parametrize("there", [b"", b"not toml =", b"\xff\xfe\x00", b"name = 'two bays'\n"])
@@ -103,8 +150,9 @@ def test_a_stop_while_saving_leaves_the_old_file_whole_and_nothing_beside_it(des
         raise OSError("the disk is full")
 
     monkeypatch.setattr(os, "replace", stop)
+    now = edited(MINE, ("module", 1, "places"), 5)
     with pytest.raises(Declined, match="the disk is full"):
-        store.save(edited(MINE, ("module", 1, "places"), 5), over=True)
+        store.save(now, over=store.kept(now).mark)
     assert held(designs) == before
 
 
@@ -118,9 +166,9 @@ def test_what_cannot_be_written_reaches_no_disk(designs):
 def test_nothing_is_ever_written_in_cases_and_no_hand_case_is_saved(folder, designs):
     before = held(run.CASES)
     with pytest.raises(Declined, match="writes nothing in cases/"):
-        store.save(MINE, over=True, folder=folder)
+        store.save(MINE, over="any", folder=folder)
     with pytest.raises(Declined, match="writes nothing in cases/"):
-        store.save(OWN, over=True)
+        store.save(OWN, over=store.kept(OWN).mark)
     assert held(run.CASES) == before and not designs.exists()
 
 

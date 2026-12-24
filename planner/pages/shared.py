@@ -1,18 +1,56 @@
 """What the pages share: widgets and layout. What they show comes from the modules beside this folder."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path as File
 
+import pandas as pd
 import streamlit as st
 
 from planner import messages, run, store
 from planner.design import Laydown
-from planner.words import plain
+from planner.store import Kept
+from planner.words import number, plain
 
 REFUSED = ":material/error:"  # beside what the engine or the app refuses, on every page
 
 
+@dataclass(frozen=True)
+class Shelf:
+    """What a page puts in hand, keeps and opens: laydowns, or lists of casualties. Each has the same three boxes."""
+
+    page: str  # with which the keys of its boxes begin
+    what: str  # what one of them is called
+    folder: File  # where they are kept
+    now: Callable[[], Kept]  # the one in hand
+    named: Callable[[], dict]  # those in hand, by name
+    opened: Callable[[str], Kept]  # the one a file holds
+
+    @property
+    def name(self) -> str:
+        """The key of the box for a copy's name."""
+        return f"{self.page}/copy"
+
+    @property
+    def file(self) -> str:
+        """The key of the box for a file to open."""
+        return f"{self.page}/file"
+
+
 def bullets(lines: list[str]) -> str:
     return "\n".join(f"- {plain(line)}" for line in lines)
+
+
+def table(rows: dict[str, dict], width: int, alt: str) -> None:
+    """A ruled table, a row to each name: figures to the right with their thousands marked, a nought printed but greyed.
+    On a window narrower than width it scrolls sideways under its names. A column that has a figure larger than a table
+    can hold is given as text, so that every figure is told whole."""
+    frame = pd.DataFrame.from_dict({plain(name): row for name, row in rows.items()}, orient="index")
+    figures = list(frame.select_dtypes("number"))
+    for column in frame.columns.difference(figures):
+        frame[column] = [value if isinstance(value, str) else number(value) for value in frame[column]]
+    st.table(frame.style.format(number, subset=figures).map(lambda n: "" if n else "color: #66797d", subset=figures),
+             border="horizontal", width=width, alt=alt)
 
 
 def called(one: Laydown) -> str:
@@ -46,6 +84,76 @@ def declined(where: str) -> None:
         st.warning(plain(sentence), icon=REFUSED)
     if words:
         st.caption(f"The engine's own words: {plain(words)}")
+
+
+def begun(shelf: Shelf, choose: Callable[[str], None], source: str, shown: Callable[[str], str] = str) -> None:
+    """Which one is in hand, where it came from, and a copy of it."""
+    one = shelf.now()
+    in_hand(f"{shelf.what.capitalize()} in hand", [*shelf.named()], one.name, f"{shelf.page}/in hand", choose, shown)
+    st.caption((f"A hand case's own {shelf.what}: the owner's specification, shown and not changed here. **Copy it to "
+                "change it.**" if one.own else plain(source))
+               + " It is in hand until this page is closed or loaded again; save it to keep it.")
+
+    def copy() -> None:
+        if tried(shelf.name, store.copy, shelf.now(), st.session_state[shelf.name]):
+            st.session_state[shelf.name] = ""
+
+    st.text_input("Name for a copy", key=shelf.name, placeholder="a name of your own")
+    st.button("Copy it", key=f"{shelf.page}/copy it", on_click=copy)
+    declined(shelf.name)
+
+
+def kept(shelf: Shelf) -> None:
+    """Whether the one in hand is kept in a file, what stands there if it is not, and saving it. A tick to write over is
+    for what the file held when it was given: if the file comes to hold anything else, it is asked for again."""
+    one = shelf.now()
+    st.markdown("**Save**")
+    if one.own:
+        st.caption("It stands in cases/, where this app writes nothing. A copy can be saved.")
+        return
+    try:
+        there = store.kept(one)
+    except store.Declined as said:
+        st.warning(plain(said))
+        return
+    file = f"{shelf.folder.name}/{there.path.name}"
+    st.caption(plain({"this": f"Saved: {file} holds it as it is now.",
+                      "nothing": f"Not saved. It would be kept in {file}."}.get(
+        there.holds, f"{file} is there already, and holds {there.lost}. Saving this one replaces it.")))
+    over = f"{shelf.page}/over/{one.name}/{there.mark}"
+    if there.lost:
+        st.checkbox(f"Write over {plain(there.lost)}", key=over)
+
+    def save() -> None:
+        tried(f"{shelf.page}/save", store.save, shelf.now(), there.mark if st.session_state.get(over) else "")
+
+    st.button("Save it", key=f"{shelf.page}/save it", on_click=save, disabled=there.holds == "this")
+    declined(f"{shelf.page}/save")
+
+
+def opened(shelf: Shelf) -> None:
+    """The files of the folder, and putting one in hand."""
+    st.markdown("**Open**")
+    file = st.selectbox(f"A {shelf.what} saved in {shelf.folder.name}/", store.files(shelf.folder), index=None,
+                        key=shelf.file, placeholder="choose a file")
+    if file:
+        try:
+            one = shelf.opened(file)
+        except store.Declined as said:
+            st.warning(plain(said))
+            return
+        over = f"{shelf.page}/lose/{one.name}"
+        if loss := store.lost(one):
+            st.warning(plain(loss))
+            st.checkbox("Throw away what is in hand under that name", key=over)
+
+        def take() -> None:
+            shelf.now()  # which writes in it what was written a moment before, so that it is not lost with its place
+            if tried(f"{shelf.page}/open", lambda: store.take(shelf.opened(file), st.session_state.get(over, False))):
+                st.session_state[shelf.file] = None
+
+        st.button("Open it", key=f"{shelf.page}/open it", on_click=take)
+    declined(f"{shelf.page}/open")
 
 
 def played() -> tuple[dict, dict | None, messages.Told | None]:

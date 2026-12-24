@@ -1,4 +1,5 @@
-"""A laydown as the app holds it, and what may be done to one. Pure: no engine, no Streamlit, no file.
+"""A laydown and a list of casualties as the app holds them, and what may be done to one. Pure: no engine, no Streamlit,
+no file.
 
 A laydown's facility is the engine's own shape, the plain tables that tomllib reads from a case file, so no kind of
 place and no field of one is named here. Nothing changes a facility where it stands: an edit gives a new one, and the
@@ -10,7 +11,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from hashlib import sha256
 from itertools import zip_longest
+import json
 
 from planner.tomlio import same
 
@@ -30,23 +33,40 @@ class Laydown:
 
 @dataclass(frozen=True)
 class Casualties:
-    """A list of casualties, as a case file writes them."""
+    """A list of casualties, as a case file writes them, with where it came from."""
 
     name: str
     casualty: list[dict]
+    copied: tuple[str, list[dict]] | None = None  # the name and the rows it was copied from, as they then were
+    own: bool = False  # a hand case's own: the owner's specification, shown and never changed
+    asked: dict | None = None  # the specification it was drawn from, with its seed; None for a list that was not drawn
+    drawn: str = ""  # the digest of the rows as they were drawn, so that a change made since is told
+
+    @property
+    def changed(self) -> bool:
+        """Whether a list that was drawn is no longer as it was drawn. A change put back is none."""
+        return self.asked is not None and digest(self.casualty) != self.drawn
 
 
-def misnamed(name: str, taken: Iterable[str]) -> str:
-    """Why a laydown cannot go by this name, in a sentence; "" if it can."""
+def digest(rows: list[dict]) -> str:
+    """A short name for a list of casualties as it stands: the same for the same rows and for no others."""
+    return sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def misnamed(name: str, taken: Iterable[str], what: str = "laydown") -> str:
+    """Why a laydown, or a list, cannot go by this name, in a sentence; "" if it can."""
     if not name.strip():
-        return "A laydown needs a name, and this one is blank."
+        return f"A {what} needs a name, and this one is blank."
     if not name.isprintable():
-        return f"A laydown's name is one line of printable text, and {name!r} is not."
-    return f"There is a laydown called {name} already, and each goes by a name of its own." if name in taken else ""
+        return f"A {what}'s name is one line of printable text, and {name!r} is not."
+    return f"There is a {what} called {name} already, and each goes by a name of its own." if name in taken else ""
 
 
-def copied(source: Laydown, name: str) -> Laydown:
-    """A design begun from a laydown: the same figures under a name of its own, and what they were kept beside them."""
+def copied(source: Laydown | Casualties, name: str) -> Laydown | Casualties:
+    """A design begun from a laydown, or a list from a list: the same figures under a name of its own, and what they
+    were kept beside them. A copy of a drawn list says still what was asked for."""
+    if isinstance(source, Casualties):
+        return replace(source, name=name, own=False, copied=(source.name, deepcopy(source.casualty)))
     return Laydown(name, put(source.facility, ("name",), name), (source.name, deepcopy(source.facility)),
                    assumed=source.assumed)
 

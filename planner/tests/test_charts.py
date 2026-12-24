@@ -209,3 +209,30 @@ def test_names_from_a_case_file_are_text_in_a_figure_and_not_markup():
 def test_the_marks_on_the_time_axis_are_whole_hours_and_few():
     for until in (1, 30, 630, 990, 1440, 6533, 53551):
         assert charts.ticks(until) % 30 == 0 and until / charts.ticks(until) <= 6
+
+
+def test_the_arrivals_are_a_mark_to_each_casualty_by_its_priority_its_minute_and_its_level_of_care():
+    rows = [dict(id=i, type="x", arrives_min=m, priority=p, need=n) for i, m, p, n in (
+        ("A", 0, "T1", "a"), ("B", 0, "T1", "b"), ("C", 90, "T3", "a"), ("D", 700, "T2", "a"))]
+    unsaid = [dict(id="E", type="x", priority="T1", need="a"), dict(id="F", arrives_min=5, need="a"), {"need": "b"}]
+    fig = charts.arrivals([*rows, *unsaid], lambda row: row["need"], {"a": "circle", "b": "square"}, "list")
+    drawn = {trace.name: trace for trace in fig.data}
+    assert {name: (trace.marker.symbol, [*trace.x]) for name, trace in drawn.items()} == {
+        "a": ("circle", [0, 90, 700]), "b": ("square", [0])}
+    place = {name: y for y, name in zip(fig.layout.yaxis.tickvals, fig.layout.yaxis.ticktext)}
+    assert [*drawn["a"].y] == [place["T1"], place["T3"], place["T2"]] and [*place] == ["T1", "T2", "T3"]
+    assert drawn["b"].y[0] < place["T1"]  # beside another of its minute and priority, and not under it
+    assert drawn["b"].customdata[0] == "B (T1), x<br>arrives at minute 0; b"
+    assert "Synthetic input" in fig.layout.title.text and "output" not in fig.layout.title.text
+
+
+@pytest.mark.parametrize("many", [2, 5, 12, 60])
+def test_however_many_arrive_in_one_minute_each_has_a_mark_of_its_own_within_its_row(many):
+    rows = [dict(id=str(n), type="x", arrives_min=30, priority=p) for p in ("T1", "T2") for n in range(many)]
+    fig = charts.arrivals(rows, lambda row: "a", {"a": "circle"}, "list")
+    first, second = sorted(fig.data[0].y)[:many], sorted(fig.data[0].y)[many:]
+    assert len({*first}) == len({*second}) == many and 0 <= first[0] and first[-1] < second[0]
+
+
+def test_a_list_with_nobody_in_it_is_still_drawn():
+    assert not charts.arrivals([], str, {}, "none").data
