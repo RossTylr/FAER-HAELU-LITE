@@ -1,0 +1,263 @@
+"""Why something was held up: the stretches of a run that can be chosen, and the chain of causes behind each.
+
+Pure: a reading of one run in, plain words out. A chain is read from left to right: what was full and who held it, what
+stood blocked or free but unusable because of it, and who waited. Where a holder was itself waiting, what that casualty
+was short of goes further to the left. No text here is escaped; the page does that (words.plain).
+"""
+
+from __future__ import annotations
+
+from bisect import bisect_left
+from dataclasses import dataclass
+
+from planner.account import Holding, Interval, Reading, Wait, bill, runs
+from planner.words import Names, count, listed, number, request
+
+Group = dict[str, list[Interval]]  # casualties held up, and the intervals in which each of them was
+
+
+@dataclass(frozen=True)
+class Stretch:
+    """One stretch of the run in which something was held up."""
+
+    kind: str  # "wanted": free, asked for, unusable; "blocked": occupied, cannot hand on; "waiting": a casualty waits
+    of: str  # the resource; for a wait, the casualty
+    who: str  # the casualty a blocked resource is held by, or ""
+    start: int
+    end: int
+    open: bool  # whether it still stood at the end
+
+    @property
+    def id(self) -> str:
+        return f"{self.kind}/{self.of}/{self.who}/{self.start}"
+
+
+def stretches(reading: Reading, names: Names) -> list[Stretch]:
+    """Every stretch that can be chosen, in order of time: a place or thing free but wanted, one blocked, a wait."""
+    last = reading.intervals[-1]
+    wanted = runs((i.start, i.end, dict.fromkeys(i.wanted, True)) for i in reading.intervals)
+    out = [Stretch("wanted", r, "", a, b, b == last.end and r in last.wanted)
+           for r, _, a, b in wanted if not names.staff(r)]
+    out += [Stretch("blocked", h.resource, h.who, h.start, h.end, h.open)
+            for h in reading.holdings if h.state == "blocked" and not names.staff(h.resource)]
+    out += [Stretch("waiting", w.who, "", w.start, w.end, w.open) for w in reading.waits]
+    return sorted(out, key=lambda s: (s.start, s.end, s.kind, s.of))
+
+
+def opening(reading: Reading, found: list[Stretch]) -> Stretch | None:
+    """The stretch a page opens on: in a locked run, the first wait that never ended; otherwise the longest stretch
+    blocked or free but wanted; if there is none, the longest wait."""
+    stuck = [s for s in found if s.kind == "waiting" and s.open]
+    held = [s for s in found if s.kind != "waiting"] or found
+    return stuck[0] if stuck else max(held, key=lambda s: s.end - s.start, default=None)
+
+
+def held_up(reading: Reading, s: Stretch) -> Group:
+    """The casualties a stretch is about: those who asked for a free resource and could not use it, the one holding a
+    blocked resource, or the one waiting."""
+    found = {}
+    for i in reading.over(s.start, s.end, s.open):
+        for who in i.asks:
+            if s.of in i.unusable(who) if s.kind == "wanted" else who in (s.of, s.who):
+                found.setdefault(who, []).append(i)
+    return found
+
+
+def lacking(group: Group) -> dict[str, list[Interval]]:
+    """What the casualties of a group were short of, and the intervals in which any of them was."""
+    found = {}
+    for who, during in group.items():
+        for i in during:
+            for r in i.lacks(who):
+                found.setdefault(r, {})[i] = None
+    return {r: sorted(during, key=lambda i: i.start) for r, during in found.items()}
+
+
+def behind(group: Group, seen: set[str]) -> Group:
+    """The casualties who held what a group was short of and were waiting themselves, none of them seen before."""
+    found = {}
+    for r, during in lacking(group).items():
+        for i in during:
+            for who in i.held[r]:
+                if who in i.asks and who not in seen:
+                    found.setdefault(who, {})[i] = None
+    return {who: sorted(during, key=lambda i: i.start) for who, during in found.items()}
+
+
+def stuck(group: Group) -> dict[str, dict[str, None]]:
+    """What stood blocked in the hands of a group while it was held up, and in whose."""
+    found = {}
+    for who, during in group.items():
+        for i in during:
+            for r, by in i.held.items():
+                if who in by and by[who][0] == "blocked":
+                    found.setdefault(r, {})[who] = None
+    return found
+
+
+def picked(reading: Reading, found: list[Stretch], mark: list) -> Stretch | None:
+    """The stretch behind a mark on the chart, given as [state, resource or casualty, holder, start, end]: the mark's
+    own, if it was held up; otherwise the first one in which a casualty was short of what the mark was holding."""
+    state, of, who, start, end = mark
+    for s in found:
+        if (s.kind, s.of, s.who) == (state, of, who) and s.start <= start and end <= s.end:
+            return s
+    for s in found:
+        if s.start < end and start < s.end:
+            if any(i.start < end and start < i.end for i in lacking(held_up(reading, s)).get(of, ())):
+                return s
+    return None
+
+
+@dataclass(frozen=True)
+class Link:
+    """One box of a chain: what it is about, and the lines that say so."""
+
+    head: str
+    lines: list[str]
+
+
+class Teller:
+    """Puts one run's chains into words, with what this facility's resources are called."""
+
+    def __init__(self, reading: Reading, names: Names) -> None:
+        self.reading, self.names = reading, names
+
+    def person(self, who: str) -> str:
+        """A casualty with the priority that says when it goes."""
+        return f"{who} ({self.reading.priority[who]})"
+
+    def label(self, s: Stretch) -> str:
+        """A stretch, as the list of them names it."""
+        minutes = f"minutes {number(s.start)} to {number(s.end)}" + (", still so at the end" if s.open else "")
+        if s.kind == "waiting":
+            return f"{self.person(s.of)} waiting for {request(self.wait(s).line)}, {minutes}"
+        what = f"blocked, held by {s.who}" if s.kind == "blocked" else "free but wanted"
+        return f"{self.names.of(s.of)} {what}, {minutes}"
+
+    def wait(self, s: Stretch) -> Wait:
+        return next(w for w in self.reading.waits if (w.who, w.start) == (s.of, s.start))
+
+    def spell(self, h: Holding) -> str:
+        """One holding: the state, or for staff how much was drawn, and until when."""
+        what = self.names.amount(h.resource, h.units) if self.names.staff(h.resource) else h.state
+        return f"{what} {self.to(h)}"
+
+    def to(self, h: Holding) -> str:
+        return "to the end of the run" if h.open else f"to {number(h.end)}"
+
+    def held(self, r: str, during: list[Interval]) -> str:
+        """Who held a resource over some intervals, in the order they took it, and when each gave it back; and, if they
+        are few, in what state from then on."""
+        by, shut, starts = [], "", [i.start for i in during]
+        for hold in self.reading.holds[r]:
+            since = [bisect_left(starts, h.start) for h in hold]
+            over = [n for n, k in enumerate(since) if k < len(starts) and (starts[k] < hold[n].end or hold[n].open)]
+            if over and hold[0].state == "off":
+                shut = f"not open until minute {number(hold[-1].end)}"
+            elif over:
+                by.append(hold[over[0]:])
+        if len(by) > 3:
+            told = [f"{hold[0].who} {self.to(hold[-1])}" for hold in by]
+        else:
+            told = [f"{hold[0].who} ({', '.join(map(self.spell, hold))})" for hold in by]
+        return "; ".join(x for x in (shut, f"held by {listed(told)}" if told else "") if x)
+
+    def full(self, group: Group, nearer: Group) -> Link:
+        """What a group was short of, and who held it; and, where that held up a group nearer the stretch, what each
+        casualty of the first was holding of what the nearer was short of, request by request."""
+        short, kept, blamed = lacking(group), {}, {}
+        none = all(i.free[r] == 0 for r, during in short.items() for i in during)
+        lines = [f"{self.names.of(r)}: {self.held(r, short[r])}" for r in self.names.sort(short)]
+        for r, during in lacking(nearer).items():
+            for who, i in [(who, i) for i in during for who in i.held[r] if i in group.get(who, ())]:
+                kept.setdefault((who, request(i.asks[who])), set()).add(r)
+        for (who, asked), what in kept.items():
+            blamed.setdefault((asked, self.names.all(what)), []).append(who)
+        lines += [f"this held up {listed(sorted(them))}, who held {what} and waited for {asked}"
+                  for (asked, what), them in blamed.items()]
+        return Link(f"{self.names.all(short)}: {'none free' if none else 'fewer free than asked for'}", lines)
+
+    def stood(self, group: Group) -> Link:
+        """What stood blocked in the hands of a group, and what stood free that they asked for and could not use."""
+        blocked, unusable = stuck(group), {}
+        for who, during in group.items():
+            for i in during:
+                unusable |= {(r, i): i.wanted[r][0] * i.length for r in i.unusable(who) if r in i.wanted}
+        free = self.names.sort({r for r, _ in unusable})
+        heads = [f"{self.names.all(blocked)}: blocked"] if blocked else []
+        heads += [f"{self.names.all(free)}: free, unusable"] if free else []
+        lines = [f"{self.names.of(r)}: held by {listed(blocked[r])}, who could not move on"
+                 for r in self.names.sort(blocked)]
+        lines += [f"{self.names.of(r)}: free and unusable for "
+                  + self.names.minutes(r, sum(n for (q, _), n in unusable.items() if q == r)) for r in free]
+        asked = {}
+        for line in dict.fromkeys(i.asks[who] for who, during in group.items() for i in during):
+            asked.setdefault(request(line), []).append(bill(line).keys())
+        lines += [self.rule(what, bills) for what, bills in asked.items()]
+        return Link("; ".join(heads) or "nothing else stood blocked, or free but wanted", lines)
+
+    def rule(self, what: str, bills: list) -> str:
+        """The rule that ties what was full to what stood idle: a request is given whole or not at all."""
+        common, all_ = set.intersection(*map(set, bills)), set().union(*bills)
+        some = f" (for some of them {self.names.all(all_ - common)} too)" if all_ > common else ""
+        return (f"{what} asks for {self.names.all(common)}{some}"
+                + (" together, and takes none until all are free" if len(all_) > 1 else ""))
+
+    def waited(self, s: Stretch, group: Group) -> Link:
+        """Who waited, most needed first: the group, and whoever was short of what it held blocked. When each asked, and
+        whether it had been given what it asked for by the stretch's end."""
+        blocked, asked = stuck(group), {}
+        for i in self.reading.over(s.start, s.end, s.open):
+            for who in i.asks:
+                if i in group.get(who, ()) or i.lacks(who).keys() & blocked.keys():
+                    asked.setdefault(who, i)
+        lines = []
+        for who in sorted(asked, key=lambda w: (self.reading.priority[w], w)):
+            w = next(w for w in self.reading.waits if w.who == who and w.start <= asked[who].start
+                     and (asked[who].start < w.end or w.open))
+            given = "never given it" if w.open else (
+                f"given it at {number(w.end)}" if w.end <= s.end else f"waited on, to {number(w.end)}")
+            lines.append(f"{self.person(who)}: asked for {request(w.line)} at {number(w.start)}, {given}")
+        who = listed(line.partition(":")[0] for line in lines) if len(lines) < 4 else count(len(lines), "casualty")
+        return Link(f"{who} waited", lines)
+
+    def chain(self, s: Stretch) -> tuple[list[Link], str]:
+        """The chain behind one stretch, and, if it is part of a lock, how the chain closes on itself."""
+        first = held_up(self.reading, s)
+        links = [self.full(first, {}), self.stood(first), self.waited(s, first)]
+        nearer, seen, shown = first, set(first), lacking(first).keys()
+        while further := behind(nearer, seen):
+            if not lacking(further).keys() <= shown:
+                links.insert(0, self.full(further, nearer))
+            nearer, seen, shown = further, seen | further.keys(), shown | lacking(further).keys()
+        return links, self.loop(set(first)) if s.open else ""
+
+    def loop(self, who: set[str]) -> str:
+        """Where the holders of what these casualties are short of lead, at the end of a locked run: round to casualties
+        who wait for what they hold themselves. Empty if the run did not lock, or a holder on the way is not waiting."""
+        last, round_ = self.reading.intervals[-1], set()
+        if self.reading.status != "locked":
+            return ""
+        for step in range(2 * len(last.asks)):
+            who = {h for w in who for r in last.lacks(w) for h in last.held[r]}
+            if not who or not who <= last.asks.keys():
+                return ""
+            round_ |= who if step >= len(last.asks) else set()
+        short = {r for w in round_ for r in last.lacks(w)}
+        them = listed(sorted(round_))
+        return (f"The chain closes on itself: {them} {'wait' if len(round_) > 1 else 'waits'} for "
+                f"{self.names.all(short)}, and {them} {'hold' if len(round_) > 1 else 'holds'} all of it that is in "
+                "use. Nothing further is due, so nothing is given back.")
+
+    def locked(self) -> list[str]:
+        """Each casualty still waiting at the end, most needed first: since when, for what, short of what, and who holds
+        it."""
+        last, waits = self.reading.intervals[-1], [w for w in self.reading.waits if w.open]
+        out = []
+        for w in sorted(waits, key=lambda w: (self.reading.priority[w.who], w.start, w.who)):
+            short = [f"{self.names.of(r)} ({self.names.amount(r, need)} asked for, {self.names.amount(r, free)} free), "
+                     f"held by {listed(sorted(last.held[r]))}" for r, (need, free) in last.lacks(w.who).items()]
+            out.append(f"{self.person(w.who)} has waited since minute {number(w.start)} for {request(w.line)}, "
+                       f"short of {'; and of '.join(short)}")
+        return out

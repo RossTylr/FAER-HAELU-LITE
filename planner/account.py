@@ -1,0 +1,298 @@
+"""One run's record, read as a sweep over time: who held what, who waited, and where every unit-minute went.
+
+Pure. The record and what the facility has go in, figures come out: no engine, no Streamlit, no file. Every figure is
+counted from the events the record writes. A step's `changes` say who holds how much of a resource and in what state;
+its `join` and `take` say who waits in which request; a `barrier` says what a request is short of and who holds it.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass
+from functools import cache, cached_property
+from itertools import groupby
+
+STATES = ("working", "blocked", "reserved", "turnaround", "off", "free")
+
+
+class Unbalanced(ValueError):
+    """The record does not add up, so no figure is given from it. str() says what is wrong, and where."""
+
+
+def require(ok: bool, message: str) -> None:
+    if not ok:
+        raise Unbalanced(message)
+
+
+@cache
+def bill(line: str) -> dict[str, int]:
+    """What a request asks for, by resource, as the record writes its line: "operate/bay=1,table=1"."""
+    return {r: int(n) for r, n in (part.split("=") for part in line.partition("/")[2].split(",") if part)}
+
+
+@dataclass(frozen=True, eq=False)
+class Interval:
+    """The minutes from start to end, in which the record writes nothing: every holding, wait and want stands."""
+
+    start: int
+    end: int
+    held: dict[str, dict[str, tuple[str, int]]]  # by resource and holder: the state it is held in, and the units
+    free: dict[str, int]  # by resource: the units nobody holds
+    asks: dict[str, str]  # by waiting casualty: the line of the request it waits in
+    short: dict[str, dict[str, tuple[int, int]]]  # by line, each resource it is short of: units asked for, units free
+
+    @property
+    def length(self) -> int:
+        return self.end - self.start
+
+    def lacks(self, who: str) -> dict[str, tuple[int, int]]:
+        """What a waiting casualty's request is short of now. Never empty: a sweep refuses a wait for nothing."""
+        return self.short[self.asks[who]]
+
+    def unusable(self, who: str) -> set[str]:
+        """What a waiting casualty's request asks for and is not short of. It is short of something else, so it cannot
+        use them."""
+        return bill(self.asks[who]).keys() - self.lacks(who).keys()
+
+    @cached_property
+    def wanted(self) -> dict[str, tuple[int, frozenset[str]]]:
+        """Free but wanted (ruling R23), by resource: the free units, up to those asked for by waiting casualties whose
+        request is not short of it and is short of something else; and everything else those requests are short of."""
+        units, lacks = Counter(), defaultdict(set)
+        for who, line in self.asks.items():
+            for r in self.unusable(who):
+                units[r] += bill(line)[r]
+                lacks[r] |= self.lacks(who).keys()
+        return {r: (min(n, self.free[r]), frozenset(lacks[r])) for r, n in units.items() if min(n, self.free[r])}
+
+
+@dataclass
+class Standing:
+    """What stands at one minute of the sweep, as the events so far leave it."""
+
+    held: dict[str, dict[str, tuple[str, int]]]
+    asks: dict[str, str]
+    short: dict[str, dict[str, tuple[int, int]]]
+
+    def write(self, e: dict) -> None:
+        """One event of the record: what it says each request is short of, or what it changes hands and who asks."""
+        if e["event"] == "barrier":
+            for r, _, _, holders in e["missing"]:
+                now = {who: (state, units) for who, state, units in holders}
+                require(now == self.held.get(r), f"{r}, minute {e['t']}: a barrier names holders who do not hold it")
+            self.short[e["line"]] = {r: (need, free) for r, need, free, _ in e["missing"]}
+            return
+        for r, state, units in e["changes"]:
+            require(r in self.held, f"{r}, minute {e['t']}: held, and the facility gives no such thing")
+            require(state in STATES, f"{r}, minute {e['t']}: held in no known state ({state})")
+            if state == "free":
+                require(self.held[r].pop(e["who"], None) is not None, f"{r}, minute {e['t']}: given back, not held")
+            else:
+                require(type(units) is int and units > 0, f"{r}, minute {e['t']}: {units} units held")
+                self.held[r][e["who"]] = (state, units)
+        if e["take"]:
+            require(self.asks.pop(e["who"], None) == e["take"],
+                    f"minute {e['t']}: {e['who']} is given what it never asked for")
+        if e["join"]:
+            require(bill(e["join"]).keys() <= self.held.keys(), f"minute {e['t']}: {e['join']} is not in the facility")
+            self.asks[e["who"]] = e["join"]
+
+    def until(self, start: int, end: int, have: dict[str, int]) -> Interval:
+        """These things as they stand from start to end. What each waiting request is short of, as the barriers say it,
+        is held to what the holdings leave free. A resource held beyond what the facility has is refused: when staff are
+        measured and never limiting (ruling R18) it is here that the units beyond are counted, as short, beside free."""
+        free = {r: n - sum(units for _, units in self.held[r].values()) for r, n in have.items()}
+        for r, n in free.items():
+            require(n >= 0, f"{r}, minute {start}: {have[r] - n} units held, and the facility has {have[r]}")
+        for line in set(self.asks.values()):
+            lacks = {r: (n, free[r]) for r, n in bill(line).items() if n > free[r]}
+            require(bool(lacks) and lacks == self.short.get(line),
+                    f"minute {start}: the record does not say truly what {line} waits for")
+        return Interval(start, end, {r: dict(v) for r, v in self.held.items()}, free, dict(self.asks), dict(self.short))
+
+
+def sweep(record: dict, have: dict[str, int], window: int | None = None) -> list[Interval]:
+    """The run from minute 0 to the window's end (the run's own end if none is given), cut wherever the record writes.
+
+    The last interval is how the run ends, and has no length when the window is the run's own. A longer window holds
+    that ending to the window's end, which is true of a run that has drained or locked and of no other."""
+    until = record["until"]
+    stop = until if window is None else window
+    require(stop >= until, f"the window ends at minute {stop}, before the run does at {until}")
+    require(stop == until or record["state"]["status"] != "pending", f"the run is cut at minute {until}, still going")
+    now, out, standing = 0, [], Standing({r: {} for r in have}, {}, {})
+    for t, events in groupby(record["events"], key=lambda e: e["t"]):
+        require(now <= t <= until, f"minute {t} is written out of order, or after the run's end")
+        if t > now:
+            out.append(standing.until(now, t, have))
+            now = t
+        for e in events:
+            standing.write(e)
+    if now < until:
+        out.append(standing.until(now, until, have))
+    out.append(standing.until(until, stop, have))
+    ending = {r: {who: (state, units) for who, (state, units) in v.items()} for r, v in record["state"]["held"].items()}
+    require(ending == out[-1].held, "the events do not leave the holdings the record says it ends with")
+    require({who for _, _, who in record["state"]["waiting"]} == out[-1].asks.keys(),
+            "the events do not leave the casualties waiting whom the record says it ends with")
+    return out
+
+
+@dataclass(frozen=True)
+class Row:
+    """Where one resource's unit-minutes went."""
+
+    have: int  # units the facility has
+    states: dict[str, int]  # unit-minutes in each of STATES; they sum to have x the window
+    wanted: int  # the part of free in which a waiting casualty asked for it and was short of something else (R23)
+    wants: dict[str, int]  # of those, the unit-minutes in which such a casualty was short of each other resource
+    blocks: dict[str, int]  # of the blocked, the unit-minutes in which the casualty holding it was short of each other
+    peak: int  # the most units held at any one minute
+    waited: int  # the casualty-minutes waited short of it
+
+    @property
+    def held(self) -> int:
+        """The unit-minutes it was held: neither free nor off, for what is not yet open is held by nobody."""
+        return sum(n for state, n in self.states.items() if state not in ("off", "free"))
+
+
+def account(intervals: list[Interval], have: dict[str, int]) -> dict[str, Row]:
+    """Every resource's unit-minutes by state. Refused unless each resource's states sum to what the facility has of it
+    times the window."""
+    minutes = {r: dict.fromkeys(STATES, 0) for r in have}
+    wanted, waited = Counter(), Counter()
+    wants, blocks = {r: Counter() for r in have}, {r: Counter() for r in have}
+    for i in intervals:
+        for r in have:
+            minutes[r]["free"] += i.free[r] * i.length
+            for who, (state, units) in i.held[r].items():
+                minutes[r][state] += units * i.length
+                if state == "blocked" and who in i.asks:
+                    blocks[r].update(dict.fromkeys(i.lacks(who), units * i.length))
+        for r, (units, lacks) in i.wanted.items():
+            wanted[r] += units * i.length
+            wants[r].update(dict.fromkeys(lacks, units * i.length))
+        for who in i.asks:
+            waited.update(dict.fromkeys(i.lacks(who), i.length))
+    window = intervals[-1].end
+    for r, n in have.items():
+        total = sum(minutes[r].values())
+        require(total == n * window, f"{r}: its states sum to {total} unit-minutes, not {n} x {window}")
+    peak = {r: max(sum(n for state, n in i.held[r].values() if state != "off") for i in intervals) for r in have}
+    return {r: Row(n, minutes[r], wanted[r], dict(+wants[r]), dict(+blocks[r]), peak[r], waited[r])
+            for r, n in have.items()}
+
+
+def runs(steps: Iterable[tuple[int, int, dict]]) -> list[tuple[object, object, int, int]]:
+    """(key, value, start, end) for each unbroken stretch over which a key keeps one value, from (start, end, values by
+    key) in order of time. One of no length is kept only if it still stands at the end."""
+    live, out, end = {}, [], 0
+    for start, end, values in steps:
+        for key in [k for k in live if values.get(k) != live[k][0]]:
+            value, since = live.pop(key)
+            if since < start:
+                out.append((key, value, since, start))
+        for key, value in values.items():
+            live.setdefault(key, (value, start))
+    return sorted(out + [(key, *kept, end) for key, kept in live.items()], key=lambda r: r[2:])
+
+
+@dataclass(frozen=True)
+class Wait:
+    """One casualty's wait in one request, from asking to being given it, or to the window's end if it never was."""
+
+    who: str
+    line: str
+    start: int
+    end: int
+    open: bool
+
+
+def waits(record: dict, end: int) -> list[Wait]:
+    """Every wait of any length, and every casualty still waiting at the end, in the order they asked."""
+    since, out = {}, []
+    for e in record["events"]:
+        if e.get("take"):
+            out.append(Wait(e["who"], e["take"], since.pop(e["who"])[1], e["t"], False))
+        if e.get("join"):
+            since[e["who"]] = e["join"], e["t"]
+    out += [Wait(who, line, t, end, True) for who, (line, t) in since.items()]
+    return sorted((w for w in out if w.open or w.end > w.start), key=lambda w: (w.start, w.end, w.who))
+
+
+@dataclass(frozen=True)
+class Holding:
+    """What one holder held of one resource, unchanged from start to end."""
+
+    resource: str
+    who: str
+    state: str
+    units: int
+    start: int
+    end: int
+    open: bool  # still held at the window's end
+
+
+def holdings(intervals: list[Interval]) -> list[Holding]:
+    """Every holding of the run, in order of time."""
+    found = runs((i.start, i.end, {(r, who): v for r, by in i.held.items() for who, v in by.items()})
+                 for i in intervals)
+    last = intervals[-1]
+    return [Holding(r, who, *v, a, b, b == last.end and last.held[r].get(who) == v) for (r, who), v, a, b in found]
+
+
+@dataclass(frozen=True, eq=False)
+class Reading:
+    """One run, read whole. Everything the pages say of a run is taken from here."""
+
+    record: dict
+    have: dict[str, int]  # by resource, in the order it was given: the units the facility has
+    intervals: list[Interval]
+    rows: dict[str, Row]
+    waits: list[Wait]
+    holdings: list[Holding]
+
+    @property
+    def status(self) -> str:
+        """"drained", "locked" or, for a run cut short, "pending", as the record says."""
+        return self.record["state"]["status"]
+
+    @property
+    def end(self) -> int:
+        """The last minute read: the run's own end, or the window's if a longer one was asked for."""
+        return self.intervals[-1].end
+
+    @cached_property
+    def holds(self) -> dict[str, list[list[Holding]]]:
+        """By resource, in the order they were taken: each hold of it from taking to giving back, as the holdings it is
+        made of. A hold goes on while its state or its units change; what ends then is not the hold."""
+        found, last = {r: [] for r in self.have}, {}
+        for h in self.holdings:
+            hold = last.get((h.resource, h.who))
+            if not hold or hold[-1].end < h.start:
+                hold = last[h.resource, h.who] = []
+                found[h.resource].append(hold)
+            hold.append(h)
+        return found
+
+    @cached_property
+    def priority(self) -> dict[str, str]:
+        return {c["id"]: c["priority"] for c in self.record["input"]["casualty"]}
+
+    @cached_property
+    def left(self) -> dict[str, int]:
+        """The minute each casualty left, by the event that carries its leaving record."""
+        return {e["who"]: e["t"] for e in self.record["events"] if "onward" in e}
+
+    def over(self, start: int, end: int, still: bool = False) -> list[Interval]:
+        """The intervals that fall in the minutes from start to end, and, for what still stands, how the run ends."""
+        inside = [i for i in self.intervals if i.start < end and i.end > start]
+        return inside + [i for i in self.intervals[-1:] if still and i not in inside]
+
+
+def read(record: dict, have: dict[str, int], window: int | None = None) -> Reading:
+    """Read a record against what the facility has. Raises Unbalanced, and gives no figure, if it does not add up."""
+    intervals = sweep(record, have, window)
+    return Reading(record, have, intervals, account(intervals, have), waits(record, intervals[-1].end),
+                   holdings(intervals))

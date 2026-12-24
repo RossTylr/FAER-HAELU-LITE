@@ -1,0 +1,191 @@
+"""The account: that it adds up in every case, that it says what the record says, and what it refuses."""
+
+from collections import Counter
+from copy import deepcopy
+
+from engine.contract import digest
+from engine.readback import inspect
+import pytest
+
+from planner.account import STATES, Holding, Reading, Unbalanced, account, read, runs
+from planner.tests.support import LOCKED, PINNED, by_hand, cut, played, reading
+
+
+def test_every_pinned_case_is_read():
+    assert len(PINNED) >= 41 and set(LOCKED) <= set(PINNED)
+
+
+@pytest.mark.parametrize("case", PINNED)
+def test_the_states_sum_to_what_the_facility_has_times_the_run(case):
+    """The identity, for every resource; and the same figures as the engine's own reader finds in the same record."""
+    _, record, have = played(case)
+    r, theirs = reading(case), inspect(record, digest(record))
+    assert list(r.rows) == list(have)
+    for name, row in r.rows.items():
+        assert tuple(row.states) == STATES and row.have == have[name]
+        assert sum(row.states.values()) == have[name] * record["until"], name
+        assert min(row.states.values()) >= 0 and 0 <= row.wanted <= row.states["free"], name
+    assert {name: row.states for name, row in r.rows.items()} == theirs["totals"]
+    assert sum(w.end - w.start for w in r.waits) == theirs["wait_total"]
+    assert sorted([h.resource, h.who, h.start, h.end, h.state, h.units] for h in r.holdings if h.end > h.start) \
+        == sorted(theirs["intervals"])
+
+
+@pytest.mark.parametrize("case", PINNED)
+def test_free_but_wanted_and_waited_are_the_same_counted_a_minute_at_a_time(case):
+    count = by_hand(case)
+    for figure in ("wanted", "waited", "held"):
+        assert {r: getattr(row, figure) for r, row in reading(case).rows.items()} == count[figure], figure
+
+
+@pytest.mark.parametrize("case, end, wanted, waits, short", [
+    ("01_110", 1440, {"table": 570, "team": 630}, 1320, {"bay": 1320, "table": 450, "team": 360}),
+    ("s0_110_two_bays", 990, {"table": 120, "team": 180, "bay": 150}, 570, {"bay": 300, "table": 450, "team": 360})])
+def test_the_figures_the_papers_read_from_two_runs(case, end, wanted, waits, short):
+    r = reading(case)
+    assert r.end == end and sum(w.end - w.start for w in r.waits) == waits
+    assert {name: row.wanted for name, row in r.rows.items() if row.wanted} == wanted
+    assert {name: row.waited for name, row in r.rows.items() if row.waited} == short
+
+
+def test_who_waited_and_what_an_idle_table_was_waiting_for():
+    r = reading("01_110")
+    assert [(w.who, w.start, w.end, w.open) for w in r.waits] == [("B", 30, 930, False), ("C", 60, 480, False)]
+    assert r.rows["table"].wants == {"bay": 570} and r.rows["team"].wants == {"bay": 630, "table": 60}
+    assert r.rows["nurse"].peak == 60 and r.rows["doctor"].peak == 30  # points, 60 to a person
+
+
+@pytest.mark.parametrize("case", PINNED)
+def test_a_platform_is_off_until_it_opens_and_nothing_else_is(case):
+    raw, record, have = played(case)
+    platform = raw["facility"]["platform"][0]
+    shut = platform["count"] * min(platform.get("ready_min", 0), record["until"])
+    off = {r: row.states["off"] for r, row in reading(case).rows.items()}
+    assert off == {**dict.fromkeys(have, 0), "vehicle": shut}
+
+
+def test_a_bay_is_blocked_from_fit_to_move_until_the_ambulances_open():
+    """r_delay: the one casualty is fit to move at 390, and the two ambulances open at 450."""
+    rows = reading("r_delay").rows
+    assert rows["vehicle"].states["off"] == 900 and rows["bay"].states["blocked"] == 60
+    assert rows["vehicle"].held == 240 and rows["vehicle"].peak == 1  # neither of them held while they were shut
+    assert rows["bay"].blocks == {"vehicle": 60}
+    # packaging asks for a quarter of a doctor, 15 points, along with the ambulance: free, and no use without it
+    assert {r: row.wanted for r, row in rows.items() if row.wanted} == {"doctor": 15 * 60}
+
+
+@pytest.mark.parametrize("case", ["01_110", "r_delay", *LOCKED])
+def test_a_longer_window_holds_the_ending(case):
+    """After a run has drained everything is free; after it has locked, what is held stays held and who waits, waits."""
+    _, record, have = played(case)
+    short, long, ending = reading(case), read(record, have, record["until"] + 60), record["state"]["held"]
+    assert (short.status == "locked") == (case in LOCKED) == bool(record["state"]["waiting"])
+    for r, row in long.rows.items():
+        more = Counter(free=60 * have[r])
+        for state, units in ending[r].values():
+            more.update({state: 60 * units, "free": -60 * units})
+        assert {s: row.states[s] - short.rows[r].states[s] for s in STATES} == {s: more[s] for s in STATES}, r
+    assert sum(w.end - w.start for w in long.waits) - sum(w.end - w.start for w in short.waits) \
+        == 60 * len(record["state"]["waiting"])
+
+
+def test_a_window_neither_cuts_a_run_short_nor_guesses_how_one_went_on():
+    _, record, have = played("01_110")
+    with pytest.raises(Unbalanced, match="before the run does"):
+        read(record, have, record["until"] - 1)
+    record, have = cut("01_110", 500)
+    assert read(record, have).status == "pending"
+    with pytest.raises(Unbalanced, match="still going"):
+        read(record, have, 501)
+
+
+def event(record: dict, name: str, who: str = "") -> dict:
+    return next(e for e in record["events"] if e["event"] == name and who in ("", e.get("who")))
+
+
+def late(record: dict, name: str) -> None:
+    """Move an event to the end of the record, its minute unchanged."""
+    record["events"].append(record["events"].pop(record["events"].index(event(record, name))))
+
+
+# What is changed, in which run (one in which nobody waits, where no barrier would speak of it), and what is said of it.
+ALTERED = {
+    "more held than there is": ("r_alone", "2 units held, and the facility has 1",
+                                lambda r: event(r, "operate")["changes"][0].__setitem__(2, 2)),
+    "nothing held, and written as held": ("r_alone", "0 units held",
+                                          lambda r: event(r, "operate")["changes"][0].__setitem__(2, 0)),
+    "a state there is no word for": ("r_alone", "no known state",
+                                     lambda r: event(r, "operate")["changes"][0].__setitem__(1, "resting")),
+    "a resource the facility lacks": ("r_alone", "gives no such thing",
+                                      lambda r: event(r, "operate")["changes"][0].__setitem__(0, "pump")),
+    "a minute out of order": ("r_alone", "out of order", lambda r: late(r, "table_ready")),
+    "an event after the end": ("r_alone", "after the run's end", lambda r: r["events"][-1].update(t=r["until"] + 1)),
+    "a unit never given back": ("r_alone", "the holdings the record says it ends with",
+                                lambda r: event(r, "bay_ready")["changes"].clear()),
+    "a unit given back twice": ("r_alone", "given back, not held",
+                                lambda r: event(r, "bay_ready")["changes"].append(["bay", "free", 0])),
+    "an ending with one more waiting": ("r_alone", "the casualties waiting whom the record says it ends with",
+                                        lambda r: r["state"]["waiting"].append([0, "operate", "A"])),
+    "a wait left out": ("01_110", "is given what it never asked for",
+                        lambda r: event(r, "entry", "B").update(join="")),
+    "a wait for what is not in the facility": ("01_110", "is not in the facility",
+                                               lambda r: event(r, "entry", "B").update(join="operate/pump=1")),
+    "a barrier left out": ("01_110", "does not say truly", lambda r: r["events"].remove(event(r, "barrier"))),
+    "a barrier with one more free": ("01_110", "does not say truly",
+                                     lambda r: event(r, "barrier")["missing"][0].__setitem__(2, 1)),
+    "a barrier that leaves a want out": ("01_110", "does not say truly",
+                                         lambda r: event(r, "barrier")["missing"].pop()),
+    "a barrier that names another holder": ("01_110", "names holders who do not hold it",
+                                            lambda r: event(r, "barrier")["missing"][0][3][0].__setitem__(0, "C")),
+}
+
+
+@pytest.mark.parametrize("what", ALTERED)
+def test_an_altered_record_gives_no_account(what):
+    case, words, change = ALTERED[what]
+    _, record, have = played(case)
+    record = deepcopy(record)
+    change(record)
+    with pytest.raises(Unbalanced, match=words):
+        read(record, have)
+
+
+def test_a_wait_for_what_is_free_is_refused():
+    """The engine gives what can be given. A record in which a casualty waits short of nothing is not one of its own."""
+    asked = "operate/table=1"
+    events = [dict(t=0, event="entry", who="A", changes=[], join=asked, take=""),
+              dict(t=0, event="barrier", line=asked, missing=[]),
+              dict(t=10, event="operate", who="A", changes=[["table", "working", 1]], join="", take=asked),
+              dict(t=20, event="table_ready", who="A", changes=[["table", "free", 0]], join="", take="")]
+    record = dict(until=20, events=events, state=dict(status="drained", held={"table": {}}, waiting=[]))
+    with pytest.raises(Unbalanced, match="does not say truly"):
+        read(record, {"table": 1})
+    events[1]["missing"], events[2]["t"] = [["table", 1, 0, []]], 0  # asked for and given in one minute: nothing waits
+    assert read(record, {"table": 1}).rows["table"].states["working"] == 20
+
+
+def test_a_facility_that_is_not_the_run_s_own_gives_no_account():
+    _, record, have = played("01_110")
+    for other in ({**have, "bay": 2}, {**have, "table": 0}):
+        with pytest.raises(Unbalanced):
+            read(record, other)
+
+
+def test_states_that_do_not_sum_are_refused():
+    r = reading("01_110")
+    with pytest.raises(Unbalanced, match="its states sum to"):
+        account(r.intervals[:3] + r.intervals[4:], r.have)
+
+
+def test_a_hold_goes_on_through_every_state_and_ends_where_the_resource_is_given_back():
+    """A casualty that takes a table again later has held it twice, as one that returns to theatre would."""
+    changes = [("working", 0, 10), ("turnaround", 10, 15), ("working", 20, 30)]
+    twice = [Holding("table", "A", state, 1, start, end, False) for state, start, end in changes]
+    holds = Reading({}, {"table": 1, "bay": 1}, [], {}, [], twice).holds
+    assert [[h.end for h in hold] for hold in holds["table"]] == [[10, 15], [30]] and holds["bay"] == []
+
+
+def test_runs_join_what_does_not_change_and_keep_nothing_empty_but_the_last():
+    steps = [(0, 10, {"a": 1}), (10, 20, {"a": 1, "b": 1}), (20, 20, {"a": 2, "b": 1})]
+    assert runs(steps) == [("a", 1, 0, 20), ("b", 1, 10, 20), ("a", 2, 20, 20)]
+    assert runs([(0, 5, {"a": 1}), (5, 5, {"a": 2}), (5, 9, {"a": 1})]) == [("a", 1, 0, 5), ("a", 1, 5, 9)]

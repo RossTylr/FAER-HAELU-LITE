@@ -1,0 +1,30 @@
+# Read by Streamlit when planner/app.py is the script it runs. One light theme, in the wireframes' palette, so that the
+# patterns and the ink of the charts are read on the ground they were chosen for.
+
+[theme]
+base = "light"
+primaryColor = "#006c67"
+backgroundColor = "#f4f5ef"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#153438"
+borderColor = "#d4dedb"
+showWidgetBorder = true
+font = "system-ui, -apple-system, 'Segoe UI', sans-serif"
+headingFont = "Georgia, serif"
+headingFontWeights = 400
+headingFontSizes = ["2.1rem", "1.6rem", "1.45rem"]
+codeFont = "ui-monospace, Menlo, Consolas, monospace"
+baseRadius = "2px"
+paddingTop = "1rem"
+blueBackgroundColor = "#e0ede8"     # the run's status, stated and not praised
+blueTextColor = "#153438"
+redBackgroundColor = "#fbeee8"      # a lock, or an account that does not add up
+redTextColor = "#5d200d"
+yellowBackgroundColor = "#ffffff"   # a case the engine does not play
+yellowTextColor = "#153438"
+
+[browser]
+gatherUsageStats = false     # a planner's facility and casualties are nobody else's business
+
+[client]
+toolbarMode = "minimal"

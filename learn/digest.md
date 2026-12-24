@@ -3,6 +3,60 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## A1
+
+Round 2, fresh skeptic, on the revised build: **VERDICT: REVISE**. F1 to F3 STAND: there is no second revision. All three
+are in what the Read page says beside its minutes. The minutes by resource and state are not touched by them: they
+balance, and equal the engine's own totals on every pinned case. They are the first work given to A2, which edits the
+same files.
+- (stands) F1: LOCK — `planner/facts.py:64-67`, `:92-93`, `:100-102` and `planner/charts.py:174`, `:178` — when every wait
+  in a locked run begins in the minute it locks, the page says nobody waited: these sentences are chosen on summed
+  minutes, which are nought, and not on who is still waiting. — `l1_two_bays_one_nurse` with two tables, two teams and B
+  played twice from minute 0 locks at 300. The red box says two casualties are still waiting, short of a nurse; the
+  facts below it say "Nobody waited for anything" and "No casualty waited for staff", and the chart is headed "Nobody
+  waited". No case in `cases/` does this; a planner's own design can.
+- (stands) F2: GENERAL — `planner/account.py:62-67` and `:173-175` — "for want of X (n)", and the cause written on a
+  dotted block, are right where one unit stands free and wrong where two do: every wanted unit is charged with all that
+  any asking casualty lacks. — `r_o01`, minutes 168 to 328: two bays free, D short of the team alone, E of the team and
+  the ventilator. The page prints 416 bay unit-minutes for want of a ventilator; those asked for by a casualty short of
+  one are 256. So too in `r_w03`, `r_w16`, `r_w24`, `r_w15` and `r_w02`.
+- (stands) F3: GENERAL — `planner/facts.py:78` and `:88-91` — "Blocked for longest" and "Free but wanted for longest" name
+  the resource with the most unit-minutes, which with more than one unit in a pool is not the one that stood so longest.
+  — Untrue in 8 of the 41 pinned cases. `r_o01` names the itu bay (559 unit-minutes, in 399 minutes of the run); the
+  table stood so in 486.
+- U1: For the owner: MUTATE — `planner/chain.py:186`, "free and unusable for N unit-minutes" made to count minutes and not
+  units; all 658 planner tests pass. — A chain read where two units of a resource stand free but wanted (`r_o01`, D's
+  wait from 168 to 328: 320 for the itu bay over 160 minutes).
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. F1 to F3 are fixed, each held by a test over all 48 cases that play. This
+seat then checked the page's words against its own reading of the record: 7,667 holders' minutes, 6,557 other claims of
+the chains and the figures of the four facts, in every case that plays, and found none false.
+- (fixed) F1: GENERAL — `planner/chain.py:160` — where a resource had more than three holders, the chain gave each holder
+  the minute its last overlapping state ended, not the minute it gave the resource up. — `r_o01`, A's wait from 519 to
+  792, read "held by C to 588, B to 846, D to 683 and E to 792"; the record gives B's bay back at 866 and E's at 1,066.
+  157 such minutes were false, in 15 cases.
+- (fixed) F2: GENERAL — `planner/facts.py:59-60` and `:94-95` — two of the four facts were untrue of `r_delay`. — "Held
+  for the largest part of the run" counted 900 unit-minutes in which the ambulances were off, and named them in place of
+  the itu bay; "Nothing stood free while a waiting casualty asked for it" left staff out, when a quarter of a doctor did
+  from 390 to 450.
+- (fixed) F3: GENERAL — `planner/words.py:36` — "fit to move 240 minutes after surgery" is false whenever admission
+  waits: the engine starts that timer at admission. — `r_half`, C: 360 minutes after surgery. False for 60 casualties in
+  15 cases.
+- (closed by F1's test) U1: For the owner: MUTATE — `planner/chain.py:160` made to print the end of each holder's first
+  state instead of its last; all planner tests passed. — A line naming more than three holders, one of whose first and
+  last states end at different minutes (B in `r_o01`: 622 against 846).
+- U2: For the owner: MUTATE — `planner/chain.py:218`, "never given it" changed to "given it"; all pass. — The last box of
+  a chain read for a wait that never ends (C in `l2_c_at_539`) and for one that does (C in `01_110`).
+- U3: For the owner: MUTATE — `planner/pages/read.py:122`, the staff table's "casualty-minutes waited for them" set to 0;
+  all pass. — The page's staff table read in a run where a casualty waited for staff (`r_half`, 120 for the nurse) and in
+  one where nobody did.
+- U4: GENERAL — Unknown — whose idle units the middle box of a chain is meant to count: it counts the units wanted by
+  every waiting casualty. In `r_l03`, A waits 479 minutes for one ambulance and is told "free and unusable for 710
+  unit-minutes", B's included.
+- U5: NAMES — Unknown — whether HC-1, which speaks of the engine, binds the app's own word tables.
+  `planner/words.py:14-39` writes two pool names, three request names and eight policy settings into Python; a name in
+  none of the tables is shown as written.
+
 ## R22
 
 Round 1, fresh skeptic: **VERDICT: PASS**. No F-line stands. U1 is the owner's; a signed block for B or C in case 08
