@@ -1,0 +1,194 @@
+# HAELU-lite hand case 08: Priority across requests. Ruling R17 (owner, 24 December 2026), under HC-12.
+# The 1/1/0 with two ITU bays and two nurses (as s0_110_two_bays.toml), three casualties, every draw fixed by hand.
+name = "08_priority_across_requests"
+
+# What it must show:
+#   a lower priority does not take a resource that a waiting higher priority has also asked for (R17).
+#   A (T2, ventilated) holds the one ventilator. B (T1, ventilated) asks to operate: table, team, a bay and the
+#   ventilator; it waits for the ventilator. C (T3, not ventilated) asks to operate: table, team and a bay, all free.
+#   Under R17 C does not take them: B has asked for each and outranks C. The table, the team and the second bay stand
+#   idle, and the cause is printed (B waits for the ventilator).
+#   R17 is an engine change with its own turn. The engine today does not do this; see the derivation.
+
+# ---------------------------------------------------------------- the facility: 01_110 with two bays and two nurses
+# As cases/s0_110_two_bays.toml (ruling R9: staff rise with the bays), so that no staff wait enters the case.
+[facility]
+name = "1/1/0, two ITU bays"
+
+[[facility.module]]
+kind = "theatre"
+places = 1
+staff = { surgical_team = 1 }
+turnaround_min = 30                # P
+
+[[facility.module]]
+kind = "critical_care"
+name = "itu bay"
+places = 2
+ventilators = 1                    # one ventilator for two bays: the resource B waits for
+staff = { nurse = 2, doctor = 1 }
+patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, doctor_cover = 4, doctor_packaging = 2 }   # P
+stands_in_for = ["ward"]
+turnaround_min = 30                # P
+
+[facility.policy]
+fit_to_move_min = 240              # P
+send_on_when_fit = true
+surgery_reserves_itu_bay = true    # confirmed, ruling R10
+queue = "priority_age"             # most needed first, then the oldest request (HC-12)
+
+[[facility.platform]]
+name = "ambulance"
+count = 2
+round_trip_min = 180               # P
+places = { critical_care = 1, stretcher = 2 }
+
+# ---------------------------------------------------------------- the casualties (draws fixed by hand: P, for the owner to fix)
+[[casualty]]
+id = "A"
+type = "D1 blast polytrauma"
+arrives_min = 0
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 60                   # P
+ventilated_after_surgery = true    # holds the one ventilator from 0 to 330
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15                 # P
+handover_min = 15                  # P
+
+[[casualty]]
+id = "B"
+type = "D1 blast polytrauma"
+arrives_min = 30
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 60                   # P
+ventilated_after_surgery = true    # its operation asks for the ventilator
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15                 # P
+handover_min = 15                  # P
+
+[[casualty]]
+id = "C"
+type = "D3 limb gunshot wound"
+arrives_min = 60
+arrives_resuscitated = true
+priority = "T3"
+surgery_min = 60                   # P
+ventilated_after_surgery = false   # its operation asks for no ventilator
+critical_care_need_min = 0
+ward_need_min = 4320               # the ITU bay stands in
+packaging_min = 15                 # P
+handover_min = 15                  # P
+
+# ---------------------------------------------------------------- expected timeline
+
+[[expected]]                       # FOR THE OWNER: rows = [resource, units, from, to, class]
+rows = []
+state = []
+
+# ======== DRAFT for the owner to sign (instruction 6, step 3.3). Derived by hand from the figures above, the rules in
+# data/route.toml, data/facility.toml and data/assumptions.toml (ward_nurse_points = 30, nonvent_packaging_points = 60,
+# admission = "coverage", ready_min = 0) and ruling R17. Written before the engine was run on this case.
+#
+# The facility gives 1 table, 1 team, 2 bays, 1 ventilator, 120 nurse points, 60 doctor points and 2 ambulances from
+# minute 0. What each casualty draws:
+#   A and B, ventilated: cover nurse 60, doctor 15, ventilator 1; packing nurse 60, doctor 30
+#   C, ward need:        cover nurse 30 (ward_nurse_points); packing nurse 60; no doctor, no ventilator
+# Bills: operate asks table 1, team 1, a bay and the ventilator as cover (A and B ask the ventilator; C does not).
+# Staff never run short here (at most 90 of 120 nurse points and 30 of 60 doctor points are held at once).
+#
+#   0    A arrives and operates 0-60: table and team working, a bay and the ventilator reserved.
+#   30   B (T1) arrives and asks to operate: the table is A's. B waits.
+#   60   A's operation ends; A is admitted (nurse 60, doctor 15), the ventilator working; the table is in turnaround
+#        to 90. C (T3) arrives and asks to operate: the table is in turnaround. C waits.
+#   90   The table, the team and the second bay are free. B still waits: the ventilator is A's. C's request could be
+#        met, but B has asked for the table, the team and a bay too, and B outranks C. R17: C does not take them.
+#        The table, the team and the second bay stand idle from 90 to 330; the cause printed is B, waiting for the
+#        ventilator.
+#   300  A is fit and packaged at once (an ambulance free; doctor rise 15) to 315, handed over to 330, and leaves at
+#        330 by the critical care place. The ventilator is free at 330; A's bay is in turnaround to 360; A's
+#        ambulance is back at 510.
+#   330  B's request is met: the table, the team, the second bay and the ventilator are free. B operates 330-390.
+#        C still waits: the table is B's.
+#   390  B is admitted (nurse 60, doctor 15; 120 and 60 free); the table is in turnaround to 420. B is fit at 630.
+#   420  The table is free and A's old bay is free (since 360). C operates 420-480 with that bay reserved.
+#   480  C is admitted (nurse 30; 60 free); the table is in turnaround to 510. C is fit at 720.
+#   630  B is fit and packaged at once (doctor rise 15) to 645, handed over to 660, and leaves at 660. Its bay is in
+#        turnaround to 690; its ambulance is back at 840.
+#   720  C is fit and packaged at once (an ambulance free: A's is back; nurse rise 30, 90 free) to 735, handed over
+#        to 750, and leaves at 750 by a stretcher place. Its bay is in turnaround to 780; its ambulance is back at 930,
+#        the last event.
+#   B waits 300 minutes (30-330), 240 of them with the table, the team and a bay standing idle for it (90-330).
+#   C waits 360 minutes (60-420): 30 with the table in turnaround, 240 held back for B (R17), and 90 behind B.
+#
+# What the engine does today (derived by hand, not run): engine/engine.py keeps one queue per bill and grants any
+# queue whose first request can be met (dispatch, :88 to :98). B's and C's bills differ by the ventilator, so they
+# wait in different queues, and at 90 C's queue can be met while B's cannot. The engine therefore plays C 90-150 on
+# the second bay. B then finds no bay free at 330 (C holds one, A's is in turnaround) and operates 360-420. A's rows
+# are the same; every row of B's is 30 minutes later; C's rows start at 90 in place of 420.
+#
+# ---------------------------------------------------------------- the draft
+# [[expected]]
+# casualty = "A"
+# complete = true
+# rows = [
+#   ["table",                         1,    0,   60, "working"],
+#   ["surgical_team",                 1,    0,   60, "working"],
+#   ["itu bay",                       1,    0,   60, "reserved"],
+#   ["ventilator",                    1,    0,   60, "reserved"],
+#   ["table",                         1,   60,   90, "turnaround"],
+#   ["itu bay",                       1,   60,  330, "working"],
+#   ["ventilator",                    1,   60,  330, "working"],
+#   ["nurse points",                 60,   60,  330, "working"],
+#   ["doctor points",                15,   60,  300, "working"],
+#   ["doctor points",                30,  300,  315, "working"],
+#   ["doctor points",                15,  315,  330, "working"],
+#   ["platform critical care place",  1,  300,  330, "reserved"],
+#   ["platform critical care place",  1,  330,  510, "working"],
+#   ["itu bay",                       1,  330,  360, "turnaround"],
+# ]
+# state = [[0, "arrives; operated on at once"], [0, "operated on"], [60, "in a bay; ventilated"], [300, "fit to move; packaged"], [330, "leaves"]]
+#
+# [[expected]]
+# casualty = "B"
+# complete = true
+# rows = [
+#   ["table",                         1,  330,  390, "working"],
+#   ["surgical_team",                 1,  330,  390, "working"],
+#   ["itu bay",                       1,  330,  390, "reserved"],
+#   ["ventilator",                    1,  330,  390, "reserved"],
+#   ["table",                         1,  390,  420, "turnaround"],
+#   ["itu bay",                       1,  390,  660, "working"],
+#   ["ventilator",                    1,  390,  660, "working"],
+#   ["nurse points",                 60,  390,  660, "working"],
+#   ["doctor points",                15,  390,  630, "working"],
+#   ["doctor points",                30,  630,  645, "working"],
+#   ["doctor points",                15,  645,  660, "working"],
+#   ["platform critical care place",  1,  630,  660, "reserved"],
+#   ["platform critical care place",  1,  660,  840, "working"],
+#   ["itu bay",                       1,  660,  690, "turnaround"],
+# ]
+# state = [[30, "arrives; waits for the ventilator A is on"], [330, "operated on"], [390, "in a bay; ventilated"], [630, "fit to move; packaged"], [660, "leaves"]]
+#
+# [[expected]]
+# casualty = "C"
+# complete = true
+# rows = [
+#   ["table",                         1,  420,  480, "working"],
+#   ["surgical_team",                 1,  420,  480, "working"],
+#   ["itu bay",                       1,  420,  480, "reserved"],
+#   ["table",                         1,  480,  510, "turnaround"],
+#   ["itu bay",                       1,  480,  750, "working"],
+#   ["nurse points",                 30,  480,  720, "working"],
+#   ["nurse points",                 60,  720,  735, "working"],
+#   ["nurse points",                 30,  735,  750, "working"],
+#   ["platform stretcher place",      1,  720,  750, "reserved"],
+#   ["platform stretcher place",      1,  750,  930, "working"],
+#   ["itu bay",                       1,  750,  780, "turnaround"],
+# ]
+# state = [[60, "arrives; waits: B, more urgent, has asked for the table, the team and a bay, and waits for the ventilator"], [420, "operated on"], [480, "in a bay"], [720, "fit to move; packaged"], [750, "leaves"]]
+#
+# ======== END OF THE DRAFT

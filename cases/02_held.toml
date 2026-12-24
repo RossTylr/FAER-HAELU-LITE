@@ -59,11 +59,83 @@ handover_min = 15                   # P
 #   bench: return to theatre due 1590; fit again 1950; loaded 7030.
 #   red team's arithmetic: table 1590 to 1740; fit again 1980.
 
+# ======== DRAFTS for the owner to sign (instruction 6, step 3.2), one under each block below. Derived by hand from
+# the figures above, the facility as cases/01_110.toml writes it, the rules in data/route.toml, data/facility.toml
+# and data/assumptions.toml, and rulings R13 (care counts while held), R14 (not extubated here) and R15 (a platform
+# says what it brings). Written before the engine was run on this case.
+#
+# The case runner cannot play this case today, and the drafts are written from the rules anyway, as the
+# specification T06 and T07 are built to:
+#   - it refuses every platform setting ("Unsupported platform setting", engine/case.py:58);
+#   - the casualty's fields return_to_theatre_after_care_min, return_to_theatre_min and fit_to_move_after_min are not
+#     among those the engine reads (engine/contract.py:242 accepts return_to_theatre_due_min only);
+#   - facility = "01_110.toml" names a file that data/ does not hold; the signed cases write the facility as a table
+#     (R11).
+#
+# The facility gives 1 table, 1 team, 1 bay, 1 ventilator, 60 nurse points and 60 doctor points. A is ventilated:
+# cover nurse 60 (60 / nurse_ventilated 1), doctor 15 (60 / doctor_cover 4), ventilator 1; packing nurse 60, doctor 30
+# (60 / doctor_packaging 2). Draws are fixed at the door and do not change (HC-6).
+#
+# Common to all three settings, to minute 390:
+#   0    A arrives and operates 0-150: table and team working, the bay and the ventilator reserved.
+#   150  A is admitted: bay and ventilator working, nurse 60, doctor 15. The table is in turnaround to 180.
+#   390  A is fit to move (150 + 240) and is nominated to leave.
+#
+# Care counted (R13): care counts from admission, in the bay, including while A is fit and cannot leave. In these
+# drafts it is counted to the minute packaging starts and not through packaging and handover, as the engine counts
+# case 01 today (5760 - 240 = 5520).
+#
+# Questions for the owner, each with the choice these drafts make:
+#   Q1 Care during packaging and handover: not counted. If counted, every critical, ward and repeat figure below
+#      falls by 60 (on_time 5460 and 1140; held ward 7640).
+#   Q2 Care while in theatre for the return (1590-1740): not counted, as theatre is not a place that gives critical
+#      care. If counted, held's critical care need is met at 5910 and ward is owed 7550.
+#   Q3 The lent ventilator's time away (450-630): class "working", as the platform's own trip prints. Its row joins
+#      the bay's span into one row, 150-630, because the class does not change at 450.
+#   Q4 The leaving record names nothing lent. No field for it exists, and these drafts add none.
+#   Q5 The staff while A is in theatre for the return: kept for A, class "reserved", as the bay and the ventilator
+#      are. They are not given back and asked for again.
+#   Q6 Held beyond capability is counted from arrival: from minute 2880. It is read from the record (HC-4), as the
+#      bay's blocked time after 2880, so it needs no step and no class of its own. If counted from first fit to
+#      move, it is from 3270.
+#   Q7 care_counts_on_table_after_surgery stays TO CONFIRM: A is admitted at once after both operations, so no row
+#      here depends on it.
+
 [[expected]]
 platform_setting = "on_time"
 rows = []
 state = []
 leaves_with = ""
+
+# ---- draft, on_time. The platform is there at 390 and brings its own ventilator, so the node's ventilator is given
+# back when A leaves. Identical to case 01's casualty A, row for row: the 13 rows of case 01's A block, and the
+# platform's trip, 450 to 630, which that block leaves out.
+#   390  packaged at once (platform reserved, doctor 30) to 435; handover (doctor 15) to 450; A leaves at 450 by the
+#        critical care place. The bay is in turnaround to 480; the ventilator, nurse and doctor are free at 450; the
+#        platform is back at 630.
+#   Leaving record: critical 5760 - 240 = 5520; ward 8640; return to theatre after care 1440 - 240 = 1200. It does not
+#   fall due here.
+# [[expected]]
+# platform_setting = "on_time"
+# complete = true
+# rows = [
+#   ["table",                         1,    0,  150, "working"],
+#   ["surgical_team",                 1,    0,  150, "working"],
+#   ["itu bay",                       1,    0,  150, "reserved"],
+#   ["ventilator",                    1,    0,  150, "reserved"],
+#   ["table",                         1,  150,  180, "turnaround"],
+#   ["itu bay",                       1,  150,  450, "working"],
+#   ["ventilator",                    1,  150,  450, "working"],
+#   ["nurse points",                 60,  150,  450, "working"],
+#   ["doctor points",                15,  150,  390, "working"],
+#   ["doctor points",                30,  390,  435, "working"],
+#   ["doctor points",                15,  435,  450, "working"],
+#   ["platform critical care place",  1,  390,  450, "reserved"],
+#   ["platform critical care place",  1,  450,  630, "working"],
+#   ["itu bay",                       1,  450,  480, "turnaround"],
+# ]
+# state = [[150, "ventilated"], [390, "fit to move; nominated to leave"], [450, "loaded; leaves with unmet: remaining critical care, return to theatre, ward"]]
+# leaves_with = { class = "critical_care", critical = 5520, ward = 8640, repeat_after_care = 1200 }
 
 [[expected]]
 platform_setting = "on_time_node_ventilator"
@@ -71,8 +143,93 @@ rows = []
 state = []
 leaves_with = ""
 
+# ---- draft, on_time_node_ventilator. As on_time, except for the ventilator. The platform brings none, so the node
+# lends its own (R15): it leaves with A at 450 and comes back with the platform at 450 + 180 = 630. From 450 to 630 it
+# is working with the patient (Q3). It is free from 630. Until 630 the node has no ventilator.
+# [[expected]]
+# platform_setting = "on_time_node_ventilator"
+# complete = true
+# rows = [
+#   ["table",                         1,    0,  150, "working"],
+#   ["surgical_team",                 1,    0,  150, "working"],
+#   ["itu bay",                       1,    0,  150, "reserved"],
+#   ["ventilator",                    1,    0,  150, "reserved"],
+#   ["table",                         1,  150,  180, "turnaround"],
+#   ["itu bay",                       1,  150,  450, "working"],
+#   ["ventilator",                    1,  150,  630, "working"],
+#   ["nurse points",                 60,  150,  450, "working"],
+#   ["doctor points",                15,  150,  390, "working"],
+#   ["doctor points",                30,  390,  435, "working"],
+#   ["doctor points",                15,  435,  450, "working"],
+#   ["platform critical care place",  1,  390,  450, "reserved"],
+#   ["platform critical care place",  1,  450,  630, "working"],
+#   ["itu bay",                       1,  450,  480, "turnaround"],
+# ]
+# state = [[150, "ventilated"], [390, "fit to move; nominated to leave"], [450, "loaded with the node's ventilator; leaves with unmet: remaining critical care, return to theatre, ward"], [630, "the node's ventilator is back with the platform"]]
+# leaves_with = { class = "critical_care", critical = 5520, ward = 8640, repeat_after_care = 1200 }
+
 [[expected]]
 platform_setting = "held"
 rows = []
 state = []
 leaves_with = ""
+
+# ---- draft, held. Nothing can leave before 7000. A is fit at 390 and held; care keeps counting (R13). A stays
+# ventilated throughout (R14).
+#   390   fit; the bay prints blocked, with nurse 60 and doctor 15 working and the ventilator working.
+#   1590  the return to theatre falls due: 1440 minutes of care counted since admission at 150 (R13). A is still here,
+#         so it is done (if_still_here). The table and the team are free (since 180). A operates 1590-1740: table
+#         and team working; A's bay, the ventilator and A's staff are reserved for A (R10, Q5). A is not fit to move
+#         while it is in theatre and settling.
+#   1740  back in its bay: bay and ventilator working, nurse 60, doctor 15. The table is in turnaround to 1770.
+#   1980  fit to move again (1740 + 240), and held again: the bay prints blocked.
+#   2880  held beyond capability from here (Q6): the bay's blocked time from 2880 to 7000 is 4120 minutes.
+#   6060  the critical care need is met: 1440 minutes counted 150-1590 and 4320 minutes counted 1740-6060 (Q2). From
+#         here the bay stands in for the ward (stands_in_for), and ward care counts. Draws are unchanged and A is
+#         still ventilated (R14, HC-6).
+#   7000  the platform comes: A is packaged at once (platform reserved, doctor 30) to 7045; handover (doctor 15) to
+#         7060; A leaves at 7060 by the critical care place. The bay is in turnaround to 7090; the ventilator, nurse
+#         and doctor are free at 7060; the platform is back at 7240.
+#   From 390 to 7000 the bay prints: blocked 390-1590, reserved 1590-1740 (A in theatre), working 1740-1980
+#   (settling), blocked 1980-7000. Nurse and doctor are working throughout, except while A is in theatre.
+#   Leaving record: critical 0 (met here at 6060); ward 8640 - 940 (6060-7000) = 7700; no return to theatre owed,
+#   because it was done here. The class stays critical_care, as the leaving row is chosen by A's state at the door.
+#   Against the benches: due 1590, as both say; fit again 1980, as the red team says; loaded at 7060, which is
+#   7000 + packaging 45 + handover 15.
+# [[expected]]
+# platform_setting = "held"
+# complete = true
+# rows = [
+#   ["table",                         1,    0,  150, "working"],
+#   ["surgical_team",                 1,    0,  150, "working"],
+#   ["itu bay",                       1,    0,  150, "reserved"],
+#   ["ventilator",                    1,    0,  150, "reserved"],
+#   ["table",                         1,  150,  180, "turnaround"],
+#   ["itu bay",                       1,  150,  390, "working"],
+#   ["ventilator",                    1,  150, 1590, "working"],
+#   ["nurse points",                 60,  150, 1590, "working"],
+#   ["doctor points",                15,  150, 1590, "working"],
+#   ["itu bay",                       1,  390, 1590, "blocked"],
+#   ["table",                         1, 1590, 1740, "working"],
+#   ["surgical_team",                 1, 1590, 1740, "working"],
+#   ["itu bay",                       1, 1590, 1740, "reserved"],
+#   ["ventilator",                    1, 1590, 1740, "reserved"],
+#   ["nurse points",                 60, 1590, 1740, "reserved"],
+#   ["doctor points",                15, 1590, 1740, "reserved"],
+#   ["table",                         1, 1740, 1770, "turnaround"],
+#   ["itu bay",                       1, 1740, 1980, "working"],
+#   ["ventilator",                    1, 1740, 7060, "working"],
+#   ["nurse points",                 60, 1740, 7060, "working"],
+#   ["doctor points",                15, 1740, 7000, "working"],
+#   ["itu bay",                       1, 1980, 7000, "blocked"],
+#   ["itu bay",                       1, 7000, 7060, "working"],
+#   ["doctor points",                30, 7000, 7045, "working"],
+#   ["doctor points",                15, 7045, 7060, "working"],
+#   ["platform critical care place",  1, 7000, 7060, "reserved"],
+#   ["platform critical care place",  1, 7060, 7240, "working"],
+#   ["itu bay",                       1, 7060, 7090, "turnaround"],
+# ]
+# state = [[150, "ventilated"], [390, "fit to move; no platform before 7000: held"], [1590, "return to theatre due after 1440 minutes of care; done, as the patient is still here"], [1740, "back in its bay; settling"], [1980, "fit to move again; held"], [7000, "platform available; packaged"], [7060, "loaded; leaves with unmet: ward"]]
+# leaves_with = { class = "critical_care", critical = 0, ward = 7700, repeat_after_care = "" }
+#
+# ======== END OF THE DRAFTS

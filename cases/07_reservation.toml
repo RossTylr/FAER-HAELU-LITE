@@ -1,16 +1,145 @@
-# HAELU-lite hand case 07: A reservation against a higher priority  (NEEDS THE OWNER'S RULING FIRST). Hard constraint HC-12 (owner's ruling, 22 December 2026).
-# Plain 1/1/0, two or three casualties, every draw fixed by hand.
+# HAELU-lite hand case 07: A reservation against a higher priority. Hard constraint HC-12 (owner's ruling, 22 December 2026).
+# Plain 1/1/0, two casualties, every draw fixed by hand.
 name = "07_reservation"
-facility = "01_110.toml"
 
 # What it must show:
 #   a place is reserved for one patient when a higher-priority casualty asks for it.
-#   Ruling to make before writing the rows: does the reservation stand (reviewer's default: yes, because without
-#   reserve-ahead the 1/1/0 locked in 20 of 40 bench runs), or does priority override it?
+#   Ruling R16 (24 December): the reservation stands against a higher-priority arrival.
+#   Two casualties: A (T2) operates with the bay reserved; B (T1) arrives while the bay is reserved for A. A goes to
+#   its bay when its operation ends; B, the more urgent, waits for the bay.
 
-# [[casualty]]                     # as in 01_110.toml; the owner fixes every figure
-# id = "A"
+# ---------------------------------------------------------------- the facility: the plain 1/1/0, as 01_110.toml
+# Written here, not named (ruling R11): the case named "01_110.toml", which data/ does not hold, and the engine reads
+# a case's facility as a table (engine/case.py passes it on as written).
+[facility]
+name = "1/1/0"
+
+[[facility.module]]
+kind = "theatre"
+places = 1
+staff = { surgical_team = 1 }
+turnaround_min = 30                # P
+
+[[facility.module]]
+kind = "critical_care"
+name = "itu bay"
+places = 1
+ventilators = 1
+staff = { nurse = 1, doctor = 1 }
+patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, doctor_cover = 4, doctor_packaging = 2 }   # P
+stands_in_for = ["ward"]
+turnaround_min = 30                # P
+
+[facility.policy]
+fit_to_move_min = 240              # P
+send_on_when_fit = true
+surgery_reserves_itu_bay = true    # confirmed, ruling R10: surgery does not start until a bay is reserved
+queue = "priority_age"             # most needed first, then the oldest request (HC-12)
+
+[[facility.platform]]
+name = "ambulance"
+count = 2
+round_trip_min = 180               # P
+places = { critical_care = 1, stretcher = 2 }
+
+# ---------------------------------------------------------------- the casualties (draws fixed by hand: P, for the owner to fix)
+[[casualty]]
+id = "A"
+type = "D1 blast polytrauma"
+arrives_min = 0
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 150                  # M: 'Table min' BT-03; long, so B asks while the bay is only reserved
+ventilated_after_surgery = false
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15                 # P
+handover_min = 15                  # P
+
+[[casualty]]
+id = "B"
+type = "D1 blast polytrauma"
+arrives_min = 30                   # A is on the table and the bay is reserved for A
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 60                   # P
+ventilated_after_surgery = false
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15                 # P
+handover_min = 15                  # P
+
+# ---------------------------------------------------------------- expected timeline
 
 [[expected]]                       # FOR THE OWNER: rows = [resource, units, from, to, class]
 rows = []
 state = []
+
+# ======== DRAFT for the owner to sign (instruction 6, step 3.1). Derived by hand from the figures above, the rules in
+# data/route.toml, data/facility.toml and data/assumptions.toml (ward_nurse_points = 30, nonvent_packaging_points = 60,
+# admission = "coverage", ready_min = 0) and ruling R16, as for cases/05_no_displacement.toml. Written before the
+# engine was run on this case.
+#
+# The facility gives 1 table, 1 team, 1 bay, 1 ventilator, 60 nurse points, 60 doctor points and 2 ambulances from
+# minute 0. Operating asks table, team and the bay together (R10), so a bay is reserved only while its holder is on
+# the table. Neither casualty is ventilated: cover nurse 30 (60 / nurse_not_ventilated 2), packing nurse 60, no doctor,
+# no ventilator.
+#
+#   0    A (T2) arrives and operates 0-150: table and team working, the bay reserved for A.
+#   30   B (T1) arrives and asks to operate: the table is A's and the bay is reserved for A. B waits. R16: the
+#        reservation stands; it does not pass to B, the more urgent.
+#   150  A's operation ends; A is admitted to its reserved bay (nurse 30 of 60 free). The table is in turnaround to
+#        180. Had the reservation passed to B at 30, A would now have no bay and stay on the table, and B could not
+#        operate on the table A holds: the lock the bench found without reserve-ahead.
+#   180  The table and the team are free; the bay is A's. B outranks A, and A stays (HC-12, case 05). B waits with
+#        the table free.
+#   390  A is fit and packaged at once (an ambulance free; nurse rise 30, 30 free) to 405, handover to 420; A leaves
+#        at 420. The bay is in turnaround to 450; A's ambulance is back at 600.
+#   450  B operates 450-510, is admitted at 510, is fit at 750, packaged to 765, handed over to 780 and leaves at 780.
+#        The bay is free at 810; B's ambulance is back at 960, the last event.
+#   B waits 420 minutes (30-450): 120 with the bay reserved for A and A on the table (30-150), 30 with the table in
+#   turnaround (150-180), and 270 with the table free and the bay A's (180-450).
+#
+# For the owner: in the plain 1/1/0 every casualty reaches the bay through the table, so only a casualty waiting for
+# the table can contest a reservation. This case's first 150 minutes therefore have the shape of case 05's first 60.
+# What this case adds is a longer reserved span (120 minutes of B's wait against 30 in case 05) and the reservation
+# named as the cause.
+#
+# ---------------------------------------------------------------- the draft
+# [[expected]]
+# casualty = "A"
+# complete = true
+# rows = [
+#   ["table",                         1,    0,  150, "working"],
+#   ["surgical_team",                 1,    0,  150, "working"],
+#   ["itu bay",                       1,    0,  150, "reserved"],
+#   ["table",                         1,  150,  180, "turnaround"],
+#   ["itu bay",                       1,  150,  420, "working"],
+#   ["nurse points",                 30,  150,  390, "working"],
+#   ["nurse points",                 60,  390,  405, "working"],
+#   ["nurse points",                 30,  405,  420, "working"],
+#   ["platform critical care place",  1,  390,  420, "reserved"],
+#   ["platform critical care place",  1,  420,  600, "working"],
+#   ["itu bay",                       1,  420,  450, "turnaround"],
+# ]
+# state = [[0, "arrives; operated on at once, the bay reserved"], [0, "operated on"], [150, "in its reserved bay"], [390, "fit to move; packaged"], [420, "leaves"]]
+#
+# [[expected]]
+# casualty = "B"
+# complete = true
+# rows = [
+#   ["table",                         1,  450,  510, "working"],
+#   ["surgical_team",                 1,  450,  510, "working"],
+#   ["itu bay",                       1,  450,  510, "reserved"],
+#   ["table",                         1,  510,  540, "turnaround"],
+#   ["itu bay",                       1,  510,  780, "working"],
+#   ["nurse points",                 30,  510,  750, "working"],
+#   ["nurse points",                 60,  750,  765, "working"],
+#   ["nurse points",                 30,  765,  780, "working"],
+#   ["platform critical care place",  1,  750,  780, "reserved"],
+#   ["platform critical care place",  1,  780,  960, "working"],
+#   ["itu bay",                       1,  780,  810, "turnaround"],
+# ]
+# state = [[30, "arrives; waits: the bay is reserved for A, and the reservation stands"], [450, "operated on"], [510, "in the bay"], [750, "fit to move; packaged"], [780, "leaves"]]
+#
+# ======== END OF THE DRAFT
