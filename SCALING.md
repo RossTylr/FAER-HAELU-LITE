@@ -1,5 +1,18 @@
 # Scaling the build
 
+> **Order revised by the owner, 24 December 2026.** The stages below are kept as the record of the first plan. The
+> order now in force puts the planner's own facility first:
+>
+> | Line | Turns, in order |
+> |---|---|
+> | The planner app (`planner/`, no engine change) | A1 read a run; A2 design by counts; A3 casualty streams; A4 compare; later A5 any laydown with a route composer; A6 staff shortfall |
+> | The engine | the laws as general rules (R21); staff measured, never limiting (R18); facility figures by name; any module kinds, with the route carried by the facility; a ward with surge places (R25); resuscitation in front; bays kept for the highest priority (R24) |
+> | Then | the owner designs two or three facilities and reads them; what is missing sets the next turns |
+>
+> Parked with no date: case 02, T06, T07 and the rules of care behind them; the table removed (Role 1+); patient
+> types; interventions; staff that block; the second node. Dropped: N07 and the hold-back rule R17 (withdrawn by
+> R22). `turns.toml` is the plan the loop reads; `AGENTS.md` holds the rulings; `design/` holds the papers.
+
 How HAELU-lite grows from one surgical pathway in a 1/1/0 to a modular node and then a chain. This file is the
 order; `turns.toml` holds the turns for stages 1 to 4, and later stages get their turns when the stage before
 passes. Three decisions shape it:
