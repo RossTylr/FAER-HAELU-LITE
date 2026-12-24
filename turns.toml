@@ -2,6 +2,8 @@
 # reads it and may never edit it. Reorder, cut or add turns freely; scripts/next.py takes the first unbuilt one.
 #
 # rule = "identical"  behaviour must not change: every pinned case must still match its pin (E2)
+# moves_pins = true   the turn changes behaviour on purpose. A pin that differs reads MOVED, not FAIL, from when the
+#                     turn is being built until the owner records REPINNED for it; no later turn starts before then.
 # rule = "cases"      the named hand cases must pass (E1). A turn whose cases have no expected rows yet is
 #                     WAITING for the owner and the loop will not start it.
 #
@@ -187,6 +189,26 @@ files = ["engine/readback.py"]
 short = ["engine/readback.py observe"]
 needs_engine = true
 
+# ---- Stage 3: rulings R16 and R17, cases signed on 24 December. R17 changes behaviour, so it may move pins:
+# ---- after it the loop stops until the owner has re-pinned and recorded REPINNED.
+
+[[turn]]
+id = "T10"
+title = "Reservation against priority"
+mechanism = "Ruling R16: a reservation stands against a higher-priority arrival. No lock."
+rule = "cases"
+cases = ["07_reservation"]
+needs_engine = true
+
+[[turn]]
+id = "R17"
+title = "Priority across requests"
+mechanism = "Ruling R17: a resource is not given to a request while a casualty of higher priority is waiting on a request that asks for that same resource. The resource may stand idle; the record names what the higher priority is short of. Under queue = 'age' every casualty ranks the same, so nothing changes there. Behaviour changes on purpose: pins may move and the owner re-pins."
+rule = "cases"
+cases = ["08_priority_across_requests"]
+moves_pins = true
+needs_engine = true
+
 # ---- Stage 3, the rest: waiting for the owner's rows (case 02, case 07) and rulings.
 
 [[turn]]
@@ -205,14 +227,6 @@ mechanism = "Care received keeps counting while a patient is fit to move and can
 rule = "cases"
 cases = ["02_held"]
 blocks = ["held"]
-needs_engine = true
-
-[[turn]]
-id = "T10"
-title = "Reservation against priority"
-mechanism = "Whatever the owner rules in case 07: the reservation stands, or priority overrides it. No lock in either."
-rule = "cases"
-cases = ["07_reservation"]
 needs_engine = true
 
 # ---- Stage 4, the rest: the engine is FROZEN (gates armed, BUILD.md Part 2). Each turn is a facility and a hand case.
