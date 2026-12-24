@@ -124,11 +124,16 @@ R14. A patient due for evacuation is not extubated here.
 R15. A platform says what it brings. What the node lends beyond that leaves with the patient and returns with the
    platform.
 R16. A reservation stands against a higher-priority arrival.
-R17. A lower priority may not take a resource that a waiting higher priority has also asked for. Resources may stand
+R17. WITHDRAWN by R22 (24 December 2026); kept as a record. A lower priority may not take a resource that a waiting higher priority has also asked for. Resources may stand
    idle as a result, with the cause printed. Built as turn R17 (24 December 2026).
    R17 covers places and things only: tables, teams, bays, vehicles, ventilators. It does not cover nurse or doctor
    points. Until R18 is built, a request short only of staff points holds nobody back; the R18 turn removes that
    exemption. Turn R17 was allowed to edit engine/readback.py, because it changes what a record can contain.
+R22. No hold-back (replaces R17). When a resource comes free, the highest-priority casualty waiting on a request that
+   can now be met in full is treated. Priority orders each queue (HC-12); it does not hold resources idle for a
+   request that cannot yet be met. The bay reservation stands (R10, R16). The staff exemption written for R17 goes
+   with it. Reason: held-back resources idle the facility for nobody's benefit and the rule does not scale to a
+   larger laydown. Built as turn R22, which returns the engine to what it did before R17.
 R18. Standard run: staff are measured, never limiting. Nurse and doctor points are recorded as drawn and no request
    waits for them. Where the draw exceeds what the facility has, the shortfall is printed by resource. Bays, tables,
    ventilators and vehicles still limit. This is an engine change with its own hand case and turn, NOT built under

@@ -148,43 +148,46 @@ rows = [
 ]
 state = [[0, "arrives; operated on at once"], [0, "operated on"], [60, "in a bay; ventilated"], [300, "fit to move; packaged"], [330, "leaves"]]
 
-[[expected]]
-casualty = "B"
-complete = true
-rows = [
-  ["table",                         1,  330,  390, "working"],
-  ["surgical_team",                 1,  330,  390, "working"],
-  ["itu bay",                       1,  330,  390, "reserved"],
-  ["ventilator",                    1,  330,  390, "reserved"],
-  ["table",                         1,  390,  420, "turnaround"],
-  ["itu bay",                       1,  390,  660, "working"],
-  ["ventilator",                    1,  390,  660, "working"],
-  ["nurse points",                 60,  390,  660, "working"],
-  ["doctor points",                15,  390,  630, "working"],
-  ["doctor points",                30,  630,  645, "working"],
-  ["doctor points",                15,  645,  660, "working"],
-  ["platform critical care place",  1,  630,  660, "reserved"],
-  ["platform critical care place",  1,  660,  840, "working"],
-  ["itu bay",                       1,  660,  690, "turnaround"],
-]
-state = [[30, "arrives; waits for the ventilator A is on"], [330, "operated on"], [390, "in a bay; ventilated"], [630, "fit to move; packaged"], [660, "leaves"]]
-
-[[expected]]
-casualty = "C"
-complete = true
-rows = [
-  ["table",                         1,  420,  480, "working"],
-  ["surgical_team",                 1,  420,  480, "working"],
-  ["itu bay",                       1,  420,  480, "reserved"],
-  ["table",                         1,  480,  510, "turnaround"],
-  ["itu bay",                       1,  480,  750, "working"],
-  ["nurse points",                 30,  480,  720, "working"],
-  ["nurse points",                 60,  720,  735, "working"],
-  ["nurse points",                 30,  735,  750, "working"],
-  ["platform stretcher place",      1,  720,  750, "reserved"],
-  ["platform stretcher place",      1,  750,  930, "working"],
-  ["itu bay",                       1,  750,  780, "turnaround"],
-]
-state = [[60, "arrives; waits: B, more urgent, has asked for the table, the team and a bay, and waits for the ventilator"], [420, "operated on"], [480, "in a bay"], [720, "fit to move; packaged"], [750, "leaves"]]
-
+# ======== WITHDRAWN, 24 December 2026 (ruling R22). The rows below for B and C were signed under R17, which the owner
+# has withdrawn: no resource is held back for a waiting higher priority. They are kept as a record and are not
+# checked. A's rows above stand under either rule. Rows for B and C under R22 are owed (draft, then owner signs).
+# [[expected]]
+# casualty = "B"
+# complete = true
+# rows = [
+#   ["table",                         1,  330,  390, "working"],
+#   ["surgical_team",                 1,  330,  390, "working"],
+#   ["itu bay",                       1,  330,  390, "reserved"],
+#   ["ventilator",                    1,  330,  390, "reserved"],
+#   ["table",                         1,  390,  420, "turnaround"],
+#   ["itu bay",                       1,  390,  660, "working"],
+#   ["ventilator",                    1,  390,  660, "working"],
+#   ["nurse points",                 60,  390,  660, "working"],
+#   ["doctor points",                15,  390,  630, "working"],
+#   ["doctor points",                30,  630,  645, "working"],
+#   ["doctor points",                15,  645,  660, "working"],
+#   ["platform critical care place",  1,  630,  660, "reserved"],
+#   ["platform critical care place",  1,  660,  840, "working"],
+#   ["itu bay",                       1,  660,  690, "turnaround"],
+# ]
+# state = [[30, "arrives; waits for the ventilator A is on"], [330, "operated on"], [390, "in a bay; ventilated"], [630, "fit to move; packaged"], [660, "leaves"]]
+#
+# [[expected]]
+# casualty = "C"
+# complete = true
+# rows = [
+#   ["table",                         1,  420,  480, "working"],
+#   ["surgical_team",                 1,  420,  480, "working"],
+#   ["itu bay",                       1,  420,  480, "reserved"],
+#   ["table",                         1,  480,  510, "turnaround"],
+#   ["itu bay",                       1,  480,  750, "working"],
+#   ["nurse points",                 30,  480,  720, "working"],
+#   ["nurse points",                 60,  720,  735, "working"],
+#   ["nurse points",                 30,  735,  750, "working"],
+#   ["platform stretcher place",      1,  720,  750, "reserved"],
+#   ["platform stretcher place",      1,  750,  930, "working"],
+#   ["itu bay",                       1,  750,  780, "turnaround"],
+# ]
+# state = [[60, "arrives; waits: B, more urgent, has asked for the table, the team and a bay, and waits for the ventilator"], [420, "operated on"], [480, "in a bay"], [720, "fit to move; packaged"], [750, "leaves"]]
+#
 # ======== END OF THE SIGNED ROWS

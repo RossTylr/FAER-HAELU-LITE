@@ -212,6 +212,13 @@ needs_engine = true
 # ---- Stage 3, the rest: waiting for the owner's rows (case 02, case 07) and rulings.
 
 [[turn]]
+id = "R22"
+title = "No hold-back"
+mechanism = "Ruling R22 withdraws R17: remove the hold-back of resources for a waiting higher priority, the staff exemption written for it, and what was added to engine/readback.py, data/route.toml, data/pools.toml and engine/contract.py for it. The engine does what it did before R17 and is 1,234 code lines or fewer. No pin moves."
+rule = "identical"
+needs_engine = true
+
+[[turn]]
 id = "T06"
 title = "Platform says what it brings"
 mechanism = "A platform class carries a supplies list. What the node lends beyond that leaves with the patient and returns with the platform. The requirement is carried by a row that says which tag needs which supply, replacing the `ventilated` field in data/pools.toml (debt R3)."
