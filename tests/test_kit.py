@@ -615,3 +615,28 @@ def test_e9_holds_a_turn_to_its_short_list(tmp_path):
     assert "must be 40 or fewer" in building.stdout
     open(os.path.join(kit, "turns.toml"), "w").write(turn % "engine/allocation.py no_such_function")
     assert "PASS    E9  X1" in run("scripts/evaluate.py", "--cases", "01_110", "--building", "X1", cwd=kit).stdout
+
+
+def test_a_turn_that_moves_pins_is_held_for_the_owners_repin(tmp_path):
+    """moves_pins: a pin that differs reads MOVED while the turn is built or being built, the next turn waits, and
+    once the owner records REPINNED a pin that still differs fails again."""
+    kit = copy_kit(tmp_path)
+    open(os.path.join(kit, "turns.toml"), "w").write(
+        '[[turn]]\nid = "X1"\ntitle = "t"\nmechanism = "m"\nrule = "identical"\nmoves_pins = true\n'
+        '[[turn]]\nid = "X2"\ntitle = "t"\nmechanism = "m"\nrule = "identical"\n')
+    p = os.path.join(kit, "cases", "r_alone.toml")
+    text = open(p).read()
+    changed = re.sub(r"surgery_min = (\d+)", lambda m: "surgery_min = %d" % (int(m.group(1)) + 7), text, count=1)
+    assert changed != text
+    open(p, "w").write(changed)
+    plain = run("scripts/evaluate.py", "--cases", "r_alone", cwd=kit)
+    assert plain.returncode == 1 and "FAIL    E2" in plain.stdout
+    building = run("scripts/evaluate.py", "--cases", "r_alone", "--building", "X1", cwd=kit)
+    assert building.returncode == 0 and "MOVED   E2" in building.stdout and "pins moved" in building.stdout
+    run("scripts/ledger.py", "add", "--turn", "X1", "--verdict", "BUILT", cwd=kit)
+    nxt = json.loads(run("scripts/next.py", "--json", cwd=kit).stdout)
+    assert nxt["id"] == "X2" and nxt["ready"] is False and any("REPINNED" in w for w in nxt["waiting_on"])
+    assert run("scripts/ledger.py", "add", "--turn", "X1", "--verdict", "REPINNED", cwd=kit).returncode != 0   # not a human
+    assert run("scripts/ledger.py", "add", "--turn", "X1", "--verdict", "REPINNED", "--by", "human", cwd=kit).returncode == 0
+    assert json.loads(run("scripts/next.py", "--json", cwd=kit).stdout)["ready"] is True
+    assert "FAIL    E2" in run("scripts/evaluate.py", "--cases", "r_alone", cwd=kit).stdout

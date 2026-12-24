@@ -51,6 +51,10 @@ def main():
         why = []
         if os.path.exists(os.path.join(ROOT, "learn", "HALT")):
             why.append("learn/HALT exists: a person must clear it")
+        moved = ledger.awaiting_repin(turns)
+        if moved:
+            why.append("turn %s moved pins: the owner reviews what moved, re-pins, then records it with "
+                       "ledger.py add --turn %s --verdict REPINNED --by human" % (", ".join(moved), moved[-1]))
         if t.get("owner"):
             why.append("this turn is the owner's: follow BUILD.md, then record it with ledger.py add --verdict ACCEPTED --by human")
         if t.get("needs_engine"):

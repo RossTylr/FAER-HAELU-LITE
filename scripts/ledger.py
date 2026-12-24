@@ -28,6 +28,14 @@ def write(row):
         f.write(json.dumps(row) + "\n")
 
 
+def awaiting_repin(turns, building=None):
+    """The turns that may move pins (moves_pins = true), built or being built, whose pins the owner has not yet
+    reviewed and re-recorded: the owner says so with `ledger.py add --turn <id> --verdict REPINNED --by human`."""
+    done = {r["turn"] for r in rows() if r.get("verdict") == "BUILT"}   # a turn the owner ACCEPTED is the owner's own
+    seen = {r["turn"] for r in rows() if r.get("verdict") == "REPINNED"}
+    return [t["id"] for t in turns if t.get("moves_pins") and (t["id"] in done or t["id"] == building) and t["id"] not in seen]
+
+
 def built():
     return {r["turn"] for r in rows() if r.get("verdict") in ("BUILT", "ACCEPTED")}
 
@@ -37,7 +45,7 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("add")
     a.add_argument("--turn", required=True)
-    a.add_argument("--verdict", required=True, choices=["BUILT", "BLOCKED", "ACCEPTED"])
+    a.add_argument("--verdict", required=True, choices=["BUILT", "BLOCKED", "ACCEPTED", "REPINNED"])
     a.add_argument("--attempt", type=int, default=1)
     a.add_argument("--evaluate", default="")
     a.add_argument("--skeptic", default="n/a")
@@ -49,8 +57,8 @@ def main():
     c.add_argument("reason")
     args = p.parse_args()
     if args.cmd == "add":
-        if args.verdict == "ACCEPTED" and args.by != "human":
-            sys.exit("ACCEPTED needs --by human")
+        if args.verdict in ("ACCEPTED", "REPINNED") and args.by != "human":
+            sys.exit("%s needs --by human" % args.verdict)
         write({k: v for k, v in vars(args).items() if k != "cmd"})
         tail = [r for r in rows() if r.get("verdict")]
         cut = max([i for i, r in enumerate(rows()) if r.get("event") == "halt_cleared"] + [-1])

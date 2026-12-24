@@ -9,10 +9,13 @@
                                                 first unbuilt turn counts as being built while scratch/<its id>/ exists
 
 Checks
+  E1  hand cases     (a signed case named only by turns not yet built reads AHEAD where it differs, and does not fail)
   E1  hand cases     every row the owner planned (AP) is present in the simulated record (AS); where a block gives
                      them, its state minutes and its leaves_with are what the record writes, and with complete = true
                      every simulated row of its casualty is planned (scripts/journal.py, judge)
-  E2  pins           a pinned case still yields exactly the pinned rows, and where the pin holds one, exactly the
+  E2  pins           (a turn that lists moves_pins = true changes behaviour on purpose: while it is being built, and
+                     until the owner records REPINNED for it, a pin that differs reads MOVED and does not fail)
+                     a pinned case still yields exactly the pinned rows, and where the pin holds one, exactly the
                      pinned record of events (behaviour held identical)
   E3  closed         every holding opened in a record is closed by its end. A case that states expect_status =
                      "locked" or "drained" passes instead when the record's final status is the one stated, and fails
@@ -67,6 +70,8 @@ import ledger  # noqa: E402
 
 KIT = tomllib.load(open(os.path.join(ROOT, "kit.toml"), "rb"))
 LINES = []
+MOVING = []   # turns that may move pins and still wait for the owner's re-pin (set in main)
+AHEAD = set() # signed cases named only by turns not yet built or being built: the specification is ahead of the build
 LONG, MOST = os.path.join(ROOT, "scripts", "long_functions.txt"), 40   # HC-10: no function over 40 lines
 LIMIT = 10   # seconds. A case plays in well under one: a command still running after LIMIT is taken never to end.
 # The checks scripts/selfcheck.py makes, by name. E8 passes only when each of them says PASS.
@@ -144,13 +149,16 @@ def check_run(name, path, case, key, members, pins):
     for tag, block in members:
         if block.get("rows"):
             for ok, text in J.judge(case, KIT["names"], block, got["events"], got["rows"]):
-                say("PASS" if ok else "FAIL", "E1", "%s[%s]: %s" % (name, tag, text))
+                say("PASS" if ok else "AHEAD" if name in AHEAD else "FAIL", "E1", "%s[%s]: %s%s" % (
+                    name, tag, text, "" if ok or name not in AHEAD else "\n          signed ahead of its turn, which is not built yet: not a failure"))
     got["digest"], tags = J.digest(got["rows"]), ["%s[%s]" % (name, t) for t, _ in members]
     for suffix, field, what in (("", "digest", "record"), ("#record", "record", "every event")):
         pinned = [pins[t + suffix] for t in tags if t + suffix in pins]
         if pinned:
             same = all(p == got[field] for p in pinned)
-            say("PASS" if same else "FAIL", "E2", "%s: %s %s the pin" % (label, what, "matches" if same else "DIFFERS from"))
+            say("PASS" if same else "MOVED" if MOVING else "FAIL", "E2", "%s: %s %s the pin%s" % (
+                label, what, "matches" if same else "DIFFERS from",
+                "" if same or not MOVING else " (turn %s moves pins; the owner re-pins)" % ", ".join(MOVING)))
     closed(label, got, case.get("expect_status"))
     twice = got["rows"] == again["rows"] and got["record"] == again["record"]
     say("PASS" if twice else "FAIL", "E4", "%s: second run %s" % (label, "identical" if twice else "differs"))
@@ -308,6 +316,10 @@ def main():
         print("NOTE    the engine command in kit.toml is the STAND-IN (one casualty alone). Results say the kit works,")
         print("        not that the product does.")
     waiting = 0
+    turns, done, building = in_hand(args[args.index("--building") + 1] if "--building" in args else None)
+    MOVING[:] = ledger.awaiting_repin(turns, building)
+    named = {c for t in turns for c in t.get("cases", ())}
+    AHEAD.update(named - {c for t in turns if t["id"] in done or t["id"] == building for c in t.get("cases", ())})
     for path in sorted(glob.glob(os.path.join(ROOT, "cases", "*.toml"))):
         name = os.path.splitext(os.path.basename(path))[0]
         if not only_cases or name in only_cases:
@@ -326,9 +338,11 @@ def main():
     long_functions(args[args.index("--building") + 1] if "--building" in args else None)
     fails = sum(1 for s, _ in LINES if s == "FAIL")
     passes = sum(1 for s, _ in LINES if s == "PASS")
-    print("\n%d pass, %d fail, %d waiting for the owner" % (passes, fails, waiting))
+    moved = sum(1 for s, _ in LINES if s == "MOVED")
+    print("\n%d pass, %d fail, %d waiting for the owner%s" % (
+        passes, fails, waiting, ", %d pins moved (the owner re-pins)" % moved if moved else ""))
     if "--json" in args:
-        print(json.dumps({"pass": passes, "fail": fails, "waiting": waiting, "stand_in": bool(stand_in)}))
+        print(json.dumps({"pass": passes, "fail": fails, "waiting": waiting, "moved": moved, "stand_in": bool(stand_in)}))
     return 1 if fails else 0
 
 
