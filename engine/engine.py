@@ -13,7 +13,7 @@ from .flow import Action, Route, opening, read_route, route
 class Prepared:
     key: str
     limits: dict
-    points: tuple[str, ...]  # the pools drawn in points: a request short of nothing but these holds nobody back
+    points: tuple[str, ...]  # the pools drawn in points, which ruling R17 does not cover
     late: tuple[tuple[str, str], ...]  # (step, holder) of each pool that opens late, written before anything else
     tasks: dict[str, Route]  # by patient, and by holder of each pool that opens late
     ranks: dict[str, int]
@@ -89,15 +89,15 @@ class _Clock:
 
     def causes(self) -> dict[str, list]:
         """By line, the most needed first, why its first casualty waits; with no cause it may go. A cause is what the
-        request is short of or, short of nothing, what someone more urgent, still waiting, has asked for too (ruling
-        R17). A request short of nothing but points holds nobody back (HC-8)."""
+        request is short of or, short of nothing, what someone more urgent, still waiting, has asked for too, points
+        aside (ruling R17). Until R18 is built, a request short of nothing but points holds nobody back."""
         found, asked = {}, []  # asked: (pool, rank, [who, "waiting", units]) for each who holds others back
         for (rank, _, who, _), key in sorted((q[0], key) for key, q in self.lines.items() if q):
             bill, short = self.bills[key], self.bank.reasons(self.bills[key])
             found[key] = short or [[pool, n, self.bank.free[pool], above] for pool, n in bill
                                    if (above := sorted(w for p, r, w in asked if p == pool and r < rank))]
             if found[key] and (not short or any(row[0] not in self.w.points for row in short)):
-                asked += [(pool, rank, [who, "waiting", n]) for pool, n in bill]
+                asked += [(pool, rank, [who, "waiting", n]) for pool, n in bill if pool not in self.w.points]
         return found
 
     def dispatch(self) -> None:

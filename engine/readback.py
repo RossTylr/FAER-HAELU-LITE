@@ -129,20 +129,20 @@ class Queues:
     since: dict[str, int]
     pressure: list[list]
     waits: list[list]
-    points: tuple[str, ...]  # the resources counted in points: a head that lacks only these holds nobody back (HC-8)
+    points: tuple[str, ...]  # the resources counted in points, which ruling R17 does not cover
 
 
 def ahead(queues: Queues, holdings: Holdings, line: str) -> list:
-    """What holds the head of a line back though its whole cost is spare (ruling R17): each resource that a head ranked
-    above it, still waiting, has asked for too, and who that is. A head that lacks only points holds nobody back."""
+    """What holds the head of a line back though its whole cost is spare (ruling R17): each resource, points aside, that
+    a head ranked above it asks for too, and who. Until R18 is built, a head lacking only points holds nobody back."""
     asked = defaultdict(list)
     for other, waiting in queues.lines.items():
         if waiting and waiting[0][0] < queues.lines[line][0][0]:
-            bill = queues.bills[other].items()
-            lacks = {r for r, n in bill if n > holdings.free[r]}
+            bill = queues.bills[other]
+            lacks = {r for r, n in bill.items() if n > holdings.free[r]}
             if lacks.difference(queues.points) or not lacks and ahead(queues, holdings, other):
-                for r, n in bill:
-                    asked[r].append([waiting[0][2], "waiting", n])
+                for r in set(bill).difference(queues.points):
+                    asked[r].append([waiting[0][2], "waiting", bill[r]])
     return [[r, n, holdings.free[r], sorted(asked[r])] for r, n in queues.bills[line].items() if r in asked]
 
 

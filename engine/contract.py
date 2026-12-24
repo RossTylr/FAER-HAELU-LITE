@@ -101,7 +101,7 @@ class Plan:
     nursing: tuple[int, int, int]
     medical: tuple[int, int]
     capacities: tuple[tuple[str, int], ...]
-    points: tuple[str, ...]  # the pools with drawn in data/pools.toml: a request short of only these holds nobody back
+    points: tuple[str, ...]  # the pools with drawn in data/pools.toml, which ruling R17 does not cover
     people: tuple[Person, ...]
     configuration: str
     rules: str  # what each file of TABLES says, its rows in any order, as one digest: the rules it is played by

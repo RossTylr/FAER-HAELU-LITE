@@ -5,6 +5,81 @@ Written by the build loop (/build-next step 7).
 
 ## R17
 
+The owner's ruling, 24 December 2026, made after the build of a99bb20 was committed: "R17 covers places and things only
+(tables, teams, bays, vehicles). It does not cover nurse or doctor points. The exemption stands until R18 is built: a
+request short only of staff points holds nobody back. R17 may edit engine/readback.py." The turn was revised once more
+to match: one condition in the scheduler, the same one in the reader, and comments. No pin moves. Of the cases that
+play, only case 08, which has no pin, writes other events than the engine before R17 (bcd9705). The engine stays at
+1,262 code lines, 1,234 before the turn. Ventilators are covered too: the ruling does not name them, but they are
+things, and nobody can be held back over one on today's bills. All 33 kit tests pass.
+
+Round 3, fresh skeptic, on the build revised to the ruling: **VERDICT: PASS**. No F-line. U1 to U10 are the owner's
+under R4: rules of the turn that no case tells apart. This seat replayed U1 to U5 on the build and on the changed
+copies, and every minute given is right. Two copies, those for the ambulances of U10 and the table of U6, read 1 FAIL at
+first, while the machine was overloaded, and 0 FAIL in two later runs.
+Every copy in U1 to U10 gives 279 pass, 0 fail. The scheduler and the reader were changed alike. "Case 08 with" means
+only the named figures change.
+- (the owner's, under R4) U1: For the owner: MUTATE — I removed the exemption, so a request short of nothing but points
+  holds others back (`engine.py:99`, `readback.py:143`).
+  - To differ: who is packaged while a T1 lacks only nurse points.
+  - Case 08 with three bays, and B arriving at 0 and not ventilated (critical care 0, ward 4320). As built, A (T2) is
+    packaged at 390, B (T1) at 420 and C at 600. Under the change nobody is packaged and the run locks at 480.
+  - One figure of a pinned case also tells: `r_w12` with two nurses drains at 3121 as built and locks at 1115.
+  - The exemption does decide who gets an ambulance. In the last round's facility `ambulance`, Y (T3) is packaged at 272
+    and X (T1) at 482 as built; without it, Y at 485 and X at 290.
+- (the owner's, under R4) U2: For the owner: MUTATE — I exempted only a shortage of nurse points, so one short of doctor
+  points alone holds others back (same lines).
+  - To differ: whether a T3 is packaged while a T1 lacks only doctor points. U1's case does not tell this.
+  - Case 08 with three bays, two ventilators, three nurses and `doctor_packaging = 1`. C is packaged at 480 and leaves
+    at 510 as built, and never under the change. Both runs lock, at 690 and 480.
+- (the owner's, under R4) U3: For the owner: MUTATE — I brought doctor points under R17 and left nurse points out
+  (`engine.py:100`, `readback.py:144`). Not counting the doctor pool as points at all (`contract.py:286`) goes equally
+  unseen.
+  - To differ: the minute a T3 is admitted while a T1 waits for an ambulance.
+  - Case 08 with two ventilators, one ambulance and C ventilated (critical care 5760, ward 8640). C is admitted at 420
+    as built and at 510 under the change.
+  - One figure of a pinned case also tells: in `r_w02` with two nurses, E is admitted at 2403 as built and at 2450.
+- (the owner's, under R4) U4: For the owner: MUTATE — I held a casualty back only when too few units would be left for
+  the one ahead, so by unit and not by resource (`engine.py:98`, `readback.py:146`).
+  - To differ: the minute C operates when there is enough for both.
+  - Case 08 with two tables, two teams and three bays. C operates at 330 as built and at 90 under the change.
+- (the owner's, under R4) U5: For the owner: MUTATE — I let only a T1 hold back a T3, so T1 no longer holds back T2, nor
+  T2 a T3 (`engine.py:98`, `readback.py:140`).
+  - To differ: the minute C operates, in two cases, since neither tells both.
+  - Case 08 with C at T2 tells T1 over T2. Case 08 with B at T2 tells T2 over T3. In each, C operates at 420 as built
+    and at 90 under the change.
+- (the owner's, under R4) U6: For the owner: MUTATE — I made C's cause name nobody and, in separate copies, made R17
+  cover only the table, only the team or only the bay (`engine.py:97-100`, `readback.py:144-146`).
+  - To differ: the words of C's cause line at minute 90 of case 08. As built it gives the bay, the table and the team,
+    each free, each with B waiting. No minute moves.
+  - Case 08 has no pin and E1 does not read cause lines. A pin of case 08 as it stands would tell all four.
+- (the owner's, under R4) U7: For the owner: MUTATE — someone held back but short of nothing no longer holds others back
+  (`engine.py:99`, `readback.py:143`).
+  - To differ: the minute a T3 starts behind a T2 who is only held back by a T1. No case or data file can make this
+    today, and none of 3,400 random facilities did.
+  - It needs three different requests for places, and operations have two (with and without a ventilator). The reader
+    refuses a bill changed in `data/route.toml` ("Wrong queue"), because `laws.py` states the bills too.
+- (the owner's, under R4) U8: For the owner: MUTATE — someone short of points and of something else as well holds nobody
+  back (same lines).
+  - To differ: a T1 short of both, and a T3 behind who has all it asks for. No case can make this today (none in 3,400).
+  - Only packaging asks for both, and the other thing is the one ambulance every packaging request needs, so anyone
+    behind lacks it too.
+- (the owner's, under R4) U9: For the owner: MUTATE — I left ventilators out of R17's cover (`engine.py:100`,
+  `readback.py:144`). The owner's list does not name ventilators; the turn covers them.
+  - To differ: two different requests that both ask for a ventilator. No case can make this today (none in 3,400),
+    because everyone who asks for one waits in the same line. The builder is right that it changes nothing today.
+- (the owner's, under R4) U10: For the owner: MUTATE — I left ambulances out of R17's cover (same lines). The owner's
+  list names them.
+  - To differ: a T3 held back over a free ambulance. No case can make this while the exemption stands (none in 3,400).
+  - Someone more urgent who lacks an ambulance leaves none free, and one who lacks only points is exempt.
+
+Everything from here to T10 was written before the ruling, about the builds up to a99bb20, and is left as it was. The
+ruling settles round 2's U1 (readback.py may be edited), U2 (staff points are not covered) and U3 (the exemption stands
+until R18), and so the first point under "For the owner to confirm". The ruling does not speak to the second, by
+resource and not by unit: that stands as built, as R17 is worded. The three pins listed under "What moved" no longer
+move, so there is nothing to pin again and test_pin_then_drift_is_caught passes. Round 3's lines replace every open line
+of rounds 1 and 2, the three marked as closing with new pins included.
+
 Round 2, fresh skeptic, on the revised build: **VERDICT: PASS**. No F-line stands. U1 to U3 need the owner's word; U4 to
 U8 are the owner's under R4. Engine 1,234 → 1,262 code lines: contract.py +2, engine.py +11, readback.py +15. They buy
 one capability: a request can be held back by a more urgent one on another line, with a cause that names who. This seat
