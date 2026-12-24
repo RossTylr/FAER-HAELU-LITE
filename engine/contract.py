@@ -101,6 +101,7 @@ class Plan:
     nursing: tuple[int, int, int]
     medical: tuple[int, int]
     capacities: tuple[tuple[str, int], ...]
+    points: tuple[str, ...]  # the pools with drawn in data/pools.toml: a request short of only these holds nobody back
     people: tuple[Person, ...]
     configuration: str
     rules: str  # what each file of TABLES says, its rows in any order, as one digest: the rules it is played by
@@ -282,6 +283,7 @@ def resolve(raw: dict) -> Plan:
     return Plan(
         title, **turned, **figures, ready=number(v["ready_min"], "ready", 0), trip=number(v["round_trip_min"], "trip"),
         **staff, configuration=digest(raw), people=tuple(sorted(jobs, key=lambda j: j.id)),
+        points=tuple(sorted(row["name"] for row in rows if row.get("drawn"))),
         rules=digest([unordered(read(path)) for path in TABLES]),
     )
 

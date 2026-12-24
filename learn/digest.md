@@ -3,6 +3,155 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## R17
+
+Round 2, fresh skeptic, on the revised build: **VERDICT: PASS**. No F-line stands. U1 to U3 need the owner's word; U4 to
+U8 are the owner's under R4. Engine 1,234 → 1,262 code lines: contract.py +2, engine.py +11, readback.py +15. They buy
+one capability: a request can be held back by a more urgent one on another line, with a cause that names who. This seat
+replayed U3's three grants and every facility below, on the build and on the changed copies; each minute given is right.
+U4 to U8 would still go unseen once the pins are recorded again, as no case's events change under them.
+- (the owner's word) U1: TAMPER — Unknown — the owner has to say whether R17 may edit readback.py. AGENTS.md allows that
+  only in turns it names (ruling 4 of the N turns, and R12). R17 is not one, and ruling 4 says such a diff fails TAMPER.
+  The path list in my own TAMPER check does not name the file. The signed case cannot pass without the edit: with HEAD's
+  reader put back, case 08 is refused ("Feasible request left waiting"), and so are r_w09, r_w11 and r_w17. The edited
+  reader is still a check: I broke the rule six ways in the scheduler alone, and it refused records from every one.
+- (the owner's word) U2: STAFF-BLOCK — Unknown — the owner has to say whether R17 should hold a casualty back over nurse
+  or doctor points at all and, if so, whether also when enough is free for both. The turn's mechanism says "a resource",
+  with no exception for staff. HC-8 says no rule lets a staff shortage block a patient. Staff never run short in case
+  08. All four holds in the moved pins are over nurse points, and each keeps the casualty on the operating table with
+  the team blocked:
+  - r_w09, A (T3), 3416 to 3554: needs 20, 40 free; H has asked for 10.
+  - r_w11, B (T2), 1055 to 1133: needs 45, 90 free; J has asked for 15.
+  - r_w11, F (T3), 2479 to 2558: needs 60, 90 free; K has asked for 15.
+  - r_w17, I (T2), 2302 to 2944: needs 30, 30 free; G has asked for 15. From 2548, 45 free; H has asked for 15.
+  The first three had enough free for both throughout, and I had from 2548. The account of the report I was given does
+  not mention this. No step in the three runs falls earlier than at HEAD. With staff points left out of R17 (copy
+  m_points_out), case 08 still passes and no pin moves: 279 pass, 0 fail.
+- (the owner's word) U3: TRIAGE — Unknown — the owner has to say whether the exemption stands (a request short of
+  nothing but staff points holds nobody back). R17 and the turn's mechanism have no exemption.
+  - The report's ground is true: without the exemption, r_w05, r_w09 and r_w17 lock.
+  - With it, three grants in the pins still give nurse points to someone less urgent than a waiting T1 who had asked for
+    them: r_w05 at 314 (A, T3, ahead of C), r_w09 at 842 (C, T2, ahead of G), r_w17 at 526 (A, T2, ahead of C).
+  - It also lets an ambulance go. In my facility `ambulance`, X (T1) asks for one at 261 and lacks only nurse points,
+    until 290. Y (T3) asks at 272 and takes the last one, so X is packaged at 482. With no exemption X is packaged at
+    290, and that run does not lock.
+  - An exemption that gives up only the staff points plays every case the same (U5). Over 12,000 random facilities in my
+    simulator it locks more often: 1,034 against 871. [Each of the three grants lets the less urgent casualty leave,
+    over a T1 who waits to be admitted and is short of nurse points alone. On this seat's own 6,000 random facilities
+    the narrower exemption locks 493 runs against 418, and never saves one.]
+- (the owner's, under R4) U4: For the owner: MUTATE — someone held back but short of nothing no longer holds others back
+  (engine.py line 99, readback.py line 143; copy m_no_chain). The copy's evaluator gives exactly the turn's result, 273
+  pass, 0 fail, 6 pins moved, and no case's record changes. — To differ: the minute a T3 is admitted behind a T2 who is
+  only held back by a T1. Facility `chain` (two tables and teams, three bays, two ventilators, three nurses, one doctor,
+  one ambulance shut until 1000; P T1 and Q T2 ventilated, R T3 ward need): R is admitted at 1000 on the turn, 410 on
+  the copy.
+- (the owner's, under R4) U5: For the owner: MUTATE — someone short of nothing but staff points keeps their claim on
+  everything else they asked for (copy m_exempt_points_only). Evaluator and records as in U4. — To differ: who gets the
+  last ambulance, a T3 or a T1 who lacks only nurse points. Facility `ambulance` (one table, three bays, two nurses at
+  two ventilated patients each, two ambulances; W T2 and X T1 ward need, Y T3 ventilated): Y is packaged at 272 and X at
+  482 on the turn; 485 and 290 on the copy.
+- (the owner's, under R4) U6: For the owner: MUTATE — someone short of staff points and of something else as well holds
+  nobody back (copy m_exempt_any). Evaluator and records as in U4. — To differ: the minute a T3 gets free nurse points
+  while a T1 lacks both an ambulance and nurse points. Facility `both` (one nurse, ward_nurse_points = 20, one ambulance
+  shut until 1000; X T1, W T2, Z T3, all ward need): Z is admitted at 1000 on the turn, 300 on the copy.
+- (the owner's, under R4) U7: For the owner: MUTATE — the exemption covers nurse points only, not doctor points
+  (contract.py line 286; copy m_exempt_nurse_only). Evaluator and records as in U4. — To differ: whether a T3 gets an
+  ambulance while a T1 lacks only doctor points. Facility `doctor` (one doctor, doctor_packaging = 1, three nurses, two
+  ambulances; V T2 and X T1 ventilated, Y T3 ward need): Y leaves at 302 on the turn; on the copy Y never leaves and the
+  run locks at 272. [On the turn that run locks too, at 482.]
+- (the owner's, under R4) U8: For the owner: MUTATE — someone short of nothing but staff points, and held back over
+  another pool too, holds others back (copy m_corner). Evaluator and records as in U4. — To differ: the minute a T3 is
+  admitted behind a T2 who lacks nurse points and is also held back over doctor points. Facility `corner` (two tables
+  and teams, four bays, two ventilators, two nurses, one ambulance shut until 1000; P T1 and Q T2 ventilated, S T2 and R
+  T3 ward need): R is admitted at 411 on the turn, 1225 on the copy.
+
+The facilities' other figures, so that each can be written as a case. Each casualty is given as arrival/surgery minutes.
+In all: table turnaround 1, bay turnaround 30, fit to move after 240, round trip 180, packaging and handover 15, ward
+need 4320, critical care 5760 if ventilated and 0 if not, patients per nurse 1 ventilated and 2 not, patients per doctor
+4 for cover and 2 for packaging, ward_nurse_points 30, nonvent_packaging_points 60, ambulance places critical_care 1 and
+stretcher 2, unless said.
+- `ambulance`: one team, one ventilator, one doctor. W 0/10 with packaging 40, X 1/10, Y 2/10.
+- `chain`: P 0/60, Q 100/300, R 100/310.
+- `both`: one table and team, three bays, one ventilator, one doctor. X 0/10, W 1/10, Z 100/200.
+- `doctor`: one table and team, three bays, two ventilators. V 0/10 with packaging 40, X 1/10, Y 2/10.
+- `corner`: one doctor. P 0/60, S 0/350, Q 100/300, R 101/60.
+
+Round 1, fresh skeptic, on the first build: **VERDICT: PASS**, no F-line. That build exempted nurse and doctor points
+from R17 in both directions, as this seat's brief had wrongly told the builder. U2 showed that only half of that is
+needed, so this seat spent the loop's one revision round on narrowing it, although the verdict was PASS. What became of
+each line on the revised build is in brackets.
+- (the owner's word) U1: TAMPER — Unknown — The diff edits engine/readback.py (:132-153, :185, :233). Deciding needs the
+  owner to say whether ruling 4 for turns N01 to N07 (AGENTS.md:88) also covers R17.
+  - By its words, a diff touching that file in any turn but N03 and N06 fails TAMPER. R12 adds only H03 and H04, and
+    R17's entry in turns.toml does not mention the reader.
+  - Against that, the turn cannot be built without the edit: the new scheduler with HEAD's reader is refused on case 08
+    ("Feasible request left waiting").
+  - The edited reader still refuses HEAD's record of case 08 ("Unfunded grant"). [Round 2's U1.]
+- (acted on in the revision) U2: TRIAGE — Unknown — engine/engine.py:100-101, data/pools.toml:24-28. Deciding needs the
+  owner's word on whether R17 covers nurse and doctor points.
+  - R17's sentence exempts nothing, and the engine departs from it in three pinned cases. At r_w09 3416, r_w11 1055 and
+    2479, and r_w17 2302, 2642 and 3090, a lower priority is given nurse points that a higher priority, waiting only for
+    an ambulance, has asked for.
+  - The lock ground supports only half of the exemption. Applying the ruling to every pool alike does lock r_w05, r_w09
+    and r_w17. Keeping only "a request that waits for points alone holds nobody back" locks nothing: that copy's
+    evaluator gives 273 pass, 0 fail, and the pins of r_w09, r_w11 and r_w17 move.
+  - The other half, "nobody is held back over points", can leave the higher priority stuck. In points_taken.py (two
+    bays, one nurse, ambulances from 600), X (T1) asks at 300 for an ambulance and 30 nurse points. Y (T3) is given the
+    last 30 at 310, and the run locks at 600, as it does at HEAD. Without that half it drains at 1065.
+  - For the exemption: HC-8, R18 and STAFF-BLOCK. Without that half, casualties wait over free nurse points (r_w11's B
+    from 1055 to 1133, with 90 free). In the three pinned cases nobody passed over would leave any sooner. [The half
+    that is left is round 2's U3.]
+- (closes when the pins are recorded again) U3: For the owner: MUTATE — I held a lower priority back only when taking
+  its units would leave fewer free than the one ahead asked for. As built, one waiting casualty holds back every unit of
+  each resource it asked for. — What would have to differ: case 08 with two tables, two teams and three bays, where C
+  operates at 330 as built and at 90 under the change. [By unit, r_w09 and r_w11 would not move, and r_w17 would move
+  otherwise.]
+- (closes when the pins are recorded again) U4: For the owner: MUTATE — I let only T1 hold back T3, so T1 no longer
+  holds back T2, nor T2 T3. — What would have to differ: case 08 with C at T2, where C operates at 420 as built and at
+  90 under the change. [In r_w09 a T2 holds back a T3, and in r_w11 a T1 holds back a T2.]
+- (the owner's, under R4) U5: For the owner: MUTATE — I let a request that waits for points alone hold others back over
+  its other resources. — What would have to differ: case 08 with three bays, one ambulance, all three arriving at 0, A
+  at T3, B and C at T1, and B not ventilated (critical care 0, ward 4320). As built, A takes the only ambulance at 480
+  while B and C wait for nurse points, and the run drains at 1110. Under the change it locks at 480. [Round 2's U5,
+  which has a smaller facility for it.]
+- (the owner's, under R4) U6: For the owner: MUTATE — I brought doctor points inside the ruling and left nurse points
+  outside (engine/contract.py:286). — What would have to differ: case 08 with two ventilators, one ambulance and C
+  ventilated (critical care 5760), where C is admitted at 420 as built and at 510 under the change. [On the revised
+  build both are inside. Nothing holds that doctor points are: a copy that leaves them out gives the same evaluator
+  result and the same events in every case. The same variant tells: C is admitted at 510 as built and at 420 with doctor
+  points left out.]
+- (closes when the pins are recorded again) U7: For the owner: MUTATE — I made the cause of a hold name nobody. — What
+  would have to differ: C's cause line at minute 90 of case 08, naming B or naming no one. Case 08 has no pin, and E1
+  does not read cause lines. As built, the summary prints it as "operate waits for table  needs 1  free 1  held by B
+  waiting 1", though B holds no table. [The pins cover every cause. The summary's wording, "held by B waiting 1",
+  stands.]
+- (the owner's, under R4) U8: For the owner: MUTATE — I stopped a request that is itself only held back from holding
+  back others. — What would have to differ: a run where a second casualty is held back by a first, and a third shares a
+  resource with the second but none with the first. Today's bills cannot make one, because every operate bill asks for
+  table, team and bay, and every package bill for an ambulance. 1,405 random runs came out identical, so it needs a data
+  variant. [Round 2's U4: today's bills can make one, as its facility `chain` shows.]
+
+What moved, read from the records alone. Each of the three pinned cases first differs at a grant that R17 withholds,
+and no record differs for another reason. Every wait is over nurse points, for someone more urgent who is waiting for
+an ambulance. In all three, everyone leaves at the same minute as before; the table and team stay blocked for longer.
+- r_w09: A (T3) was admitted at 3416 and now waits to 3554 for H (T2). Table and team blocked 138 minutes more.
+- r_w11: B (T2) was admitted at 1055 and now waits to 1133 for J (T1); F (T3) was admitted at 2479 and now waits to
+  2558 for K (T2). Table and team blocked 157 minutes more.
+- r_w17: I (T2) was admitted at 2302 and now waits to 2944: for G (T1) to 2500, short of nurse points itself to 2542,
+  then for H (T1). B and D, admitted at 2642 and 3090, follow at 3058 and 3172 with nobody holding them back. Table and
+  team blocked 642 minutes more.
+- Case 08, which has no pin, moves as signed: C operates at 420 (it was 90) and B at 330 (it was 360).
+
+For the owner to confirm. Both were settled by this seat in the owner's absence:
+- The exemption. R17 covers every pool, nurse and doctor points included, except that a request short of nothing but
+  points holds nobody back (HC-8). Without it r_w05, r_w09 and r_w17 lock. data/pools.toml says it is to be confirmed.
+- By resource, as R17 is worded, not by unit. In r_w09 and r_w11 there were enough nurse points for both casualties
+  every time, so by unit neither would move, and I in r_w17 would be admitted at 2548. Case 08 is the same either way.
+
+Until the owner records the pins again, tests/test_kit.py::test_pin_then_drift_is_caught fails (the other 32 pass): its
+copy of the kit leaves out ledger.jsonl and scratch/, so the six moved lines read FAIL there.
+
+
 ## T10
 
 Round 1, fresh skeptic: **VERDICT: PASS**. No F-line stands. U1 is the owner's. No file under engine/ or data/ changed:
