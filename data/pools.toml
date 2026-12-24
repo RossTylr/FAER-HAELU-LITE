@@ -21,11 +21,7 @@
 #   drawn   optional. The figures of the facility, by name, that say what a casualty draws of this pool: a ratio of
 #           patients to each one the field counts (patients_per), which gives each casualty scale / ratio units and
 #           must divide scale; or a figure written in this pool's units (points), which may be at most scale. A
-#           figure is drawn in one pool at most. A pool with drawn is staff time, shared out in points. The owner's
-#           ruling R17 (a request may not take what a more urgent casualty, still waiting, has asked for too) covers
-#           places and things, every pool without drawn, so nobody is held back over points. And until ruling R18
-#           (staff are measured, never limiting) is built, a request short of nothing but points holds nobody back,
-#           whatever else it asks for.
+#           figure is drawn in one pool at most.
 
 [[pool]]
 name = "table"

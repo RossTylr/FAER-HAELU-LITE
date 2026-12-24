@@ -3,6 +3,20 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## R22
+
+Round 1, fresh skeptic: **VERDICT: PASS**. No F-line stands. U1 is the owner's; a signed block for B or C in case 08
+closes it. R17 is withdrawn: engine/ and data/ read as they did at bcd9705, the commit before R17, byte for byte. Engine
+1,262 → 1,234 code lines. Only E5's count differs in the evaluator's lines, no pin moves, and all 33 kit tests pass. The
+plan key is again the one bcd9705 gives, so a run saved while R17 was in cannot be resumed; no tracked file holds one.
+The open lines of R17, below, go with the rule they were about.
+- (the owner's, under R4) U1: For the owner: MUTATE — I put the hold-back back whole, in scheduler and reader alike (a
+  scratch copy of the kit with HEAD's `engine/` and `data/`). Its own evaluator prints 275 pass, 0 fail, 12 waiting, and
+  only E5's count differs from the turn's run. — What would have to differ: a signed row for B or C in
+  `cases/08_priority_across_requests.toml`, and the row the hold-back gives that casualty. The two engines already write
+  different rows there for both B and C (none of either casualty's rows now survives with the hold-back in). A's 14 rows
+  are the same under both, and only A has a signed block, so a signed block for either B or C would tell them apart.
+
 ## R17
 
 The owner's ruling, 24 December 2026, made after the build of a99bb20 was committed: "R17 covers places and things only

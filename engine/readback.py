@@ -129,28 +129,12 @@ class Queues:
     since: dict[str, int]
     pressure: list[list]
     waits: list[list]
-    points: tuple[str, ...]  # the resources counted in points, which ruling R17 does not cover
-
-
-def ahead(queues: Queues, holdings: Holdings, line: str) -> list:
-    """What holds the head of a line back though its whole cost is spare (ruling R17): each resource, points aside, that
-    a head ranked above it asks for too, and who. Until R18 is built, a head lacking only points holds nobody back."""
-    asked = defaultdict(list)
-    for other, waiting in queues.lines.items():
-        if waiting and waiting[0][0] < queues.lines[line][0][0]:
-            bill = queues.bills[other]
-            lacks = {r for r, n in bill.items() if n > holdings.free[r]}
-            if lacks.difference(queues.points) or not lacks and ahead(queues, holdings, other):
-                for r in set(bill).difference(queues.points):
-                    asked[r].append([waiting[0][2], "waiting", bill[r]])
-    return [[r, n, holdings.free[r], sorted(asked[r])] for r, n in queues.bills[line].items() if r in asked]
 
 
 def feasible(queues: Queues, holdings: Holdings) -> list:
-    """The head of each line whose whole cost is spare and that nobody ahead holds back, with its line."""
+    """The head of each line whose whole cost is spare, with its line."""
     spare = holdings.free
-    return [(w[0], k) for k, w in queues.lines.items() if w and all(spare[r] >= n for r, n in queues.bills[k].items())
-            and not ahead(queues, holdings, k)]
+    return [(w[0], k) for k, w in queues.lines.items() if w and all(spare[r] >= n for r, n in queues.bills[k].items())]
 
 
 def join(queues: Queues, e: dict, j: Person, plan: Plan, t: int) -> None:
@@ -163,7 +147,7 @@ def join(queues: Queues, e: dict, j: Person, plan: Plan, t: int) -> None:
 
 
 def grant(queues: Queues, holdings: Holdings, e: dict, t: int) -> None:
-    """The grant goes to the first feasible head in rank order: off its line, and its wait kept."""
+    """The grant goes to the first head in rank order whose whole cost is spare: off its line, and its wait kept."""
     eligible = feasible(queues, holdings)
     require(bool(eligible), "Unfunded grant")
     (_, since_at, winner, phase), line = min(eligible)
@@ -173,7 +157,7 @@ def grant(queues: Queues, holdings: Holdings, e: dict, t: int) -> None:
 
 
 def held_up(queues: Queues, holdings: Holdings, t: int) -> list:
-    """What holds each waiting line up at minute t, by resource and who has it or is ahead: each whose causes change."""
+    """What holds each waiting line up at minute t, by resource and who has it: each line whose causes change."""
     changes = []
     for key in sorted(queues.lines):
         why = []
@@ -182,7 +166,6 @@ def held_up(queues: Queues, holdings: Holdings, t: int) -> list:
                 if n > holdings.free[pool]:
                     held = [[p, *v] for p, v in sorted(holdings.owners[pool].items())]
                     why.append([pool, n, holdings.free[pool], held])
-            why = why or ahead(queues, holdings, key)
         if why != queues.causes.get(key, []):
             changes.append([key, why])
             if key in queues.causes:
@@ -230,7 +213,7 @@ def observe(plan: Plan, events: list[dict], until: int) -> tuple[dict, dict]:
     heapify(due)
     opening = sorted((0, step, who) for step, who, after in route.late if figure(plan, None, *after))
     holdings = Holdings(dict(plan.capacities), {k: {} for k, _ in plan.capacities}, starts={}, spans=defaultdict(list))
-    queues = Queues(defaultdict(list), bills={}, causes={}, since={}, pressure=[], waits=[], points=plan.points)
+    queues = Queues(defaultdict(list), bills={}, causes={}, since={}, pressure=[], waits=[])
     r = Reading(plan, route, jobs, due, opening, holdings, queues, seq=0, people={})
     last = -1
     for t, group in groupby(events, key=lambda e: e["t"]):

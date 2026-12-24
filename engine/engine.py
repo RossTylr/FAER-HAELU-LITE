@@ -13,7 +13,6 @@ from .flow import Action, Route, opening, read_route, route
 class Prepared:
     key: str
     limits: dict
-    points: tuple[str, ...]  # the pools drawn in points, which ruling R17 does not cover
     late: tuple[tuple[str, str], ...]  # (step, holder) of each pool that opens late, written before anything else
     tasks: dict[str, Route]  # by patient, and by holder of each pool that opens late
     ranks: dict[str, int]
@@ -29,7 +28,6 @@ def prepare(plan: Plan) -> Prepared:
     return Prepared(
         plan.key(),
         dict(plan.capacities),
-        plan.points,
         tuple(sorted((r.start[1], who) for who, r in held.items())),
         tasks | held,
         {j.id: j.priority if plan.queue == "priority_age" else 0 for j in plan.people},
@@ -87,30 +85,20 @@ class _Clock:
             what, who=who, changes=[list(e) for e in action.edits], join=ask, take=line, **extra
         )
 
-    def causes(self) -> dict[str, list]:
-        """By line, the most needed first, why its first casualty waits; with no cause it may go. A cause is what the
-        request is short of or, short of nothing, what someone more urgent, still waiting, has asked for too, points
-        aside (ruling R17). Until R18 is built, a request short of nothing but points holds nobody back."""
-        found, asked = {}, []  # asked: (pool, rank, [who, "waiting", units]) for each who holds others back
-        for (rank, _, who, _), key in sorted((q[0], key) for key, q in self.lines.items() if q):
-            bill, short = self.bills[key], self.bank.reasons(self.bills[key])
-            found[key] = short or [[pool, n, self.bank.free[pool], above] for pool, n in bill
-                                   if (above := sorted(w for p, r, w in asked if p == pool and r < rank))]
-            if found[key] and (not short or any(row[0] not in self.w.points for row in short)):
-                asked += [(pool, rank, [who, "waiting", n]) for pool, n in bill if pool not in self.w.points]
-        return found
-
     def dispatch(self) -> None:
         while True:
-            causes = self.causes()
-            key = next((key for key, why in causes.items() if not why), None)
-            if key is None:
+            possible = []
+            for key, q in self.lines.items():
+                if q and all(self.bank.free[k] >= n for k, n in self.bills[key]):
+                    possible.append((q[0], key))
+            if not possible:
                 break
-            _, _, who, what = heappop(self.lines[key])
+            (_, _, who, what), key = min(possible)
+            heappop(self.lines[key])
             self.apply(who, what, self.w.tasks[who].actions[what], key)
         # A shared observation applies to all outstanding requests for this exact bill.
         for key in sorted(self.lines.keys() | self.blocked.keys()):
-            why = causes.get(key, [])
+            why = self.bank.reasons(self.bills[key]) if self.lines.get(key) else []
             if why != self.blocked.get(key, []):
                 self.emit("barrier", line=key, missing=why)
                 if why:

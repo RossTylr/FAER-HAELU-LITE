@@ -48,9 +48,7 @@
 #           cover is what the casualty draws while it is cared for here; packing is what it draws while it is
 #           packaged to leave. Holdings and bills read these two draws by name.
 #
-# [[bill]]  what a request asks for: the units of each pool that must all be free at once before it is granted. Even
-#           then it waits while a more urgent casualty, still waiting, has asked for any of the same pools, staff
-#           points aside (the owner's ruling R17; see drawn in data/pools.toml).
+# [[bill]]  what a request asks for: the units of each pool that must all be free at once before it is granted.
 #           Each request a step asks has exactly one bill for the facility's settings; the order of the rows
 #           changes nothing.
 #   request the request the bill is for, by the name a step's ask gives it.
