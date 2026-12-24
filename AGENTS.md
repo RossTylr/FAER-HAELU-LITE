@@ -129,8 +129,9 @@ Left open, each with what would close it:
   is built as a general lookup of what a patient in a given state needs.
 - `scripts/selfcheck.py` imports engine internals (the names it imports, and Plan, Person, Route and Action's fields)
   that N06 and N07 would reshape. Needs the owner's edit of it in step with those turns.
-- HC-10: four engine functions are over 40 lines (`scripts/long_functions.txt`, held at that length by E9): `observe`
-  193, `check_action` 78, `main` 73, `resolve` 68. Each is closed by splitting it to 40 lines or fewer.
+- ~~HC-10: four engine functions are over 40 lines (`scripts/long_functions.txt`, held at that length by E9): `observe`
+  193, `check_action` 78, `main` 73, `resolve` 68. Each is closed by splitting it to 40 lines or fewer.~~ Closed (H01
+  to H04): no function is over 40 lines, and `scripts/long_functions.txt` lists none.
 - Care accruing while a patient is held: whether care received keeps counting while a patient is fit to move and cannot
   leave, and what may fall due on it, is fixed by no expected row (`02_held` has none, and marks two of its rules TO
   CONFIRM). Needs the owner's rulings and `02_held`'s rows before T06 and T07.
@@ -147,6 +148,20 @@ Left open, each with what would close it:
 - T08 U2: no case or pin tells "then by time of asking" from "then by casualty id" (a queue that breaks ties by id
   passes everything). Needs a pinned case where, of two equal priorities waiting for one request, the earlier asker's
   id sorts later: 03_priority with its ids respelt (A→Z, B→Y, C→X, D→W) is one.
+- H01 U1: no line runs `python3 -m engine resume`, so a resume that drops the saved record's events fails nothing.
+  Needs a check under E8 that saves case 01 partway, resumes it to the end and requires the unbroken run's events.
+- H02 U2: the settling refusals (`engine/contract.py:256` and `:263`) hold nothing if settle reaches them as 0. Needs a
+  row in `scripts/refusals.toml` whose care at its placed level lasts no longer than `fit_to_move_min`.
+- H02 U3: the order of capacities in the plan key (`sorted()` at `engine/contract.py:231`) is held by no line. Needs a
+  case played with `data/pools.toml`'s rows as written and reversed, required to give the same plan key.
+- H03 U1: the leaving-record check (`onward(...)` in `leaving`, `engine/laws.py:89`) is held by no line. Needs a record
+  whose leaving record gives class, critical or ward otherwise than the casualty's needs, which the laws must refuse.
+- H03 U2: the unknown-event rule (`engine/laws.py:129`) is held by no line; the reader refuses such an event first
+  (`engine/readback.py:256`). Needs a data variant of `data/route.toml` that grants a step the laws have no law for.
+- H04 U2: joining back-to-back spans of one mode in `close` (`engine/readback.py:78`) is held by no line. Needs a line
+  comparing the reader's intervals for a case such as 01_110 with an expected or pinned value.
+- H04 U3: `sums` closing holdings still open at the cutoff (`engine/readback.py:104`) is held by no line. Needs the
+  reader's totals compared for a run that ends with holdings open, such as `l1_two_bays_one_nurse`.
 
 ## Layout
 

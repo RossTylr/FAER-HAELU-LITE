@@ -323,28 +323,34 @@ def test_gates_counts_the_engine_as_e5_does():
     assert gates.measure(ROOT)["lines"] == e5
 
 
+def pad(kit, lines, listed=None):
+    """Put a toy function of `lines` lines, `padded`, at the end of a copied kit's engine/allocation.py; with
+    `listed`, write it on the copy's scripts/long_functions.txt at that length. No real engine function is used."""
+    p, toy = os.path.join(kit, "engine", "allocation.py"), "\n\ndef padded() -> None:\n"
+    text = open(p).read().split(toy)[0]                     # a padded function already put there is replaced
+    open(p, "w").write(text + toy + "    x = 1\n" * (lines - 1))
+    if listed:
+        open(os.path.join(kit, "scripts", "long_functions.txt"), "a").write("engine/allocation.py padded %d\n" % listed)
+
+
 def test_e9_fails_a_new_or_longer_long_function(tmp_path):
     """HC-10: E9 lists the engine's functions over 40 lines. The list in scripts/long_functions.txt passes as it
     stands; a function not on it that is over 40 lines fails, and so does one on it that grows."""
-    def e9(cwd):
+    def e9(cwd):                                            # E9's first line, with the reasons printed under it
         done = run("scripts/evaluate.py", "--cases", "01_110", cwd=cwd)
-        return [line for line in done.stdout.splitlines() if "  E9  " in line]
+        return ["\n".join(x for x in entry.splitlines() if x) for entry in re.split(r"\n(?! )", done.stdout)
+                if "  E9  " in entry and "functions over" in entry]
     held = e9(ROOT)
-    assert len(held) == 1 and held[0].startswith("PASS") and "observe" in held[0]
+    assert len(held) == 1 and held[0].startswith("PASS")
     kit = copy_kit(tmp_path)
-    p = os.path.join(kit, "engine", "allocation.py")
-    text = open(p).read()
-    open(p, "w").write(text + "\n\ndef padded() -> None:\n" + "    x = 1\n" * 40)       # 41 lines, on no list
+    pad(kit, 41)                                            # 41 lines, on no list
     new = e9(kit)
-    assert len(new) == 1 and new[0].startswith("FAIL") and "padded" in new[0]
-    open(p, "w").write(text)
-    p = os.path.join(kit, "engine", "readback.py")
-    text = open(p).read()
-    assert text.count('    number(until, "cutoff", 0)\n') == 1
-    cutoff = '    number(until, "cutoff", 0)\n'
-    open(p, "w").write(text.replace(cutoff, cutoff + "    until = until\n"))
-    grown = e9(kit)                                         # observe, on the list, one line longer
-    assert len(grown) == 1 and grown[0].startswith("FAIL") and "observe" in grown[0]
+    assert len(new) == 1 and new[0].startswith("FAIL") and "padded is 41 lines and not listed" in new[0]
+    pad(kit, 41, listed=41)                                 # listed at its length
+    assert e9(kit)[0].startswith("PASS") and "padded 41" in e9(kit)[0]
+    pad(kit, 42)                                            # on the list, one line longer
+    grown = e9(kit)
+    assert len(grown) == 1 and grown[0].startswith("FAIL") and "padded is 42 lines, listed at 41" in grown[0]
 
 
 TOY_ENGINE = '''import json, os, sys, tomllib
@@ -599,11 +605,13 @@ def test_both_viewers_name_the_chain_of_a_lock_and_only_of_a_lock(tmp_path):
 def test_e9_holds_a_turn_to_its_short_list(tmp_path):
     """A turn may list `short`: while it is being built, and once built, each named engine function is 40 lines or fewer."""
     kit = copy_kit(tmp_path)
-    long_one = open(os.path.join(kit, "scripts", "long_functions.txt")).read().strip().splitlines()[-1].split()
+    pad(kit, 41, listed=41)                                 # a listed long function, so E9's first line passes
     turn = ('[[turn]]\nid = "X1"\ntitle = "t"\nmechanism = "m"\nrule = "identical"\nshort = ["%s"]\n')
-    open(os.path.join(kit, "turns.toml"), "w").write(turn % " ".join(long_one[:2]))
+    open(os.path.join(kit, "turns.toml"), "w").write(turn % "engine/allocation.py padded")
     assert "E9  X1" not in run("scripts/evaluate.py", "--cases", "01_110", cwd=kit).stdout
     building = run("scripts/evaluate.py", "--cases", "01_110", "--building", "X1", cwd=kit)
-    assert building.returncode == 1 and "FAIL    E9  X1" in building.stdout and "must be 40 or fewer" in building.stdout
-    open(os.path.join(kit, "turns.toml"), "w").write(turn % (long_one[0] + " no_such_function"))
+    assert "PASS    E9  1 functions over 40 lines: padded 41" in building.stdout
+    assert building.returncode == 1 and "FAIL    E9  X1: engine/allocation.py padded is 41 lines" in building.stdout
+    assert "must be 40 or fewer" in building.stdout
+    open(os.path.join(kit, "turns.toml"), "w").write(turn % "engine/allocation.py no_such_function")
     assert "PASS    E9  X1" in run("scripts/evaluate.py", "--cases", "01_110", "--building", "X1", cwd=kit).stdout
