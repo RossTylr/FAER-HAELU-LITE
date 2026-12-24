@@ -125,8 +125,10 @@ R15. A platform says what it brings. What the node lends beyond that leaves with
    platform.
 R16. A reservation stands against a higher-priority arrival.
 R17. A lower priority may not take a resource that a waiting higher priority has also asked for. Resources may stand
-   idle as a result, with the cause printed. This is an engine change; it gets its own hand case and turn, and is NOT
-   built under instruction 6.
+   idle as a result, with the cause printed. Built as turn R17 (24 December 2026).
+   R17 covers places and things only: tables, teams, bays, vehicles, ventilators. It does not cover nurse or doctor
+   points. Until R18 is built, a request short only of staff points holds nobody back; the R18 turn removes that
+   exemption. Turn R17 was allowed to edit engine/readback.py, because it changes what a record can contain.
 R18. Standard run: staff are measured, never limiting. Nurse and doctor points are recorded as drawn and no request
    waits for them. Where the draw exceeds what the facility has, the shortfall is printed by resource. Bays, tables,
    ventilators and vehicles still limit. This is an engine change with its own hand case and turn, NOT built under

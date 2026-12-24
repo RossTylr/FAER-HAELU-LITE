@@ -20,3 +20,4 @@
 {"turn": "T10", "verdict": "BUILT", "attempt": 1, "evaluate": "275 pass, 0 fail, 10 waiting for the owner", "skeptic": "PASS", "findings_standing": 0, "findings": "", "by": "loop", "at": "2026-12-24T11:40:41"}
 {"turn": "R17", "verdict": "BUILT", "attempt": 1, "evaluate": "273 pass, 0 fail, 10 waiting for the owner, 6 pins moved (the owner re-pins)", "skeptic": "PASS", "findings_standing": 0, "findings": "", "by": "loop", "at": "2026-12-24T14:08:39"}
 {"turn": "R17", "verdict": "BUILT", "attempt": 2, "evaluate": "279 pass, 0 fail, 10 waiting for the owner", "skeptic": "PASS", "findings_standing": 0, "findings": "", "by": "loop", "at": "2026-12-24T15:22:06"}
+{"turn": "R17", "verdict": "REPINNED", "attempt": 1, "evaluate": "", "skeptic": "n/a", "findings_standing": 0, "findings": "No pin moved after the revision at 53cdc40 (checked r_w09, r_w11, r_w17: 0 fail, 0 moved). Recorded by Claude (chat session) for the owner.", "by": "human", "at": "2026-12-24T15:35:37"}
