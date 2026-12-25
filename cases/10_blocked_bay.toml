@@ -1,0 +1,144 @@
+# SIGNED by the owner, 25 December 2026. Drafted under owner instruction 10 (S1d), by hand from the figures
+# below and the tables in data/, before the engine was run for it. How it compared is at the foot of
+# design/drafts/10_blocked_bay.toml.
+#
+# HAELU-lite hand case 10: a bay that is blocked. It closes the debt in AGENTS.md that no signed row shows one.
+name = "10_blocked_bay"
+
+# What it must show:
+#   a bay whose patient is fit to move and cannot leave is recorded as BLOCKED: not working and not free.
+#   B is fit to move at 660. The one ambulance is away with A until 750. The bay is blocked from 660 to 750 with B in it,
+#   B's nurse goes on nursing B, and nobody else can have the bay. The row that shows it is
+#       ["itu bay", 1, 660, 750, "blocked"]
+#   The cause is the ambulance alone: the nurse points that packaging needs are free throughout, so no shortage of staff
+#   enters the case, and it will read the same once staff are measured and never limiting (R18).
+
+# ---------------------------------------------------------------- the facility: the 1/1/0 of 01_110.toml, with ONE
+# ambulance and a longer round trip. Nothing else differs.
+[facility]
+name = "1/1/0, one ambulance"
+
+[[facility.module]]
+kind = "theatre"
+places = 1
+staff = { surgical_team = 1 }
+turnaround_min = 30                # P
+
+[[facility.module]]
+kind = "critical_care"
+name = "itu bay"
+places = 1
+ventilators = 1
+staff = { nurse = 1, doctor = 1 }
+patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, doctor_cover = 4, doctor_packaging = 2 }   # P
+stands_in_for = ["ward"]
+turnaround_min = 30                # P
+
+[facility.policy]
+fit_to_move_min = 240              # P
+send_on_when_fit = true
+surgery_reserves_itu_bay = true    # confirmed, ruling R10
+queue = "priority_age"             # most needed first, then the oldest request (HC-12)
+
+[[facility.platform]]
+name = "ambulance"
+count = 1                          # one, so that it can be away when it is asked for
+round_trip_min = 420               # P: longer than the 330 minutes from one leaving to the next being fit to move
+places = { critical_care = 1, stretcher = 2 }
+
+# ---------------------------------------------------------------- the casualties (draws fixed by hand: P, for the owner to fix)
+[[casualty]]
+id = "A"
+type = "D1 blast polytrauma"
+arrives_min = 0
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 60                   # P
+ventilated_after_surgery = false
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15                 # P
+handover_min = 15                  # P
+
+[[casualty]]
+id = "B"
+type = "D1 blast polytrauma"
+arrives_min = 30
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 60                   # P
+ventilated_after_surgery = false
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15                 # P
+handover_min = 15                  # P
+
+# ---------------------------------------------------------------- expected timeline
+#
+# Derived by hand from the figures above and the rules in data/route.toml, data/pools.toml and data/assumptions.toml
+# (ward_nurse_points = 30, nonvent_packaging_points = 60, admission = "coverage", ready_min = 0), before the engine was
+# run on this case.
+#
+# The facility gives 1 table, 1 team, 1 bay, 1 ventilator, 60 nurse points, 60 doctor points and 1 ambulance, all from
+# minute 0. Neither casualty is ventilated: each draws nurse 60 / 2 = 30 while cared for, and the larger of 30 and 60,
+# which is 60, while packaged. Neither draws a doctor or the ventilator.
+#
+#   0     A arrives; everything is free. A is operated on from 0 to 60, with the bay reserved.
+#   30    B asks to operate. The table and the bay are A's: B waits.
+#   60    A is in the bay (nurse 30). The table is in turnaround to 90.
+#   300   A is fit to move (60 + 240) and asks for the ambulance and 30 more nurse points: both free. A is packaged to 315,
+#         handed over to 330, and leaves. The bay is never blocked for A.
+#   330   The bay is in turnaround to 360. The ambulance is away to 750 (330 + 420).
+#   360   The bay is free: B is operated on from 360 to 420.
+#   420   B is in the bay (nurse 30). The table is in turnaround to 450.
+#   660   B is fit to move (420 + 240) and asks for the ambulance and 30 more nurse points. The nurse points are free. The
+#         ambulance is away. B stays where it is, the bay is BLOCKED, and the nurse goes on at 30.
+#   750   The ambulance is back. B is packaged to 765 (nurse 60), handed over to 780 (nurse 30), and leaves. From 750 the bay
+#         is working again, because something is being done in it.
+#   780   The bay is in turnaround to 810. The ambulance is away to 1200: the last event.
+#   Waits: B 330 to operate (30 to 360) and 90 to be packaged (660 to 750); 420 in all.
+#   The bay over the 1200 minutes: reserved 120, working 540 (270 for A, then 240 and 30 for B), blocked 90, turnaround
+#   60, free 390.
+#
+# leaves_with is left out on purpose. B is in the bay for 360 minutes (420 to 780). By today's data/route.toml only the 240
+# of settling are taken off, so B would leave with critical care 5520 still needed; by rulings R13 and R19, which are not
+# built, all 360 count and B leaves with 5400. A figure signed now would have to change in the turn that builds them.
+#
+# ---------------------------------------------------------------- the signed rows
+[[expected]]
+casualty = "A"
+complete = true
+rows = [
+  ["table",                         1,    0,   60, "working"],
+  ["surgical_team",                 1,    0,   60, "working"],
+  ["itu bay",                       1,    0,   60, "reserved"],
+  ["table",                         1,   60,   90, "turnaround"],
+  ["itu bay",                       1,   60,  330, "working"],
+  ["nurse points",                 30,   60,  300, "working"],
+  ["nurse points",                 60,  300,  315, "working"],
+  ["nurse points",                 30,  315,  330, "working"],
+  ["platform critical care place",  1,  300,  330, "reserved"],
+  ["platform critical care place",  1,  330,  750, "working"],
+  ["itu bay",                       1,  330,  360, "turnaround"],
+]
+state = [[0, "arrives; operated on at once"], [60, "in the bay"], [300, "fit to move; packaged"], [330, "leaves"]]
+
+[[expected]]
+casualty = "B"
+complete = true
+rows = [
+  ["table",                         1,  360,  420, "working"],
+  ["surgical_team",                 1,  360,  420, "working"],
+  ["itu bay",                       1,  360,  420, "reserved"],
+  ["table",                         1,  420,  450, "turnaround"],
+  ["itu bay",                       1,  420,  660, "working"],
+  ["itu bay",                       1,  660,  750, "blocked"],      # fit to move, and the one ambulance is away
+  ["itu bay",                       1,  750,  780, "working"],
+  ["nurse points",                 30,  420,  750, "working"],      # B is nursed while it waits
+  ["nurse points",                 60,  750,  765, "working"],
+  ["nurse points",                 30,  765,  780, "working"],
+  ["platform critical care place",  1,  750,  780, "reserved"],
+  ["platform critical care place",  1,  780, 1200, "working"],
+  ["itu bay",                       1,  780,  810, "turnaround"],
+]
+state = [[30, "arrives; waits"], [360, "operated on"], [420, "in the bay"], [660, "fit to move; no ambulance, so the bay is blocked"], [750, "packaged"], [780, "leaves"]]
