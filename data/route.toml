@@ -88,6 +88,8 @@
 #   step    the step written for the holder at minute 0, before anything else, when it takes the pool.
 #   after   the figure [whose, which] the pool stays shut for, as for a timer. whose is "facility" here.
 #   then    the step written for the holder when the figure runs out, when it gives the pool back.
+#   A row's step and then are names of its own: no [[step]] and no other row here may have either. The scheduler
+#   (engine/flow.py) does not check this; the reader (engine/readback.py) refuses a route in which one is shared.
 
 [[step]]
 name = "entry"

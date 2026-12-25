@@ -18,7 +18,7 @@ it is built.
 
 | Part | State |
 |---|---|
-| The engine (`engine/`, 1,234 lines of Python, standard library only) | Plays one facility of one theatre, one critical care module and one platform pool. Counts within those can be changed by data alone. Every queue is ordered by clinical priority, then by time of asking |
+| The engine (`engine/`, 1,159 lines of Python, standard library only) | Plays one facility of one theatre, one critical care module and one platform pool. Counts within those can be changed by data alone. Every queue is ordered by clinical priority, then by time of asking |
 | The planner app (`planner/`, Streamlit) | Four screens: read a run; design a facility by counts; write or draw a casualty stream; compare two or three designs against the same casualties |
 | The checks (`scripts/`, `tests/`) | 275 evaluator lines pass, none fail, 12 wait for cases I have not yet written. 41 inputs are pinned event by event |
 | Not yet built | A facility with a ward, with resuscitation in front, or with no table; staff measured rather than limiting; patient types; many runs; a second node. A facility with lean staff can lock, and the run says so |
@@ -49,7 +49,7 @@ python3 -m pytest planner/tests -q   # the app's tests
    also holds the rows I expect, written before any code.
 2. **The engine** (`engine/`) reads the case and the tables in `data/` (the route a casualty follows, the pools a
    facility gives, the fields a facility file may carry) and writes a record: a list of events, each with its minute,
-   its casualty and what it took or released. The engine's code is meant to name no pool, place or step, those being data; `contract.py` and `laws.py` still carry some such names, which is a known debt.
+   its casualty and what it took or released. The engine's code is meant to name no pool, place or step, those being data; `contract.py` still carries some such names, which is a known debt.
 3. **The reader** (`engine/readback.py`, `scripts/journal.py`) turns the record into rows: resource, units, from, to,
    state. Nothing a planner sees comes from inside the engine.
 4. **The app** (`planner/`) runs the engine in-process, draws the rows as lanes, sums them into an account in

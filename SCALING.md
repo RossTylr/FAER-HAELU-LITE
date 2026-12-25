@@ -18,7 +18,7 @@ rulings; `design/` holds the papers. The first plan is kept whole in
 |---|---|---|
 | The planner app (`planner/`, no engine change) | A1 read a run; A2 design by counts; A3 casualty streams; A4 compare | built, 24 December |
 | The planner app, later | A5 any laydown with a route composer; A6 staff shortfall | wait on the engine line; in no turn yet |
-| The engine | the laws as general rules (R21); staff measured, never limiting (R18); facility figures by name; any module kinds, with the route carried by the facility; a ward with surge places (R25); resuscitation in front; bays kept for the highest priority (R24) | not started; in no turn yet. The design is `design/engine-any-laydown.md` |
+| The engine | the laws as general rules (R21); staff measured, never limiting (R18); facility figures by name; any module kinds, with the route carried by the facility; a ward with surge places (R25); resuscitation in front; bays kept for the highest priority (R24) | the first is built (L1, 25 December); the second is turn E1; the rest are in no turn yet. The design is `design/engine-any-laydown.md` |
 | Then | the owner designs two or three facilities and reads them; what is missing sets the next turns | |
 
 **Parked with no date:** case 02, turns T06 and T07 and the rules of care behind them (R13 to R15, R19, R20); the
@@ -96,7 +96,7 @@ the finding was written and move as the engine is edited.
 - `ventilated` in `data/pools.toml` (R3): a patient state written as a table field, not signed. Goes when patient state
   is built as a general lookup of what a patient in a given state needs.
 - `scripts/selfcheck.py` imports engine internals (the names it imports, and Plan, Person, Route and Action's fields)
-  that N06 and the laws turn (R21) would reshape. Needs the owner's edit of it in step with those turns.
+  that N06 would reshape. Needs the owner's edit of it in step with that turn. The laws turn (L1) needed none.
 - Care accruing while a patient is held: R13 rules that it keeps counting, but no expected row fixes it or what may
   fall due on it (`02_held` has none, and marks two of its rules TO CONFIRM). Needs `02_held`'s rows before T06 and T07.
 - Platform settings: the case runner refuses every one (`engine/case.py:58`, "Unsupported platform setting"), and each
@@ -118,18 +118,13 @@ the finding was written and move as the engine is edited.
   row in `scripts/refusals.toml` whose care at its placed level lasts no longer than `fit_to_move_min`.
 - H02 U3: the order of capacities in the plan key (`sorted()` at `engine/contract.py:231`) is held by no line. Needs a
   case played with `data/pools.toml`'s rows as written and reversed, required to give the same plan key.
-- H03 U1: the leaving-record check (`onward(...)` in `leaving`, `engine/laws.py:89`) is held by no line. Needs a record
-  whose leaving record gives class, critical or ward otherwise than the casualty's needs, which the laws must refuse.
-- H03 U2: the unknown-event rule (`engine/laws.py:129`) is held by no line; the reader refuses such an event first
-  (`engine/readback.py:256`). Needs a data variant of `data/route.toml` that grants a step the laws have no law for.
-- H04 U2: joining back-to-back spans of one mode in `close` (`engine/readback.py:78`) is held by no line. Needs a line
-  comparing the reader's intervals for a case such as 01_110 with an expected or pinned value.
-- H04 U3: `sums` closing holdings still open at the cutoff (`engine/readback.py:104`) is held by no line. Needs the
-  reader's totals compared for a run that ends with holdings open, such as `l1_two_bays_one_nurse`.
+- What a casualty leaves with (H03 U1) is checked by nothing in the engine since L1 removed the laws: the pins and the
+  hand cases hold it, and only for the runs they cover (R21).
 - Hand case 01 has expected rows for casualty A only; B and C read WAITING. Hand case 08 was written for R17, which
   is withdrawn; it still passes for A. Each is the owner's to write, sign or retire.
 
-Closed: N05 F1 (four refusal rules, now held by rows in `scripts/refusals.toml` under E8); HC-10 (H01 to H04).
+Closed: N05 F1 (four refusal rules, now held by rows in `scripts/refusals.toml` under E8); HC-10 (H01 to H04); H03 U2
+(its rule went with the laws, L1); H04 U2 and U3 (L1: the reader refuses spans not joined and holdings left open).
 
 ## 7. Evidence behind the first plan
 

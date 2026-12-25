@@ -182,14 +182,13 @@ Left open, each with what would close it:
   row in `scripts/refusals.toml` whose care at its placed level lasts no longer than `fit_to_move_min`.
 - H02 U3: the order of capacities in the plan key (`sorted()` at `engine/contract.py:231`) is held by no line. Needs a
   case played with `data/pools.toml`'s rows as written and reversed, required to give the same plan key.
-- H03 U1: the leaving-record check (`onward(...)` in `leaving`, `engine/laws.py:89`) is held by no line. Needs a record
-  whose leaving record gives class, critical or ward otherwise than the casualty's needs, which the laws must refuse.
-- H03 U2: the unknown-event rule (`engine/laws.py:129`) is held by no line; the reader refuses such an event first
-  (`engine/readback.py:256`). Needs a data variant of `data/route.toml` that grants a step the laws have no law for.
-- H04 U2: joining back-to-back spans of one mode in `close` (`engine/readback.py:78`) is held by no line. Needs a line
-  comparing the reader's intervals for a case such as 01_110 with an expected or pinned value.
-- H04 U3: `sums` closing holdings still open at the cutoff (`engine/readback.py:104`) is held by no line. Needs the
-  reader's totals compared for a run that ends with holdings open, such as `l1_two_bays_one_nurse`.
+- ~~H03 U1: the leaving-record check in `engine/laws.py` is held by no line.~~ Gone with the laws (R21, L1): what a
+  casualty leaves with is held only by the pins and the hand cases. See "Debt after L1", at the end.
+- ~~H03 U2: the unknown-event rule in `engine/laws.py` is held by no line.~~ Gone with the laws (R21, L1).
+- ~~H04 U2: joining back-to-back spans of one mode in `close` (`engine/readback.py`) is held by no line.~~ Closed (L1):
+  the reader refuses one holding written as two.
+- ~~H04 U3: `sums` closing holdings still open at the cutoff (`engine/readback.py`) is held by no line.~~ Closed (L1):
+  the reader refuses a holding still open that is not counted to the end.
 
 ## Layout
 
@@ -284,8 +283,8 @@ R29. A run that locks or is cut short is compared only up to its own last minute
 
 ### Debt the reviews found (not work until a turn names it)
 
-- HC-1 is not met in `engine/contract.py` and `engine/laws.py` (planner names in code). The laws turn L1 removes the
-  second file; the first is closed by the turns that open the facility to any module kinds.
+- HC-1 is not met in `engine/contract.py` (planner names in code). Closed by the turns that open the facility to any
+  module kinds. `engine/laws.py`, the other file with such names, went with L1.
 - A pool can be given back at one step only, and a holding cannot be lowered part-way. Both will be met by a ward
   with step-down and are fixed in that turn, with its hand case.
 - Equal priority is meant to fall to time of asking (HC-12); no signed case tells that from order of id. No signed
