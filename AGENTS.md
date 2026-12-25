@@ -311,3 +311,17 @@ Debt after L1 (not work until a turn names it):
   them.
 - Debts H04 U2 and U3 are closed by L1 (the reader refuses holdings left open and spans not joined).
 
+### After turn E1 (staff measured), 25 December 2026, evening
+
+- R18 is built and re-pinned. The names it brought are accepted: `limits` in `data/pools.toml`; `measured`,
+  `present`, `peak_drawn` and `shortfall` in the report.
+- The four drafts the owner signed are in `cases/`: 01 in full, 08 under R22, 09 (time of asking) and 10 (a blocked
+  bay). Debts closed by them: equal priority falling to time of asking, and a signed row that shows a resource
+  blocked.
+- R31. On every page "staff" means the pools that are measured: nurses and doctors. The surgical team is a thing that
+  limits, like a table: it is listed and drawn with places and things, a casualty can be short of it, and no sentence
+  about staff covers it.
+- R32. The app is accepted at its size after A10 (2,711 working lines). No feature is cut to reach a number.
+- Debt: no case holds that the doctor is measured, or the report's new figures. Since R18 no playable case locks; the
+  kit's tests of a lock play one in a copy where staff limit.
+

@@ -305,6 +305,14 @@ cases = ["11_staff_measured"]
 moves_pins = true
 needs_engine = true
 
+# ---- After E1 (owner, 25 December, evening).
+
+[[turn]]
+id = "A11"
+title = "Planner app: the pages follow staff that are measured"
+mechanism = "Ruling R31 and what turn E1's report found in the app. The surgical team is listed and drawn with places and things on Laydown, Read and Compare, never under Staff; no page says staff never held a casualty back while showing a casualty short of the team. A chain never calls a measured pool free and unusable: nobody waits for staff now. The admission setting, which no longer changes who waits, is no longer offered on Laydown or listed as a difference on Compare; a saved design that carries it still opens. Choosing another file and pressing Save before the page redraws never loses unsaved work without saying so (planner/pages/shared.py:159). At least one worked example the app opens with shows capacity exceeded under R26 as amended. Opening the Read page first on a fresh server shows the app's own menu. Each has a test that fails without it. Nothing outside planner/ changes."
+rule = "identical"
+
 # ---- Parked by the owner on 24 December, no date: T06, T07 and the rules of care behind case 02.
 
 [[turn]]
