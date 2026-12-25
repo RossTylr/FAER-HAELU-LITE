@@ -3,7 +3,6 @@ out."""
 
 from collections import Counter
 from copy import deepcopy
-from functools import cache
 import json
 import re
 from time import process_time
@@ -15,8 +14,8 @@ from streamlit.testing.v1 import AppTest
 
 from planner import account, chain, charts, design, run, store, words
 from planner.facts import facts, growing, lined, status
-from planner.tests.support import (PLAYED, app, by_hand, cut, drawn, facing, go, played, quiet, reading,
-                                   stretches, teller, text)
+from planner.tests.support import (PLAYED, app, by_hand, by_table, cut, drawn, facing, go, played, quiet,
+                                   reading, staff_measured, stretches, teller, text)
 from planner.tests.test_account import QUEUES
 from planner.words import plain
 
@@ -45,6 +44,7 @@ def stretch(at: AppTest):
     return next(box for box in at.selectbox if box.key.startswith("stretch/"))
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_the_page_opens_on_a_finished_run_with_nothing_configured():
     at = opened()
     assert not at.exception and not at.warning and not at.error
@@ -71,7 +71,7 @@ def test_every_state_is_in_the_key_and_one_the_run_does_not_have_is_said_to_be_a
     assert {state for state, item in items.items() if "none in this run" in item} == absent
 
 
-@cache
+@by_table
 def every_case() -> dict[str, dict[str, list]]:
     """What the page shows of each case, all of them opened one after another in one sitting."""
     at, found = opened(), {}
@@ -83,6 +83,7 @@ def every_case() -> dict[str, dict[str, list]]:
     return found
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_every_case_that_writes_both_opens_and_says_in_one_box_how_it_ended():
     """A lock in red, capacity exceeded as a warning, and in blue a run that is complete: each in its own words."""
     for case in PLAYED:
@@ -102,6 +103,21 @@ def test_every_case_that_writes_both_opens_and_says_in_one_box_how_it_ended():
     assert any("The chain closes on itself" in told for told in page["markdown"])  # and again under the chain
 
 
+def test_every_case_opens_by_the_pool_table_as_it_stands_and_says_of_its_staff_what_is_true_by_it():
+    """Whether staff limit or are measured, which data/pools.toml says: each page has the words of one, and not the
+    other's, and as many waiting at the end as the record has."""
+    for case in PLAYED:
+        page, r = every_case()[case], reading(case)
+        assert page[("error" if r.status == "locked" else "info" if r.exceeded is None else "warning")] and len(
+            page["table"]) == 3, case
+        said = "\n".join(line for kind in ("caption", "markdown") for line in page[kind]).replace("\\", "")
+        waits = ("a casualty waits instead", "No casualty waited for staff" if not r.rows["nurse"].waited
+                 and not r.rows["doctor"].waited else "can still hold a casualty back", "surgery waits for the staff")
+        never = ("What is drawn above it is short", "Staff never held a casualty back", "surgery asks for the staff")
+        assert [x in said for x in (*waits, *never)] == [not run.measured()] * 3 + [bool(run.measured())] * 3, case
+
+
+@pytest.mark.usefixtures("staff_limit")
 def test_the_figures_of_an_exceeded_run_are_labelled_wherever_they_stand_and_no_page_says_it_of_another():
     """Of every case: no other page has the word, so none promises what it does not show."""
     for case in PLAYED:
@@ -229,10 +245,37 @@ def test_a_stretch_the_run_no_longer_has_gives_way_to_the_opening_one():
     assert stretch(at).value == "wanted/team//150"
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_the_staff_table_counts_the_minutes_casualties_waited_for_them_as_the_record_has_them():
     at = opened("r_half")
     waited = at.table[2].value["casualty-minutes waited for them"]
     assert dict(waited) == {"nurse": 120, "doctor": 0} and by_hand("r_half")["waited"]["nurse"] == 120
+
+
+@pytest.mark.parametrize("limits, columns, never, waits", [
+    (dict(nurse=False, doctor=False), [], "Staff never held", ""),
+    (dict(nurse=False), ["casualty-minutes waited for them"], "No casualty waited for doctor staff. Nurse staff never held",
+     " As the engine stands, no more doctor staff are drawn than are present: a casualty waits instead, and the last "
+     "column counts those waits.")])
+def test_staff_drawn_beyond_those_present_are_told_as_a_load_and_as_the_engine_counts_them(
+        limits, columns, never, waits, monkeypatch):
+    """l1, two bays and one nurse, played as if she were measured, and the doctor with her or not: 4,050 points in all are
+    drawn beyond her 60, half a person at the most, and nobody waits for her."""
+    staff_measured(monkeypatch, **limits)
+    at = opened("l1_two_bays_one_nurse")
+    said, staff = said_of(at), at.table[2].value
+    assert not at.error and plain("Run complete at minute 990.") in at.info[0].value
+    assert [*staff.columns] == ["present", "person-minutes drawn", "most drawn at once", "drawn beyond those present",
+                                "person-minutes short", "unit-minutes short", *columns]
+    assert [*staff.loc["nurse"]][:6] == [1, 585, 1.5, 0.5, 67.5, 4050] and not any(staff.loc["doctor"][3:])
+    assert (f"Most staff drawn at once: nurse 1.5 of 1 present and doctor 0.5 of 1 present. {never} a casualty back: as "
+            "the engine stands, they are drawn whether present or not.") in said
+    assert ("turnaround + off + free − short = have × 990 minutes, the length of the run. Short is what was drawn of "
+            "staff beyond those present.") in said
+    assert f"The level dashed line is those present. What is drawn above it is short.{waits}" in [
+        c.value for c in at.caption]
+    assert "admission after surgery asks for the staff needed at that moment" in said
+    assert "fit to move and what that waits for is free" in said
 
 
 def test_the_page_says_that_lanes_are_pools_and_when_there_is_no_chain_to_show():
@@ -363,7 +406,7 @@ def test_a_day_s_stream_is_read_told_and_drawn_well_within_the_time_a_planner_wa
     raw = run.load(case) | {"casualty": drawn(1, 110, 2)}
     record, have = run.play(raw), run.capacities(raw)
     begun = process_time()
-    t = chain.Teller(account.read(record, have), words.names(run.pools(), raw["facility"]))
+    t = chain.Teller(account.read(record, have, run.measured()), words.names(run.pools(), raw["facility"]))
     charts.lanes(t.reading, t.names, "", t.found[0])
     charts.staff(t.reading, t.names, "")
     assert len(raw["casualty"]) > 200 and process_time() - begun < 3

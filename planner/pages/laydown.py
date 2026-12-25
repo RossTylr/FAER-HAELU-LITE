@@ -65,11 +65,14 @@ def part(one: Laydown, p: Part, told: Told | None) -> None:
             st.markdown(f"**{capital(words.GROUPS.get(group, group))}**")
             within = [b for b in p.boxes if b.group == group]
             rows(one, within, told)
-            staff = [words.RESOURCES.get(b.counts, b.counts) for b in within if b.counts and b.scale > 1]
+            staff = {b.counts: f"a {words.RESOURCES.get(b.counts, b.counts)}" for b in within if b.counts and b.scale > 1}
+            measured = " or ".join(name for r, name in staff.items() if r in store.catalogue().measured)
+            limits = " or ".join(name for r, name in staff.items() if r not in store.catalogue().measured)
             if staff:
-                st.markdown(plain(
-                    "Staff do not rise by themselves when places do. As the engine stands, a casualty can wait for "
-                    f"{' or '.join(f'a {name}' for name in staff)}, and a run can lock for want of one."))
+                st.markdown(plain("Staff do not rise by themselves when places do. As the engine stands, " + "; ".join(
+                    filter(None, [limits and f"a casualty can wait for {limits}, and a run can lock for want of one",
+                                  measured and f"no casualty waits for {measured}: what is drawn beyond those written "
+                                  "here is counted on Read"])) + "."))
         if p.kind == "policy":
             st.markdown("**What the engine plays today, and no box sets**")
             st.markdown(shared.bullets(store.catalogue().facts(one.facility)))

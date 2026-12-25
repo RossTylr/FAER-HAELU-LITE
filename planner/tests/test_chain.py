@@ -11,7 +11,8 @@ from planner.account import Interval, Reading, read
 from planner.chain import Teller, opening, picked
 from planner.charts import blocks
 from planner.facts import facts
-from planner.tests.support import LOCKED, PINNED, PLAYED, cut, drawn, facing, played, reading, stretches, teller
+from planner.tests.support import (LOCKED, PINNED, PLAYED, cut, drawn, facing, overdrawn, played, reading, stretches,
+                                   teller)
 from planner.tests.support import told as played_and_read
 from planner.words import Names, number
 
@@ -45,6 +46,7 @@ def test_a_chain_says_what_was_full_and_whose_then_what_stood_idle_then_who_wait
     assert closing == ""
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_wait_that_ends_is_said_to_be_given_and_one_that_never_does_is_not():
     """C asks for surgery at 60 and has it at 480 in 01_110; in l2 its request to leave is open when the run locks."""
     assert told("01_110", "waiting/C//60")[0][-1][1] == ["C (T1): asked for surgery at 60, given it at 480"]
@@ -63,6 +65,7 @@ def test_units_that_stand_free_side_by_side_are_each_counted_as_far_as_those_sho
         "free and unusable: counted for D, E and B together, each free unit once"]
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_what_a_chain_says_stood_free_is_the_shown_casualty_s_own_and_says_so():
     """Ruling R28. r_l03: A waits from 623 to 1,102 with one ambulance free of the 710 unit-minutes that all who wait
     leave unused in that time. A asked for one, for 479 minutes."""
@@ -82,7 +85,7 @@ def test_what_a_chain_says_stood_free_is_what_a_count_a_minute_at_a_time_finds_f
             i, asked = at[minute], defaultdict(int)
             for who, line in i.asks.items():
                 bill = {q: int(n) for q, n in (part.split("=") for part in line.split("/")[1].split(","))}
-                spare = {q: n for q, n in bill.items() if q not in i.short[line]}
+                spare = {q: n for q, n in bill.items() if q not in i.missing[line] and i.free[q]}
                 if who in (s.of, s.who) if s.kind != "wanted" else s.of in spare:
                     for q, n in spare.items():
                         asked[q] += n
@@ -98,6 +101,20 @@ def test_what_a_chain_says_stood_free_is_what_a_count_a_minute_at_a_time_finds_f
                 who in told_[0] for who in whose)), s
 
 
+def test_a_request_is_not_said_to_wait_for_what_is_measured_nor_that_to_stand_free_when_none_of_it_does():
+    """Ruling R18, in the record written by hand: C and D ask for the ambulance and some of the nurse's time at 20, when
+    none of it is left. C is given both at 40; D waits on to 60, and from 50 there are 15 points of the nurse free."""
+    t = Teller(read(*overdrawn(), frozenset({"nurse"})), teller("01_110").names)
+    c, d = (t.chain(s)[0] for s in t.found if s.kind == "waiting")
+    rule = "packaging to leave asks for nurse and ambulance together, and takes none until ambulance is free"
+    assert [(link.head, link.lines) for link in c[:-1]] == [
+        ("ambulance: none free", ["ambulance: held by A (working to 40)"]),
+        ("nothing else stood blocked, or free but wanted", [rule])]
+    assert [link.head for link in d[:-1]] == ["ambulance: none free", "nurse: free, unusable"] and d[1].lines == [
+        "nurse: free and unusable for 2.5 person-minutes", "free and unusable: counted for D alone", rule]
+
+
+@pytest.mark.usefixtures("staff_limit")
 def test_a_run_that_was_cut_short_is_said_to_be_known_to_the_last_minute_read_and_no_further(monkeypatch):
     """Nothing is said to be so to the end of a run that went on: what is said stops at the last minute read. A run that
     drained or locked keeps its words. 01_110 is cut at 100, while B and C wait for the bay A holds; and the third is
@@ -131,6 +148,7 @@ def test_a_run_that_was_cut_short_is_said_to_be_known_to_the_last_minute_read_an
         line for s in stretches("r_delay").values() for link in teller("r_delay").chain(s)[0] for line in link.lines)
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_chain_from_a_blocked_table_names_who_waited_behind_it():
     """r_half: C has finished surgery and waits for a nurse, whom A holds; B waits for the table C cannot leave."""
     links, _ = told("r_half", "blocked/table/C/330")
@@ -139,6 +157,7 @@ def test_a_chain_from_a_blocked_table_names_who_waited_behind_it():
     assert "table: held by C, who could not move on" in links[1][1]
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_chain_goes_further_left_where_a_holder_was_held_up_itself():
     """r_half: B waited for the table while C held it; C was done with it and waited for the nurse whom A held."""
     links, _ = told("r_half", "waiting/B//30")
@@ -149,6 +168,7 @@ def test_a_chain_goes_further_left_where_a_holder_was_held_up_itself():
         "table, surgical team and itu bay: none free", "surgical team and itu bay: free, unusable", "B (T2) waited"]
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_what_a_holder_held_is_told_request_by_request():
     """r_l04: D is held up twice, first in theatre and then in a bay alone. The second is not said of the table."""
     head, lines = told("r_l04", "waiting/B//0")[0][0]
@@ -157,12 +177,14 @@ def test_what_a_holder_held_is_told_request_by_request():
         "this held up C, D and F, who held itu bay and waited for packaging to leave"]
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_box_is_not_told_twice_where_a_lock_leads_round():
     """l1: C waits for a nurse whom B and C hold, and B, held up in its turn, waits for the same."""
     assert [head for head, _ in told("l1_two_bays_one_nurse", "waiting/C//690")[0]] == [
         "nurse: none free", "itu bay: blocked; ambulance: free, unusable", "C (T1) waited"]
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_stretch_still_stands_at_the_end_if_the_run_ends_with_it_and_not_if_it_ends_that_minute():
     idle = stretches("l1_two_bays_one_nurse")["wanted/vehicle//690"]
     assert idle.open and teller("l1_two_bays_one_nurse").label(idle).endswith(", still so at the end")
@@ -222,6 +244,7 @@ def test_a_holder_is_said_to_hold_until_the_minute_the_record_gives_the_resource
     assert lines or not stretches(case) or case == "r_delay"  # where what was short was an ambulance not yet open
 
 
+@pytest.mark.usefixtures("staff_limit")
 @pytest.mark.parametrize("case", LOCKED)
 def test_a_lock_closes_on_casualties_who_wait_and_hold_all_of_what_they_wait_for(case):
     """Checked against the engine's own last word on each request: what it is short of, and who holds that."""
@@ -237,12 +260,14 @@ def test_a_lock_closes_on_casualties_who_wait_and_hold_all_of_what_they_wait_for
     assert held == ring
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_lock_says_who_is_in_it_and_not_who_waits_behind_it():
     assert told("r_l01", "waiting/D//231")[1] == (
         "The chain closes on itself: A and B wait for nurse, and A and B hold all of it that is in use. Nothing "
         "further is due, so nothing is given back.")
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_stretch_still_open_at_a_lock_is_told_though_some_who_asked_in_it_were_served_before_the_end():
     """r_w02 with one table and three bays: D asks while the team stands free from 0, is served, and the run locks with
     it so. Every stretch can be told, and one that is part of the lock closes as the lock does, on those who wait."""
@@ -260,7 +285,7 @@ def test_a_stretch_still_open_at_a_lock_is_told_though_some_who_asked_in_it_were
 def by_hand(asks: dict, held: dict, status: str = "locked") -> Teller:
     """A run at its end: who asks for one of what, and who holds what."""
     lines = {who: f"operate/{r}=1" for who, r in asks.items()}
-    last = Interval(0, 0, {r: {who: ("working", 1)} for r, who in held.items()}, dict.fromkeys(held, 0), lines,
+    last = Interval(0, 0, {r: {who: ("working", 1)} for r, who in held.items()}, dict.fromkeys(held, 0), {}, lines,
                     {line: {line[8:-2]: (1, 0)} for line in lines.values()})
     return Teller(Reading({"state": {"status": status}}, dict.fromkeys(held, 1), [last], {}, [], []), Names({}, {}))
 
@@ -272,6 +297,7 @@ def test_only_a_ring_of_waiting_holders_in_a_locked_run_is_a_lock():
     assert by_hand({"C": "bay"}, {"bay": "B"}).loop({"C"}) == ""  # B waits for nothing, and will give it back
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_the_page_opens_on_the_longest_stretch_or_on_the_lock():
     found = [*stretches("01_110").values()]
     assert opening(reading("01_110"), found).id == "wanted/team//150"
@@ -305,7 +331,7 @@ def test_every_idle_or_blocked_block_drawn_leads_to_a_stretch_of_its_own(case):
 def test_a_mark_that_leads_to_no_stretch_held_nobody_up(case, until):
     """Which is what the page says of it. In no minute of it, nor in the last one read if it lasts to that, was anybody
     short of what it was holding; and a unit that stood free holds nobody up, whoever else was short of its like."""
-    r = reading(case) if until is None else read(*cut(case, until))
+    r = reading(case) if until is None else read(*cut(case, until), run.measured())
     found, seen = Teller(r, teller(case).names).found, 0
     for b in blocks(r, [q for q in r.have if not teller(case).names.staff(q)]):
         if not picked(r, found, [b.state, b.resource, b.who, b.start, b.end]):
@@ -321,6 +347,7 @@ def test_a_mark_that_lasts_to_the_minute_a_run_is_cut_at_leads_to_the_wait_that_
     assert picked(r, Teller(r, teller("01_110").names).found, ["working", "table", "A", 0, 30]).id == "waiting/B//30"
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_day_s_stream_is_told_in_a_few_names_and_a_few_lines_and_how_many_more_there_are():
     """A hundred and more wait behind a lock: the first in the order they go by, and the rest counted and not lost."""
     t = facing(*drawn(1, 100, 2), case="l1_two_bays_one_nurse")

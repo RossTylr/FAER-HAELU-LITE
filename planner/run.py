@@ -90,8 +90,15 @@ def capacities(raw: dict) -> dict[str, int]:
 
 
 def pools() -> list[dict]:
-    """The rows of data/pools.toml: which field of the facility counts each resource, and at what scale."""
-    return contract.pool_rows()[0]
+    """The rows of data/pools.toml: which field of the facility counts each resource, and at what scale; and with each
+    whether it is measured, its row there saying limits = false: then no request waits for it, and more of it is drawn
+    than the facility has if it comes to that (ruling R18)."""
+    return [row | {"measured": not row.get("limits", True)} for row in contract.pool_rows()[0]]
+
+
+def measured() -> frozenset[str]:
+    """The resources that are measured, and never limit."""
+    return frozenset(row["name"] for row in pools() if row["measured"])
 
 
 def forms() -> dict:

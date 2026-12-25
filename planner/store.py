@@ -142,7 +142,7 @@ def record(raw: dict) -> dict:
 def worked_out(key: str, engine: str, _raw: dict) -> chain.Teller:
     """What the pages say of a run, worked out once for it and never changed: its reading, its stretches and, as each
     is asked for, its chains."""
-    return chain.Teller(account.read(record(_raw), run.capacities(_raw)),
+    return chain.Teller(account.read(record(_raw), run.capacities(_raw), run.measured()),
                         words.names(run.pools(), _raw["facility"]))
 
 

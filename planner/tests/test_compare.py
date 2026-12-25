@@ -4,7 +4,6 @@ that state a difference and prefer nothing."""
 from collections import Counter
 from copy import deepcopy
 from dataclasses import replace
-from functools import cache
 from itertools import combinations, pairwise
 import re
 
@@ -13,7 +12,7 @@ import pytest
 from planner import account, charts, compare, design, run, store, words
 from planner.account import STATES
 from planner.compare import Line, Side
-from planner.tests.support import PLAYED, drawn, facing, locked_at_once, told
+from planner.tests.support import PLAYED, by_table, drawn, facing, locked_at_once, told
 from planner.tests.test_facts import never
 from planner.words import WANTED
 
@@ -28,7 +27,7 @@ def named(name: str, raw: dict) -> Side:
     return Side(name, t.reading, t.names)
 
 
-@cache
+@by_table
 def side(case: str, casualties: str = ONE) -> Side:
     """One case's facility played against one case's casualties."""
     return named(case, run.world(case, run.load(case)["facility"], casualties, run.load(casualties)["casualty"]))
@@ -72,6 +71,7 @@ def test_the_reference_pair_differs_by_what_the_records_say():
     assert waits["table", "short of it"] == (450, 450) and waits["team", "short of it"] == (360, 360)
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_design_that_locks_is_counted_to_the_minute_it_locks_and_no_further():
     sides = beside(ONE, TWO, LOCKS)
     things, waits = figures(compare.things(sides)), figures(compare.waited(sides))
@@ -84,6 +84,7 @@ def test_a_design_that_locks_is_counted_to_the_minute_it_locks_and_no_further():
             "l1_two_bays_one_nurse to minute 780.") in compare.window(sides)
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_what_is_told_of_a_design_is_what_its_own_record_says_whatever_stands_beside_it():
     """Ruling R29, over every pair of the cases' facilities, and over three: the end, the rows, the waits and the
     holdings are those of the record read alone. Each account sums to what the design has times its own length."""
@@ -152,6 +153,7 @@ def variant(name: str, people: list[dict], changes: dict[tuple, object]) -> Side
 THEATRES = {("module", 0, "places"): 2, ("module", 0, "staff", "surgical_team"): 2}
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_what_ends_in_another_state_in_one_design_is_not_left_out_though_no_minute_differs():
     """B four times, two of them at 240, in two theatres. With one nurse the run locks at 300 as D and E come to be held
     in theatre: the teams stand blocked in that last minute, which draws no block. With three nurses they do not."""
@@ -163,6 +165,7 @@ def test_what_ends_in_another_state_in_one_design_is_not_left_out_though_no_minu
     assert compare.alike(sides) == ["vent"]
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_what_stands_free_in_the_last_minute_of_both_and_is_asked_for_in_one_alone_is_not_alike():
     """The same run twice, two ambulances asked for as it locks and free; but in one of them, by hand, by nobody. No
     minute and no holding differs between the two, only what is asked for in a last minute that has no length."""
@@ -174,6 +177,7 @@ def test_what_stands_free_in_the_last_minute_of_both_and_is_asked_for_in_one_alo
     assert "vehicle" not in compare.alike([one, Side("other", other, t.names)])
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_what_two_designs_held_alike_and_had_free_but_wanted_for_other_minutes_has_its_lanes_drawn():
     """With one theatre the ambulances do what they do with two. With two, C is fit to move beside another and waits an
     hour for a nurse, with an ambulance free: that hour is all that differs in the ambulances' lane."""
@@ -208,6 +212,7 @@ def test_nobody_waited_is_said_only_if_it_is_so_of_every_design():
     assert compare.short([ample] * 3) == "Nobody waited in any of the designs."
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_staff_are_told_in_people_and_person_minutes():
     drawn = figures(compare.staffed(beside(ONE, TWO, LOCKS)))
     assert drawn["nurse", "present"] == (1, 2, 1) and drawn["doctor", "present"] == (1, 1, 1)
@@ -216,6 +221,7 @@ def test_staff_are_told_in_people_and_person_minutes():
     assert drawn["nurse", "most drawn at once"] == (1, 1.5, 1) and drawn["doctor", "most drawn at once"] == (0.5,) * 3
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_the_largest_of_the_others_is_the_one_with_the_most_in_any_design():
     """Short of the bay differs most. Of the others the team has the most in one design, and the table in the other."""
     assert ("Largest of the others, short of surgical team: 360 in 01_110 and 511 in r_l01. Casualties still waiting"
@@ -375,6 +381,7 @@ def heads(fig) -> str:
                     for a in fig.layout.annotations if a.font.size == 14)
 
 
+@pytest.mark.usefixtures("staff_limit")
 @pytest.mark.parametrize("cases, ends", [((ONE, TWO, LOCKS), (1440, 990, 780)), ((LOCKS, ONE), (780, 1440))])
 def test_each_design_is_drawn_to_its_own_last_minute_with_a_line_there_and_nothing_after_it(cases, ends):
     sides, fig = figure(*cases)
@@ -388,6 +395,7 @@ def test_each_design_is_drawn_to_its_own_last_minute_with_a_line_there_and_nothi
     assert heads(fig) == " ".join(f"{s.name}: {s.stop}" for s in sides)
 
 
+@pytest.mark.usefixtures("staff_limit")
 @pytest.mark.parametrize("cases, people, anchor", [
     ((LOCKS, ONE), ONE, "right"), ((LOCKS, "r_w21"), ONE, "left"), (("r_l02", "r_w21"), "r_w14", "left")])
 def test_the_words_for_a_wait_that_begins_as_the_run_locks_never_hide_whose_it_is(cases, people, anchor):
@@ -467,6 +475,7 @@ def test_if_one_run_is_too_full_to_be_drawn_as_it_is_all_are_drawn_by_shares_of_
 LAST = "in the last minute each run is read to"
 
 
+@pytest.mark.usefixtures("staff_limit")
 @pytest.mark.parametrize("nurses, stood, still", [
     ((1, 2), f"Itu bay, units still blocked {LAST}: 2 in x and 0 in y. Ambulance, units still free but wanted {LAST}: "
              f"2 in x and 0 in y. Free but wanted is {words.TOGETHER}.", "2 in x and 0 in y"),
@@ -496,6 +505,7 @@ def ending(record: dict) -> tuple[dict[str, int], dict[str, int]]:
     return dict(Counter(r for _, _, who in record["state"]["waiting"] for r in short[asked[who]])), dict(+held)
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_whoever_still_waits_as_a_run_stops_is_told_by_what_they_lack_in_every_lock_and_in_a_run_cut_short():
     """Beside 01_110 what differs most in casualty-minutes for l1 is the bay, and what its two wait for is the nurse."""
     stops = [one for one in map(side, dict.fromkeys(case for pair in pairs() for case in pair))

@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 from planner import run, store, words
 from planner.catalogue import BIGGEST
 from planner.design import copied, edited
-from planner.tests.support import app, go, played, quiet, text
+from planner.tests.support import app, go, played, quiet, staff_measured, text
 from planner.tests.test_facts import NEVER
 from planner.words import plain
 
@@ -298,6 +298,7 @@ def test_a_new_kind_of_place_appears_with_its_figures_under_the_names_the_tables
     assert in_hand(at).laydowns["tented"].facility["module"][2]["staff"] == {"porter": 5}
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_levels_of_care_staff_and_who_goes_first_are_told_as_they_are():
     at = begun()
     care = box(at, "module.1.stands_in_for")
@@ -310,6 +311,19 @@ def test_levels_of_care_staff_and_who_goes_first_are_told_as_they_are():
     put(at, "module.1.stands_in_for", "critical care")
     assert in_hand(at).laydowns["mine"].facility["module"][1]["stands_in_for"] == []
     assert "Casualty B needs ward care after surgery" in at.warning[0].value
+
+
+@pytest.mark.parametrize("limits, told", [
+    (dict(nurse=False, doctor=False), "no casualty waits for a nurse or a doctor: "),
+    (dict(nurse=False), "a casualty can wait for a doctor, and a run can lock for want of one; no casualty waits for a "
+                        "nurse: ")])
+def test_a_laydown_says_of_each_kind_of_staff_whether_a_casualty_waits_for_it(limits, told, monkeypatch):
+    staff_measured(monkeypatch, **limits)
+    at = begun()
+    said = text(at).replace("\\", "")
+    assert (f"As the engine stands, {told}what is drawn beyond those written here is counted on Read.") in said
+    assert "once it is fit to move and what that waits for is free" in said and "what that asks for" not in said
+    assert box(at, "policy.admission").label == "Admission after surgery asks for"
 
 
 def test_a_laydown_whose_file_has_another_rule_for_who_goes_first_is_told_so(designs):

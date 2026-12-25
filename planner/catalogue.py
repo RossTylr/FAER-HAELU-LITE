@@ -78,6 +78,11 @@ class Catalogue:
     forms: dict  # data/facility.toml
     pools: list[dict]  # the rows of data/pools.toml
 
+    @property
+    def measured(self) -> set[str]:
+        """The resources no request waits for (ruling R18)."""
+        return {row["name"] for row in self.pools if row.get("measured")}
+
     def form(self, kind: str) -> dict:
         """How a part of this kind is written. A kind the tables do not have has no fields to show."""
         if kind == "policy":
@@ -137,13 +142,13 @@ class Catalogue:
                 pool = counted.get(dotted, {"counts": dotted, "name": "", "scale": drawn.get(last, 1)})
                 called = pool["counts"] if dotted in counted else check["label"] if shape == "text" else last
                 out.append(Box((*path, name, key) if key else (*path, name), f"{kind}.{dotted}",
-                               words.figure(pool["counts"], pool["scale"]), called, name if key else "", shape,
-                               chosen(form, name, check), pool["name"], pool["scale"]))
+                               words.figure(pool["counts"], pool["scale"], self.measured), called,
+                               name if key else "", shape, chosen(form, name, check), pool["name"], pool["scale"]))
         return out
 
     def facts(self, facility: dict) -> list[str]:
         """The settings of the policy that are not the planner's to change, each told as what it does."""
-        return [words.setting(k, v) for k, v in facility["policy"].items() if k not in POLICY]
+        return [words.setting(k, v, self.measured) for k, v in facility["policy"].items() if k not in POLICY]
 
     def misshapen(self, facility: object) -> list[tuple[str, object, str]]:
         """Where a facility is not made of the tables the forms are drawn from: what of it, what is written there (None

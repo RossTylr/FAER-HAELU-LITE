@@ -145,9 +145,17 @@ def idle(reading: Reading, names: Names) -> str:
     return f"{found}. {capital(TOGETHER)}." if found else "none in this run."
 
 
+def kinds(reading: Reading, names: Names) -> tuple[str, str]:
+    """What the staff who limit are called, and what those who are measured (ruling R18): staff, if that is all of them;
+    otherwise by their own names, doctor staff; "" if there are none."""
+    staff = {r for r in reading.rows if names.staff(r)}
+    return tuple("" if not some else "staff" if some == staff else f"{names.all(some)} staff"
+                 for some in (staff - reading.measured, staff & reading.measured))
+
+
 def staffed(reading: Reading, names: Names) -> str:
-    """The most staff drawn at once, and whether any casualty waited for want of them, those among it who began to wait
-    in the run's last minute."""
+    """The most staff drawn at once; whether any casualty waited for want of those who limit, those among it who began to
+    wait in the run's last minute; and that those who are measured held nobody back."""
     staff, last = {r: row for r, row in reading.rows.items() if names.staff(r)}, reading.intervals[-1]
     drawn = [f"{names.of(r)} {names.amount(r, row.peak)} of {names.amount(r, row.have)} present" if row.have
              else f"{names.of(r)} none, there being none here" for r, row in staff.items()]
@@ -156,9 +164,13 @@ def staffed(reading: Reading, names: Names) -> str:
     held_back = f"Casualties waited {listed(waited)}" if waited else (
         f"{count(len(still), 'casualty')} {'waits' if len(still) == 1 else 'wait'} for "
         f"{names.all(set().union(*still.values()))} from {last_minute(reading)}")
-    return (f"Most staff drawn at once: {listed(drawn)}. "
-            + (f"{held_back}: as the engine stands, staff can still hold a casualty back." if waited or still
-               else "No casualty waited for staff."))
+    limits, measured = kinds(reading, names)
+    return " ".join(filter(None, [
+        f"Most staff drawn at once: {listed(drawn)}.",
+        limits and (f"{held_back}: as the engine stands, {limits} can still hold a casualty back." if waited or still
+                    else f"No casualty waited for {limits}."),
+        measured and f"{capital(measured)} never held a casualty back: as the engine stands, they are drawn whether "
+                     "present or not."]))
 
 
 def facts(reading: Reading, names: Names) -> list[str]:
@@ -170,7 +182,7 @@ def facts(reading: Reading, names: Names) -> list[str]:
 def assumptions(reading: Reading, names: Names, filled: dict[str, object], engine: str) -> list[str]:
     """What the run was played by: the facility's own settings, those nobody stated, and which engine and plan."""
     facility = reading.record["input"]["facility"]
-    told = [setting(k, v) for k, v in facility["policy"].items()]
+    told = [setting(k, v, reading.measured) for k, v in facility["policy"].items()]
     if filled:
         given = listed(f"{name} = {value}" for name, value in filled.items())
         told.append(f"the hand case this laydown is from does not state {given}: taken from data/assumptions.toml, "

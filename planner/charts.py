@@ -469,21 +469,20 @@ def beside(sides: list[tuple[str, str, Reading, Names]], things: list[str], titl
 
 
 def staff(reading: Reading, names: Names, title: str) -> go.Figure:
-    """The staff drawn, stepped, each kind on its own row up to a line for those present. Never lanes: their time is
-    shared out in points, so no block of it is one person."""
+    """The staff drawn, stepped, each kind on its own row against a line for those present, and above it where more were
+    drawn. Never lanes: their time is shared out in points, so no block of it is one person."""
     kinds = [r for r in reading.have if names.staff(r)]
     fig, places, drawn, present = go.Figure(), {}, [], []
     for k, r in enumerate(kinds):
-        floor, tall = 1.5 * (k + 1), 1.1
-        places[floor - tall / 2] = lane(names, r, reading.have[r])
-        most = max(reading.have[r], reading.rows[r].peak, 1)
-        for _, units, a, b in runs((i.start, i.end, {r: reading.have[r] - i.free[r]}) for i in reading.intervals):
+        have, floor, tall = reading.have[r], 1.5 * (k + 1), 1.1
+        places[floor - tall / 2] = lane(names, r, have)
+        most = max(have, reading.rows[r].peak, 1)
+        for _, units, a, b in runs((i.start, i.end, {r: have - i.free[r] + i.short[r]}) for i in reading.intervals):
             if units and b > a:
-                share = f"{names.amount(r, units)} of {names.amount(r, reading.have[r])}"
+                share = f"{names.amount(r, units)} of {names.amount(r, have)}"
                 drawn.append(((a + b) / 2, b - a, floor, tall * units / most,
                               f"{escape(names.of(r))}: {share} drawn<br>{span(a, b)}"))
-        present += [(0, floor - tall * reading.have[r] / most), (reading.end, floor - tall * reading.have[r] / most),
-                    (None, None)]
+        present += [(0, floor - tall * have / most), (reading.end, floor - tall * have / most), (None, None)]
     fig.add_trace(go.Bar(name="drawn", x=[d[0] for d in drawn], width=[d[1] for d in drawn], base=[d[2] for d in drawn],
                          y=[-d[3] for d in drawn], customdata=[d[4] for d in drawn],
                          hovertemplate="%{customdata}<extra></extra>",

@@ -3,6 +3,31 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## A9
+
+Round 1, fresh skeptic: **VERDICT: PASS**. No findings; none stand. "E1's engine" is a scratch copy with turn E1 as tried: the
+nurse and doctor rows of `data/pools.toml` say `limits = false` there.
+- U1: MUTATE — For the owner: the alternative text of the staff table on Read is held by no test (`planner/pages/read.py:122`:
+  fixed as "Staff present, drawn, and waited for", all 2,281 planner tests pass on E1's engine). It would have to be
+  required to differ between a page where staff are measured and one where they limit.
+- U2: MUTATE — For the owner: "are" or "is" in "takes none until … are free" is held by no test (`planner/chain.py:227`).
+  Two records would have to differ in whether a request that asks for a measured resource waits for one other thing or
+  for two; every one played waits for one, the ambulance.
+- U3: STAFF-BLOCK — Unknown — whether "staff" on these pages includes the surgical team. On E1's engine Read says of
+  `l1_two_bays_one_nurse` "360 short of surgical team" and, two lines on, "Staff never held a casualty back"; Laydown puts
+  surgical teams under the heading "Staff". Older than this turn: today's engine has "390 short of surgical team" beside
+  "No casualty waited for staff".
+- U4: GENERAL — Unknown — whether a draw that begins in the last minute read counts towards the most drawn at once. The app
+  counts it (as before this turn) and the engine's report, as tried, does not: 141 pool figures differ over 3,171 runs cut
+  short (`01_110` cut at 150: nurse 60 points against 0). No whole run differs, and no page was found to show it.
+- U5: LOCK — older than this turn, not a finding — the app itself accepts a barrier that names a measured resource on a line
+  nobody waits in any longer. It takes no figure from it, and the engine's own reader refuses the record.
+- Not reached: a browser; Compare on E1's engine for more than one set of three laydowns.
+- Found clean: states, shortfall and waits counted from the raw events on all 49 cases that play and 47 drawn runs, on both
+  engines, with 6,410 cuts partway; the shortfall against the engine's own report on three cases; a place or a thing
+  beyond what the facility has, and a barrier that names a nurse or a doctor, refused; every staff sentence of the 49
+  cases and three worked examples; the README's figures on both engines.
+
 ## A8
 
 Round 2, fresh skeptic, after the one revision: **VERDICT: REVISE**. One finding, and it stands: the loop has no second

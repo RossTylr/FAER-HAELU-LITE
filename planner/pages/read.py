@@ -90,9 +90,10 @@ def tabled(teller: chain.Teller) -> None:
                   "= have × run": f"= {number(row.have)} × {number(reading.end)}", words.WANTED: row.wanted}
            for name, row in things.items()}, "Unit-minutes of each place and thing in each state")
     labelled(facts.growing(reading))
-    st.caption(f"Checked for every resource, staff included: {' + '.join(account.STATES)} = have × "
+    less, means = (" − short", " Short is what was drawn of staff beyond those present.") if reading.measured else ("", "")
+    st.caption(f"Checked for every resource, staff included: {' + '.join(account.STATES)}{less} = have × "
                f"{number(reading.end)} minutes, " + ("which the run is read for." if reading.cut else
-                                                     "the length of the run."))
+                                                     "the length of the run.") + means)
     st.markdown(f"Free but wanted is part of free: {plain(facts.idle(reading, names))}")
     waited = sum(w.end - w.start for w in reading.waits)
     st.subheader("What waiting casualties were short of")
@@ -104,8 +105,10 @@ def tabled(teller: chain.Teller) -> None:
 
 
 def staffed(teller: chain.Teller, title: str) -> None:
-    """The staff drawn against those present, and where a run shows it, the waits for want of them."""
+    """The staff drawn against those present: where any are measured what was drawn beyond them, in person-minutes and as
+    the engine's own report counts it, and where any limit the waits for want of them."""
     reading, names = teller.reading, teller.names
+    limits, measured = facts.kinds(reading, names)
     staff = {r: row for r, row in reading.rows.items() if names.staff(r)}
     st.subheader("Staff drawn")
     st.plotly_chart(charts.staff(reading, names, title), theme=None, key="staff", config=dict(displayModeBar=False))
@@ -114,11 +117,14 @@ def staffed(teller: chain.Teller, title: str) -> None:
         "person-minutes drawn": row.held / names.scale[r],
         "most drawn at once": row.peak / names.scale[r],
         "drawn beyond those present": max(0, row.peak - row.have) / names.scale[r],
-        "casualty-minutes waited for them": row.waited} for r, row in staff.items()},
-          "Staff present, drawn, and waited for")
+        **({"person-minutes short": row.short / names.scale[r], "unit-minutes short": row.short} if measured else {}),
+        **({"casualty-minutes waited for them": row.waited} if limits else {})} for r, row in staff.items()},
+          f"Staff present, drawn, and {'waited for' if limits else 'short'}")
     labelled(facts.growing(reading))
-    st.caption("The level dashed line is those present. As the engine stands, no more staff are drawn than are "
-               "present: a casualty waits instead, and the last column counts those waits.")
+    st.caption(" ".join(filter(None, [
+        "The level dashed line is those present.", measured and "What is drawn above it is short.",
+        limits and f"As the engine stands, no more {limits} are drawn than are present: a casualty waits instead, and the "
+                   "last column counts those waits."])))
 
 
 def page() -> None:

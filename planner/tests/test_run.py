@@ -11,7 +11,7 @@ import pytest
 import planner
 from planner import run, store
 from planner.catalogue import BIGGEST
-from planner.tests.support import DESIGNS, played
+from planner.tests.support import DESIGNS, played, staff_limit
 
 HOME = Path(planner.__file__).parent
 MODULES = {p.relative_to(HOME).as_posix(): p for p in HOME.rglob("*.py") if "tests" not in p.parts}
@@ -106,6 +106,20 @@ def test_a_run_is_kept_under_a_key_that_moves_with_the_plan_and_under_the_engine
     assert run.key(raw) == run.key(deepcopy(raw)) != run.key(other)
     source = b"".join(p.read_bytes() for p in sorted((HOME.parent / "engine").glob("*.py")))
     assert run.ENGINE == sha256(source).hexdigest()
+
+
+def test_what_is_measured_is_what_the_pool_table_says_does_not_limit(monkeypatch):
+    """Nurse and doctor time, if anything (ruling R18): every place and thing limits."""
+    assert run.measured() in (frozenset(), {"nurse", "doctor"})
+    staff_limit(monkeypatch, nurse=False, doctor=True)
+    assert run.measured() == {"nurse"}
+
+
+def test_a_run_in_which_staff_limit_is_not_taken_for_one_played_by_the_table_as_it_stands(monkeypatch):
+    raw = run.load("01_110")
+    key, measured = run.key(raw), run.measured()
+    staff_limit(monkeypatch)
+    assert run.measured() == frozenset() and (run.key(raw) != key) == bool(measured)
 
 
 def test_playing_an_input_leaves_it_as_it_was():

@@ -9,9 +9,9 @@ import pytest
 from planner import run, words
 from planner.account import Reading, read
 from planner.chain import Teller
-from planner.facts import assumptions, facts, growing, idle, lined, status
+from planner.facts import assumptions, facts, growing, idle, lined, staffed, status
 from planner.tests.support import (LOCKED, PINNED, PLAYED, arriving, by_hand, cut, drawn, facing, locked_at_once,
-                                   played, reading, stretches, teller)
+                                   overdrawn, played, reading, stretches, teller)
 from planner.tests.test_account import QUEUES
 from planner.words import number
 
@@ -20,6 +20,7 @@ def said(case: str) -> str:
     return "\n".join(facts(reading(case), teller(case).names))
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_the_opening_case_in_four_sentences():
     assert facts(reading("01_110"), teller("01_110").names) == [
         "The run played 3 casualties and ended at minute 1,440, when the last of what was in use came free: ambulance.",
@@ -69,6 +70,7 @@ def test_the_minutes_to_being_fit_to_move_run_from_the_step_the_sentence_names(c
     assert fit and {at["fit", who] - at[since, who] for who in fit} == {int(minutes)}
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_run_in_which_nobody_waits_says_so():
     for sentence in ("Nobody waited for anything.", "Nothing stood blocked.", "No casualty waited for staff.",
                      "Nothing stood free while a waiting casualty asked for it."):
@@ -77,6 +79,7 @@ def test_a_run_in_which_nobody_waits_says_so():
     assert head.startswith("Run complete at minute 630. The one casualty has left")
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_run_that_locks_in_the_minute_its_waits_begin_says_who_waits_and_what_stands_so():
     """The waits, the blocked bays and the idle ambulances have no length then, and stand so all the same."""
     t = locked_at_once()
@@ -88,6 +91,53 @@ def test_a_run_that_locks_in_the_minute_its_waits_begin_says_who_waits_and_what_
     assert stood == ("Blocked most: itu bay, from the run's last minute, for want of nurse. Free but wanted most, "
                      f"{words.TOGETHER}: ambulance, from the run's last minute, for want of nurse.")
     assert "2 casualties wait for nurse from the run's last minute: as the engine stands, staff can" in staff
+
+
+def test_staff_that_are_measured_are_said_never_to_hold_a_casualty_back_and_to_be_drawn_whether_present_or_not():
+    staff, names = frozenset({"nurse", "doctor"}), teller("01_110").names
+    never = "Staff never held a casualty back: as the engine stands, they are drawn whether present or not."
+    assert facts(read(*overdrawn(), staff), names)[3] == f"Most staff drawn at once: nurse 1.75 of 1 present. {never}"
+    assert facts(read(*played("r_alone")[1:], staff), names)[3].endswith(f" of 1 present. {never}")
+
+
+@pytest.mark.usefixtures("staff_limit")
+def test_a_run_in_which_staff_held_nobody_back_is_told_alike_where_they_are_measured_but_for_what_is_said_of_staff():
+    """Every pinned case in which no request was short of staff: the same account, stretches and facts, and the same
+    chains, but for the rule of a request that asks for staff, which waits for all else that it asks for."""
+    staff, alike = frozenset({"nurse", "doctor"}), 0
+    for case in PINNED:
+        one = teller(case)
+        if any(staff & i.lacks(who).keys() for i in one.reading.intervals for who in i.asks):
+            continue
+        other = Teller(read(*played(case)[1:], staff), one.names)
+        assert (other.reading.rows, other.found) == (one.reading.rows, one.found), case
+        assert facts(other.reading, one.names)[:3] == facts(one.reading, one.names)[:3], case
+        for s in one.found:
+            was, now = ([line for link in t.chain(s)[0] for line in (link.head, *link.lines)] for t in (one, other))
+            assert now == [line.replace("until all are", f"until {one.names.of('vehicle')} is")
+                           if staff & {*re.split("[, ]+", line)} else line for line in was], (case, s)
+        alike += 1
+    assert alike >= 22
+
+
+@pytest.mark.usefixtures("staff_limit")
+def test_where_one_kind_of_staff_is_measured_and_another_limits_each_is_told_by_its_own_name():
+    """r_half: casualties wait 120 minutes for the nurse, and none for a doctor. r_alone: nobody waits for anything."""
+    never = "Doctor staff never held a casualty back: as the engine stands, they are drawn whether present or not."
+    for case, waits in (("r_half", "Casualties waited 120 casualty-minutes short of nurse: as the engine stands, nurse staff "
+                                   "can still hold a casualty back."), ("r_alone", "No casualty waited for nurse staff.")):
+        assert staffed(read(*played(case)[1:], frozenset({"doctor"})), teller(case).names).endswith(f". {waits} {never}")
+
+
+def test_a_setting_that_speaks_of_waiting_for_staff_is_told_otherwise_where_they_are_measured_and_no_other_is():
+    policy = run.load("01_110")["facility"]["policy"]
+    told = {k: (words.setting(k, v), words.setting(k, v, {"nurse"})) for k, v in policy.items()}
+    assert {k: two for k, two in told.items() if two[0] != two[1]} == {
+        "admission": tuple(f"admission after surgery {verb} for the staff needed at that moment" for verb in ("waits", "asks")),
+        "send_on_when_fit": tuple(f"a casualty is packaged to leave once it is fit to move and what that {verb} for is free"
+                                  for verb in ("asks", "waits"))}
+    assert all(words.UNWAITED[k].keys() == words.SETTINGS[k].keys() for k in words.UNWAITED)
+    assert [k for k in words.FIGURES if words.figure(k, 60) != words.figure(k, 60, {"nurse"})] == ["admission"]
 
 
 def test_what_a_free_unit_is_wanted_for_is_what_the_casualty_it_would_go_to_lacks():
@@ -106,6 +156,7 @@ def test_a_facility_with_none_of_a_resource_is_not_said_to_have_drawn_it():
     assert played("r_w05")[2]["vent"] == 0 and "ventilator" not in said("r_w05")
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_resources_blocked_together_are_each_named_and_staff_that_held_a_casualty_back_are_named():
     assert "Blocked most: table, 172 unit-minutes, for want of nurse (172); surgical team, 172 unit-minutes, for " \
            "want of nurse (172)." in said("r_w05")
@@ -113,6 +164,7 @@ def test_resources_blocked_together_are_each_named_and_staff_that_held_a_casualt
            "casualty back." in said("r_w05")
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_lock_is_told_in_full_and_the_most_needed_first():
     """The minute; then each casualty, by priority before time of asking: since when, for what, short of what, whose."""
     head, lines = status(reading("l2_c_at_539"), teller("l2_c_at_539"))
@@ -126,6 +178,7 @@ def test_a_lock_is_told_in_full_and_the_most_needed_first():
         "further is due, so nothing is given back."]
 
 
+@pytest.mark.usefixtures("staff_limit")
 @pytest.mark.parametrize("case", PINNED)
 def test_every_run_is_told_by_the_one_status_that_fits_and_a_locked_one_names_all_who_wait(case):
     """Locked; capacity exceeded, for the cases and from the minutes that the events alone give; or complete."""
@@ -168,6 +221,7 @@ def test_ten_casualties_are_judged_and_nine_or_ten_that_all_arrive_in_one_minute
     assert ten[0].startswith("Capacity exceeded from minute 1: ") and "too short" not in " ".join(ten[1])
 
 
+@pytest.mark.usefixtures("staff_limit")
 @pytest.mark.parametrize("case, until", [("01_110", 100), ("r_w02", 400), ("r_w02", 4000)])
 def test_a_run_cut_short_is_not_said_to_have_ended_and_is_not_judged(case, until):
     """r_w02 is exceeded when it is read to its end. Cut at 400, or at 4,000, it is still going, and that is told."""
@@ -178,6 +232,7 @@ def test_a_run_cut_short_is_not_said_to_have_ended_and_is_not_judged(case, until
     assert f"read to minute {number(until)} with the run still going" in facts(r, teller(case).names)[0]
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_run_that_is_exceeded_when_it_is_read_to_its_end_is_not_judged_where_it_is_cut_short_after_its_last_arrival():
     """r_w02's twelve have all come by minute 360, and more wait then than halfway there. Cut at 400 it is going still."""
     whole, part = reading("r_w02"), read(*cut("r_w02", 400))
@@ -185,6 +240,7 @@ def test_a_run_that_is_exceeded_when_it_is_read_to_its_end_is_not_judged_where_i
     assert whole.exceeded == 22 and part.exceeded is None and growing(part) == lined(part) == ""
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_what_begins_as_a_run_is_cut_short_is_not_said_to_begin_in_its_last_minute():
     """Cut at 300 the two begin to wait in the last minute that is read, which is no last minute of the run."""
     t = locked_at_once()
@@ -201,6 +257,7 @@ def test_the_sentence_under_the_account_says_for_whom_free_but_wanted_is_counted
     assert idle(reading("r_alone"), teller("r_alone").names) == "none in this run."
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_the_figures_of_an_exceeded_run_are_labelled_by_its_name_and_in_a_chart_with_what_its_line_is():
     for case, since in (("r_w02", 22), ("r_w07", 0)):  # in the second somebody waits from the first minute on
         r, label = reading(case), f"rrivals outran the facility from minute {since}."

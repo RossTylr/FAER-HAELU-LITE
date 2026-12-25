@@ -73,14 +73,14 @@ def lacking(group: Group) -> dict[str, list[Interval]]:
     request are short of the same, so this goes by request and not by casualty."""
     found = defaultdict(list)
     for i, them in group.items():
-        for r in dict.fromkeys(r for line in dict.fromkeys(them.values()) for r in i.short[line]):
+        for r in dict.fromkeys(r for line in dict.fromkeys(them.values()) for r in i.missing[line]):
             found[r].append(i)
     return found
 
 
 def behind(group: Group, seen: Collection[str]) -> Group:
     """The casualties who held what a group was short of and were waiting themselves, none of them seen before."""
-    found = {i: {who: i.asks[who] for line in dict.fromkeys(them.values()) for r in i.short[line] for who in i.held[r]
+    found = {i: {who: i.asks[who] for line in dict.fromkeys(them.values()) for r in i.missing[line] for who in i.held[r]
                  if who in i.asks and who not in seen} for i, them in group.items()}
     return {i: them for i, them in found.items() if them}
 
@@ -219,18 +219,21 @@ class Teller:
         return Link("; ".join(heads) or "nothing else stood blocked, or free but wanted", lines)
 
     def rule(self, what: str, bills: list) -> str:
-        """The rule that ties what was full to what stood idle: a request is given whole or not at all."""
+        """The rule that ties what was full to what stood idle: a request is given whole or not at all, and waits for all
+        it asks for but what is measured (ruling R18)."""
         common, all_ = set.intersection(*map(set, bills)), set().union(*bills)
         some = f" (for some of them {self.names.all(all_ - common)} too)" if all_ > common else ""
+        waits = all_ - self.reading.measured
+        until = "all are" if waits == all_ else f"{self.names.all(waits)} {'is' if len(waits) == 1 else 'are'}"
         return (f"{what} asks for {self.names.all(common)}{some}"
-                + (" together, and takes none until all are free" if len(all_) > 1 else ""))
+                + (f" together, and takes none until {until} free" if len(all_) > 1 else ""))
 
     def waited(self, s: Stretch, group: Group) -> Link:
         """Who waited, most needed first: the group, and whoever was short of what it held blocked. When each asked, and
         whether it had been given what it asked for by the stretch's end."""
         blocked, asked = stuck(group).keys(), {}
         for i in self.reading.over(s.start, s.end, s.open):
-            short = {line for line in i.lines if i.short[line].keys() & blocked}
+            short = {line for line in i.lines if i.missing[line].keys() & blocked}
             them = [who for who, line in i.asks.items() if line in short or who in group.get(i, ())]
             asked = dict.fromkeys(them, i) | asked  # of what is asked twice, the first
         lines = []

@@ -2,7 +2,6 @@
 
 from collections import Counter, defaultdict
 from copy import deepcopy
-from functools import cache
 from itertools import combinations, pairwise
 
 import pytest
@@ -10,8 +9,8 @@ import pytest
 from planner import chain, charts, run, words
 from planner.account import STATES, read, shares
 from planner.facts import lined
-from planner.tests.support import (PINNED, PLAYED, arriving, drawn as listed, facing, locked_at_once, played, reading,
-                                   stretches, teller, told)
+from planner.tests.support import (PINNED, PLAYED, arriving, by_table, drawn as listed, facing, locked_at_once,
+                                   overdrawn, played, reading, stretches, teller, told)
 
 LARGEST = max(PINNED, key=lambda case: len(played(case)[1]["events"]))
 
@@ -97,6 +96,7 @@ def test_the_casualties_who_waited_stand_above_the_lanes_most_needed_first():
     assert fig.layout.yaxis.range[0] > fig.layout.yaxis.range[1]  # drawn from the top down
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_casualty_whose_wait_begins_as_the_run_ends_has_a_row_of_its_own():
     """It has no length to draw, so the row says in words since when. The heading and the alternative text count it."""
     t = locked_at_once()
@@ -174,6 +174,7 @@ def test_the_two_figures_put_one_minute_in_one_place_and_both_say_they_are_model
     assert charts.LABEL in charts.described(r, names)
 
 
+@pytest.mark.usefixtures("staff_limit")
 @pytest.mark.parametrize("case, since", [("r_w02", 22), ("r_w07", 0), ("01_110", None), ("r_l01", None)])
 def test_both_figures_of_an_exceeded_run_have_a_line_from_when_and_say_at_the_head_what_it_is(case, since):
     """In the head, which a saved picture has; in the plot they would lie over "Casualties waiting" where it is
@@ -190,10 +191,12 @@ def test_both_figures_of_an_exceeded_run_have_a_line_from_when_and_say_at_the_he
         assert all(a.bgcolor == charts.PAPER for a in fig.layout.annotations)  # so that no line strikes a heading out
 
 
-@pytest.mark.parametrize("case", ["01_110", "s0_110_two_bays", "r_w04"])
+@pytest.mark.parametrize("case", ["01_110", "s0_110_two_bays", "r_w04", "by hand"])
 def test_staff_are_a_load_against_those_present(case):
-    """The area drawn, over the height of the line for those present, is the person-minutes drawn."""
-    r, names = reading(case), teller(case).names
+    """The area drawn, over the height of the line for those present, is the person-minutes drawn: those beyond them
+    too, in a record written by hand in which more are drawn."""
+    r = read(*overdrawn(), frozenset({"nurse"})) if case == "by hand" else reading(case)
+    names = teller("01_110" if case == "by hand" else case).names
     load, present = charts.staff(r, names, "").data
     for k, q in enumerate(q for q in r.have if names.staff(q)):
         floor = 1.5 * (k + 1)
@@ -201,6 +204,7 @@ def test_staff_are_a_load_against_those_present(case):
         line = {floor - y for x, y in zip(present.x, present.y) if x == 0 and floor - 1.2 < y <= floor}
         held = sum(r.rows[q].states.values()) - r.rows[q].states["free"]
         assert len(line) == 1 and area * r.have[q] == pytest.approx(held * line.pop())
+    assert any("1.75 of 1 drawn" in said for said in load.customdata) == (case == "by hand")
 
 
 def test_the_stretch_shown_is_ringed_on_its_own_lane():
@@ -217,7 +221,7 @@ def test_names_from_a_case_file_are_text_in_a_figure_and_not_markup():
     raw, bad = deepcopy(run.load("01_110")), "<b>x</b>"
     raw["facility"]["platform"][0]["name"] = bad
     next(m for m in raw["facility"]["module"] if m["kind"] == "critical_care")["name"] = bad
-    r, names = read(run.play(raw), run.capacities(raw)), words.names(run.pools(), raw["facility"])
+    r, names = read(run.play(raw), run.capacities(raw), run.measured()), words.names(run.pools(), raw["facility"])
     lanes, staff = charts.lanes(r, names, bad), charts.staff(r, names, bad)
     wanted = next(trace for trace in lanes.data if trace.name == "wanted")
     for written in (lanes.layout.title.text, staff.layout.title.text, lanes.layout.yaxis.ticktext[-1], wanted.text[0],
@@ -284,7 +288,7 @@ def viewed(t: chain.Teller) -> charts.View:
     return charts.whole(t.reading, charts.lanes_of(t.reading, t.names))
 
 
-@cache
+@by_table
 def day(case: str = "01_110") -> chain.Teller:
     """Two days of some 25 casualties each, against one case's facility."""
     return facing(*listed(1, 25, 2), case=case)
@@ -348,6 +352,7 @@ def test_the_whole_of_a_long_run_draws_the_account_by_the_height_of_its_bars(cas
             assert area[q, state] == pytest.approx(units * full), (q, state)
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_above_the_lanes_of_a_long_run_stands_how_many_of_each_priority_waited():
     """On one scale, the average in each interval as a height; and at the side the most at once, the run's end counted."""
     t = day("l1_two_bays_one_nurse")
@@ -456,6 +461,6 @@ def test_a_click_on_the_whole_of_a_long_run_leads_to_what_stood_so_in_that_inter
 def test_a_click_on_a_share_that_was_free_and_not_wanted_leads_nowhere_though_somebody_was_short_of_it_in_that_interval():
     t = day()
     free = [mark for trace in charts.lanes(t.reading, t.names, "x").data if trace.name == "free" for *mark, _ in trace.customdata]
-    assert any(i.start < end and start < i.end and of in i.short.get(line, ()) for _, of, _, start, end in free
+    assert any(i.start < end and start < i.end and of in i.missing.get(line, ()) for _, of, _, start, end in free
                for i in t.reading.intervals for line in i.lines)
     assert not any(chain.picked(t.reading, t.found, mark) for mark in free)

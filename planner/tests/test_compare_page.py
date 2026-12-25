@@ -2,6 +2,7 @@
 
 import json
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from planner import run, store, words
@@ -60,6 +61,7 @@ def test_two_designs_are_compared_against_the_one_list_in_hand():
     assert "Free but wanted is part of free: of the unit-minutes free, those in which a waiting casualty" in said(at)
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_third_that_locks_is_told_first_and_in_full():
     at = pick(go(two_bays(two_bays(), "one nurse", 1), "compare"), "01_110", "two", "one nurse")
     assert "one nurse. Locked at minute 780" in at.error[0].value.replace("\\", "") and len(at.info) == 2
@@ -160,6 +162,7 @@ def test_a_design_whose_capacity_was_exceeded_is_labelled_by_name_and_the_one_be
         note["text"].removeprefix("<b>").removesuffix("</b>") for note in notes)
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_lock_in_the_minute_its_first_waits_begin_is_not_shown_as_a_design_in_which_nobody_waits():
     """No wait has lasted a minute, and two casualties wait still, short of the nurse: a row, which counts casualties."""
     now, designs = store.Hand(), {"one nurse": locked_at_once(1), "two nurses": locked_at_once(2)}

@@ -6,12 +6,30 @@ from copy import deepcopy
 from functools import cache
 import json
 
+from engine import contract
 from engine.contract import resolve
 from engine.engine import execute, prepare
 from streamlit.proto.WidgetStates_pb2 import WidgetState
 from streamlit.testing.v1 import AppTest
 
 from planner import account, chain, run, store, stream, words
+
+
+def by_table(call):
+    """Keep what this gives, as cache does, for the pool table the engine plays by as it is asked: see staff_limit."""
+    kept = cache(lambda table, *given: call(*given))
+    return lambda *given: kept((run.measured(), run.ENGINE), *given)
+
+
+def staff_limit(patch, **limits: bool) -> None:
+    """Have data/pools.toml say of these resources whether they limit, and nothing of any other, until the patch is
+    undone. Given none, every resource limits: staff then hold casualties back, and runs lock. It changes nothing while no
+    row there says limits = false (ruling R18). The plan's key covers what the engine plays by, so no run is taken for
+    one played otherwise."""
+    rows, scale = contract.pool_rows()
+    rows = [{k: v for k, v in row.items() if k != "limits"} for row in rows]
+    rows = [row | {"limits": limits[row["name"]]} if row["name"] in limits else row for row in rows]
+    patch.setattr(contract, "pool_rows", lambda *given: (deepcopy(rows), scale))
 
 
 def plays(case: str) -> bool:
@@ -21,13 +39,60 @@ def plays(case: str) -> bool:
         return False
 
 
+def staff_measured(patch, **limits: bool) -> None:
+    """Have the table say this of staff, whether or not the engine reads it yet, and l1, the facility with one nurse, be
+    played as it is where she is measured: its run is then that of s0_110_two_bays, which differs from it in a second
+    nurse alone. No other run may be asked for in which a casualty waits for a nurse. What the app keeps meanwhile is
+    kept under another engine."""
+    staff_limit(patch, **limits)
+    play, two = run.play, run.load("s0_110_two_bays")["facility"]["module"][1]["staff"]
+
+    def played_so(raw: dict) -> dict:
+        as_with_two = deepcopy(raw)
+        as_with_two["facility"]["module"][1]["staff"] = two
+        return play(as_with_two) | {"input": raw}
+
+    patch.setattr(run, "ENGINE", f"played with {limits}")
+    patch.setattr(run, "play", played_so)
+
+
+def overdrawn() -> tuple[dict, dict[str, int]]:
+    """A record written by hand, and what there is: one nurse, who is 60 points, and one ambulance, for four casualties.
+    From 10 to 50 more of the nurse is drawn than there is. C and D wait for the ambulance and nothing else, each in a
+    line of its own, because they draw the nurse unlike; and as C's line empties its barrier, the last written, says
+    that it lacks nothing."""
+    c, d, admit = "package/nurse=15,vehicle=1", "package/nurse=30,vehicle=1", "admit/nurse=30"
+
+    def step(t: int, who: str, changes: list, join: str = "", take: str = "") -> dict:
+        return dict(t=t, event="step", who=who, changes=changes, join=join, take=take)
+
+    def barrier(t: int, line: str, *holder: str) -> dict:
+        lacks = [["vehicle", 1, 0, [[who, "working", 1]]] for who in holder]
+        return dict(t=t, event="barrier", line=line, missing=lacks)
+
+    events = [
+        step(0, "A", [["nurse", "working", 60], ["vehicle", "working", 1]]),
+        step(10, "B", [], join=admit), step(10, "B", [["nurse", "working", 30]], take=admit),
+        step(20, "C", [], join=c), step(20, "D", [], join=d), barrier(20, c, "A"), barrier(20, d, "A"),
+        step(40, "A", [["vehicle", "free", 0]]),
+        step(40, "C", [["nurse", "working", 15], ["vehicle", "working", 1]], take=c),
+        barrier(40, d, "C"), barrier(40, c),
+        step(50, "A", [["nurse", "free", 0]]),
+        step(60, "C", [["nurse", "free", 0], ["vehicle", "free", 0]]),
+        step(60, "D", [["nurse", "working", 30], ["vehicle", "working", 1]], take=d), barrier(60, d),
+        step(70, "B", [["nurse", "free", 0]]), step(70, "D", [["nurse", "free", 0], ["vehicle", "free", 0]])]
+    raw = run.load("01_110") | {"casualty": [dict(id=who, priority="T1", arrives_min=0) for who in "ABCD"]}
+    return dict(input=raw, until=70, events=events, state=dict(
+        status="drained", held={"nurse": {}, "vehicle": {}}, waiting=[], world="")), {"nurse": 60, "vehicle": 1}
+
+
 PINNED = sorted(p.name.removesuffix(".pin.json") for p in run.CASES.glob("*.pin.json"))
 PLAYED = [case for case in run.cases() if plays(case)]
 DESIGNS = store.DESIGNS  # where the app keeps a design; each test has another folder in its place
 LOCKED = ["l1_two_bays_one_nurse", "l2_c_at_539", "l3_c_at_540", "r_l01", "r_l02", "r_l03", "r_l04"]
 
 
-@cache
+@by_table
 def played(case: str) -> tuple[dict, dict, dict[str, int]]:
     """A case's input, the record of its run, and what its facility has."""
     raw = run.load(case)
@@ -43,10 +108,11 @@ def cut(case: str, until: int) -> tuple[dict, dict[str, int]]:
 
 def told(raw: dict) -> chain.Teller:
     """Any input, played and read as the pages read one."""
-    return chain.Teller(account.read(run.play(raw), run.capacities(raw)), words.names(run.pools(), raw["facility"]))
+    return chain.Teller(account.read(run.play(raw), run.capacities(raw), run.measured()),
+                        words.names(run.pools(), raw["facility"]))
 
 
-@cache
+@by_table
 def locked_at_once(nurses: int = 1) -> chain.Teller:
     """Two casualties treated side by side and fit to move in one minute, 300, with one nurse between them. The run
     locks in the minute in which they begin to wait, so no wait in it has any length. With two nurses nobody waits."""
@@ -88,18 +154,19 @@ def queued(record: dict) -> list[int]:
     return count
 
 
-@cache
+@by_table
 def by_hand(case: str) -> dict[str, dict]:
-    """By resource, the minutes free but wanted, waited short of it, and held by a casualty, counted one minute at a
-    time from the events alone; and, for those free but wanted, what the casualty each unit would go to is short of: the
-    free units go round those who ask for them in the order they are served. What is off is held by nobody."""
+    """By resource, the minutes free but wanted, waited short of it, held by a casualty, and held beyond what there is,
+    counted one minute at a time from the events alone; the most held at once; and, for those free but wanted, what the
+    casualty each unit would go to is short of: the free units go round those who ask for them in the order they are
+    served. What is off is held by nobody."""
     raw, record, have = played(case)
     first = {c["id"]: c["priority"] if raw["facility"]["policy"]["queue"] == "priority_age" else ""
              for c in raw["casualty"]}
     at, holders, asks, short = defaultdict(list), {r: {} for r in have}, {}, {}
     for e in record["events"]:
         at[e["t"]].append(e)
-    count = {"wanted": Counter(), "waited": Counter(), "held": Counter()}
+    count = {"wanted": Counter(), "waited": Counter(), "held": Counter(), "short": Counter(), "peak": Counter()}
     wants = {r: Counter() for r in have}
     for minute in range(record["until"]):
         for e in at[minute]:
@@ -115,6 +182,8 @@ def by_hand(case: str) -> dict[str, dict]:
                 asks[e["who"]] = e["join"], {r: int(n) for r, n in asked.items()}, minute
         for r in have:
             left = have[r] - sum(n for _, n in holders[r].values())
+            count["short"][r] += max(0, -left)
+            left = max(0, left)
             for who in sorted(asks, key=lambda who: (first[who], asks[who][2], who)):
                 line, asked, _ = asks[who]
                 given = 0 if r in short[line] else min(left, asked.get(r, 0))
@@ -122,22 +191,24 @@ def by_hand(case: str) -> dict[str, dict]:
                 count["wanted"][r] += given
                 wants[r].update({q: given for q in short[line] if given})
             count["waited"][r] += sum(r in short[line] for line, *_ in asks.values())
-            count["held"][r] += sum(n for state, n in holders[r].values() if state != "off")
+            now = sum(n for state, n in holders[r].values() if state != "off")
+            count["held"][r] += now
+            count["peak"][r] = max(count["peak"][r], now)
     return {figure: {r: found[r] for r in have} for figure, found in count.items()} | {"wants": wants}
 
 
-@cache
+@by_table
 def reading(case: str) -> account.Reading:
     _, record, have = played(case)
-    return account.read(record, have)
+    return account.read(record, have, run.measured())
 
 
-@cache
+@by_table
 def teller(case: str) -> chain.Teller:
     return chain.Teller(reading(case), words.names(run.pools(), played(case)[0]["facility"]))
 
 
-@cache
+@by_table
 def stretches(case: str) -> dict[str, chain.Stretch]:
     return {s.id: s for s in chain.stretches(reading(case), teller(case).names)}
 

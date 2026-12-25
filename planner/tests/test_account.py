@@ -6,8 +6,10 @@ from engine.contract import digest
 from engine.readback import inspect
 import pytest
 
+from planner import run
 from planner.account import STATES, Holding, Reading, Unbalanced, account, read, runs, shares
-from planner.tests.support import LOCKED, PINNED, arriving, by_hand, cut, drawn, facing, played, queued, reading
+from planner.tests.support import (LOCKED, PINNED, arriving, by_hand, cut, drawn, facing, overdrawn, played, queued,
+                                   reading)
 
 # Ruling R26. For each case of ten casualties or more: the minute halfway from the first arrival to the last and how
 # many were waiting then, the minute of the last and how many were waiting just before it, and the minute from which
@@ -28,13 +30,15 @@ def test_every_pinned_case_is_read():
 
 @pytest.mark.parametrize("case", PINNED)
 def test_the_states_sum_to_what_the_facility_has_times_the_run(case):
-    """The identity, for every resource; and the same figures as the engine's own reader finds in the same record."""
+    """The identity, for every resource, by the pool table as it stands; and the same figures as the engine's own reader
+    finds in the same record. Only of what is measured may more be drawn than there is, and none is free then."""
     _, record, have = played(case)
     r, theirs = reading(case), inspect(record, digest(record))
     assert list(r.rows) == list(have)
     for name, row in r.rows.items():
         assert tuple(row.states) == STATES and row.have == have[name]
-        assert sum(row.states.values()) == have[name] * record["until"], name
+        assert sum(row.states.values()) - row.short == have[name] * record["until"], name
+        assert row.short >= 0 and (name in run.measured() or not row.short), name
         assert min(row.states.values()) >= 0 and 0 <= row.wanted <= row.states["free"], name
     assert {name: row.states for name, row in r.rows.items()} == theirs["totals"]
     assert sum(w.end - w.start for w in r.waits) == theirs["wait_total"]
@@ -45,7 +49,7 @@ def test_the_states_sum_to_what_the_facility_has_times_the_run(case):
 @pytest.mark.parametrize("case", PINNED)
 def test_free_but_wanted_and_waited_are_the_same_counted_a_minute_at_a_time(case):
     count = by_hand(case)
-    for figure in ("wanted", "waited", "held", "wants"):
+    for figure in ("wanted", "waited", "held", "wants", "short", "peak"):
         assert {r: getattr(row, figure) for r, row in reading(case).rows.items()} == count[figure], figure
 
 
@@ -94,6 +98,7 @@ def test_a_run_cut_short_is_read_to_the_minute_it_is_cut_at_and_no_further(until
     assert max(x.end for x in (*r.waits, *r.holdings)) == until
 
 
+@pytest.mark.usefixtures("staff_limit")
 @pytest.mark.parametrize("case", PINNED)
 def test_capacity_was_exceeded_where_more_waited_just_before_the_last_arrival_than_halfway_to_it(case):
     """Of the sixteen cases with ten casualties or more that drained, all but r_w22."""
@@ -210,6 +215,42 @@ def test_a_wait_for_what_is_free_is_refused():
     assert read(record, {"table": 1}).rows["table"].states["working"] == 20
 
 
+NURSE = frozenset({"nurse"})
+
+
+def test_what_is_measured_is_counted_beyond_what_there_is_and_is_never_free_below_nought_nor_waited_for():
+    """Of the nurse's 60 points: 60 drawn from 0, 90 from 10, 105 from 40, 45 from 50, and 60 from 60 to 70."""
+    r = read(*overdrawn(), NURSE)
+    nurse, vehicle = r.rows["nurse"], r.rows["vehicle"]
+    assert nurse.states == dict.fromkeys(STATES, 0) | {"working": 600 + 2700 + 1050 + 450 + 600, "free": 150}
+    assert (nurse.short, nurse.peak) == (30 * 30 + 45 * 10, 105)
+    assert sum(nurse.states.values()) - nurse.short == 60 * 70 and sum(vehicle.states.values()) == 70
+    assert [(i.free["nurse"], i.short["nurse"]) for i in r.intervals] == [
+        (0, 0), (0, 30), (0, 30), (0, 45), (15, 0), (0, 0), (60, 0)]
+    # 15 points stand free for ten minutes as D, who asked for 30, waits for the ambulance: free but wanted (ruling R23)
+    assert nurse.wants == {"vehicle": 15 * 10} and (nurse.waited, vehicle.waited, vehicle.short) == (0, 20 + 40, 0)
+    assert all(lacks == {"vehicle": (1, 0)} for i in r.intervals for lacks in map(i.lacks, i.asks))
+    cut_up(r, 15, 0, 70)
+
+
+@pytest.mark.parametrize("measured", [frozenset(), frozenset({"vehicle"})])
+def test_a_resource_that_limits_is_refused_where_more_of_it_is_drawn_than_there_is(measured):
+    with pytest.raises(Unbalanced, match="nurse, minute 10: 90 units held, and the facility has 60"):
+        read(*overdrawn(), measured)
+
+
+def test_a_thing_is_refused_beyond_what_there_is_though_staff_are_measured_and_so_is_a_wait_for_staff():
+    record, have = overdrawn()
+    record["events"][2]["changes"].append(["vehicle", "working", 1])
+    with pytest.raises(Unbalanced, match="vehicle, minute 10: 2 units held, and the facility has 1"):
+        read(record, have, NURSE)
+    record, have = overdrawn()
+    held = [[who, "working", units] for who, units in (("A", 60), ("B", 30))]
+    record["events"][5]["missing"].append(["nurse", 15, 0, held])  # which the engine says of nothing that is measured
+    with pytest.raises(Unbalanced, match="minute 20: the record does not say truly"):
+        read(record, have, NURSE)
+
+
 def test_a_facility_that_is_not_the_run_s_own_gives_no_account():
     _, record, have = played("01_110")
     for other in ({**have, "bay": 2}, {**have, "table": 0}):
@@ -245,7 +286,9 @@ def cut_up(r: Reading, length: int, start: int, end: int) -> None:
     for one in found:
         minutes = range(one.start, one.end)
         for q, have in r.have.items():
-            assert sum(one.minutes[q][state] for state in STATES) == have * len(minutes)
+            beyond = sum(i.short[q] * (min(i.end, one.end) - max(i.start, one.start))
+                         for i in r.over(one.start, one.end))
+            assert sum(one.minutes[q][state] for state in STATES) == have * len(minutes) + beyond
             assert 0 <= one.minutes[q]["wanted"] <= one.minutes[q]["free"]
         for p in {*r.priority.values()}:
             theirs = [w for w in r.waits if r.priority[w.who] == p]
@@ -268,6 +311,7 @@ def test_a_run_cut_into_intervals_loses_nothing(case):
     cut_up(r, 35, r.end // 3, 2 * r.end // 3)
 
 
+@pytest.mark.usefixtures("staff_limit")
 def test_a_day_s_stream_cut_into_intervals_loses_nothing_and_counts_those_who_begin_to_wait_as_it_locks():
     raw = facing(*drawn(1, 25, 2), case="l1_two_bays_one_nurse")
     r = raw.reading

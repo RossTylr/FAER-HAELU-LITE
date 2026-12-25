@@ -7,7 +7,7 @@ written, so a new resource, a new request or a new figure is never hidden, and n
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from numbers import Integral
 import re
@@ -39,6 +39,13 @@ SETTINGS = {
     "nonvent_packaging_points": "nurse points drawn while a casualty who is not ventilated is packaged: {}, or what "
                                 "its care draws where that is more",
 }
+# What is said instead, where any staff are measured and no request waits for them (ruling R18), of the settings that
+# speak of waiting for all that is asked for; and of the figure of a laydown that does.
+UNWAITED = {
+    "admission": {name: f"admission after surgery asks for {what}" for name, what in CHOICES.items()},
+    "send_on_when_fit": {True: "a casualty is packaged to leave once it is fit to move and what that waits for is free"},
+}
+ASKED = {"admission": "admission after surgery asks for"}
 # The kinds of place, and the level of care each kind gives. A level of care says which place a casualty needs after
 # surgery; its priority says who goes first and is another thing.
 KINDS = {"theatre": "theatre", "critical_care": "critical care place"}
@@ -139,10 +146,10 @@ def listed(things: Iterable[str]) -> str:
     return f"{', '.join(most)} and {last}" if most else last
 
 
-def figure(field: str, scale: int = 1) -> str:
-    """What a figure of a laydown is called, by its field within its part; the last part of the field as written if
-    there is no word for it."""
-    known = FIGURES.get(field)
+def figure(field: str, scale: int = 1, measured: Collection[str] = ()) -> str:
+    """What a figure of a laydown is called, by its field within its part, and by what staff are measured, if any; the
+    last part of the field as written if there is no word for it."""
+    known = (FIGURES | ASKED if measured else FIGURES).get(field)
     return known.format(scale=scale) if known else field.rpartition(".")[2]
 
 
@@ -236,7 +243,8 @@ def still(cut: bool) -> str:
     return "still so at the last minute read" if cut else "still so at the end"
 
 
-def setting(name: str, value: object) -> str:
-    """One setting of the facility's policy in words, or as the facility file writes it if there are none for it."""
-    known = SETTINGS.get(name, {})
+def setting(name: str, value: object, measured: Collection[str] = ()) -> str:
+    """One setting of the facility's policy in words, by what staff are measured, if any; or as the facility file writes
+    it if there are none for it."""
+    known = (SETTINGS | UNWAITED if measured else SETTINGS).get(name, {})
     return known.format(value) if isinstance(known, str) else known.get(value, f"{name} = {value}")

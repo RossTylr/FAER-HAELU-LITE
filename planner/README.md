@@ -38,8 +38,8 @@ recommendation. If the files are not there, the app opens on the hand case `01_1
 ended. Below that are the lanes: a row for each unit of each place and thing, coloured and patterned by what it was
 doing, with the casualties who waited above them. Click a block or a wait, or choose a stretch from the list, and
 the page sets out the chain behind it: what was full and who held it, what stood idle because of it, and who
-waited. Under the chart is the account, where the minutes of every resource add up to what the facility has of it
-times the length of the run.
+waited. Under the chart is the account, where the minutes of every resource, less any that were drawn of staff
+beyond those present, add up to what the facility has of it times the length of the run.
 
 A run with too much in it for that, such as a few days of casualties, is drawn by its shares. Time is cut into
 equal intervals. In each, a lane is filled from its foot with how the minutes of its units were spent, and above
@@ -84,10 +84,14 @@ A lane is a pool and not a particular bed. The record says how many bays are hel
 
 ## What to bear in mind
 
-Staff can still hold a casualty back in the engine as it stands, and a facility with few staff can lock. The plan
-is that staff will be measured and never limiting, but that is not built. A facility is one theatre, one critical
-care module and one kind of platform for now; there is no ward and no resuscitation. Durations and needs are
-planning placeholders, and a type of casualty is only a label on a row of them.
+Whether staff can hold a casualty back is set in `data/pools.toml`, a row to each kind of them, and the pages say
+which it is. A kind whose row says `limits = false` is measured: it is drawn whether present or not, nobody waits
+for it, and Read shows what was drawn beyond those present. Any other kind limits: a casualty waits until enough of
+them are free, and a facility with few of them can lock.
+
+A facility is one theatre, one critical care module and one kind of platform for now; there is no ward and no
+resuscitation. Durations and needs are planning placeholders, and a type of casualty is only a label on a row of
+them.
 
 ## Where your work is kept
 
