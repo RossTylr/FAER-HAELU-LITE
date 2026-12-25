@@ -263,3 +263,33 @@ R25. Step down, never step up. Where a facility has a ward, a casualty needing w
 - State is shown by fill and pattern together, never by colour alone. Lanes are pools, not individual beds, and the
   page says so. Staff are drawn as load against those present, not as lanes.
 
+## Rulings of 25 December 2026, after the five reviews
+
+The reviews are in `design/reviews/`. They bound what may be claimed. Only what is written here or in `turns.toml` is
+work.
+
+R26. (Provisional, adopted from the design paper so that the app can stop saying something untrue; the owner may
+   revise it.) "Capacity exceeded" is said of a run when more casualties are waiting at the last arrival than were
+   waiting at the midpoint of the arrivals. The run is then marked exceeded from the last minute at which nobody was
+   waiting, the status line says so in place of "run complete", and figures after that minute are labelled as a queue
+   that only grows. It is never said of a list of fewer than ten casualties; such a list is called too short to
+   judge. Worked out from the record, outside the engine. Until a page can show it, no page says that the model
+   "shows that capacity is exceeded".
+R27. (Provisional.) The line ceiling (HC-10) and the naming rule (HC-1) are the engine's and do not cover
+   `planner/`. The app's own limits are in "The planner app" above; in addition no function there is over 40 lines.
+R28. What a chain shows belongs to the casualty it is drawn for: the units "free and unusable" in a chain are those
+   that casualty asked for. A figure for every waiting casualty together is a different figure and is labelled as one.
+R29. A run that locks or is cut short is compared only up to its own last minute. Compare never reads one design's
+   resources past the end of that design's run, and never calls a cut-short run "ended".
+
+### Debt the reviews found (not work until a turn names it)
+
+- HC-1 is not met in `engine/contract.py` and `engine/laws.py` (planner names in code). The laws turn L1 removes the
+  second file; the first is closed by the turns that open the facility to any module kinds.
+- A pool can be given back at one step only, and a holding cannot be lowered part-way. Both will be met by a ward
+  with step-down and are fixed in that turn, with its hand case.
+- Equal priority is meant to fall to time of asking (HC-12); no signed case tells that from order of id. No signed
+  row shows a resource as blocked. Both are closed by hand cases the owner signs.
+- The pin-moving states added on 24 December (MOVED, REPINNED, AHEAD) are too loose, and gate E6 has never been
+  armed. The kit is to be cut back, on the owner's word, not grown.
+

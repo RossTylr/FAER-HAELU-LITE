@@ -246,6 +246,35 @@ title = "Planner app: compare"
 mechanism = "Slice 4, to the Compare screen. Two or three designs played against the same casualty list, which the app enforces; what differs between the designs; lanes on one time axis; a difference account in unit-minutes on a common window; three plain facts. Minutes are compared, not shares. The page states differences and prefers no design. No engine change."
 rule = "identical"
 
+# ---- After the five reviews (owner, 25 December). design/reviews/ is the evidence; AGENTS.md R26 to R29 the rulings.
+
+[[turn]]
+id = "A5"
+title = "Planner app: say only what is true of a run"
+mechanism = "Rulings R26 and R29, and design/reviews/app-in-use.md findings 1, 4 and 5 with app-code.md findings 2 and 6. The sentence that the model shows capacity is exceeded goes from every page. A run's status is worked out from its record: complete, locked, cut short, too short to judge, or capacity exceeded from a named minute (R26), with figures after that minute labelled. Compare reads each design only to its own last minute and never calls a cut-short run ended. Wait figures on the chart carry the no-time-standard sentence beside them. Tests fail if any of these is undone. Nothing outside planner/ changes."
+rule = "identical"
+
+[[turn]]
+id = "A6"
+title = "Planner app: the chain and the small faults"
+mechanism = "Ruling R28 and design/reviews/app-code.md findings 1, 5 and 7 with app-in-use.md findings 6 and 7. A chain's free-and-unusable figure is the shown casualty's own (r_l03: 479, not 710); any figure for all waiting casualties is labelled as that. Compare tells apart two designs that swap resource names. A figure typed with a fraction, or too large, is refused in words, not cut. The draw form follows rows added by hand at once, and opening a saved list never replaces a draw specification without saying so. Labels on patterned fills stay readable, also after a click. Each has a test that fails without it. Nothing outside planner/ changes."
+rule = "identical"
+
+[[turn]]
+id = "A7"
+title = "Planner app: a day's stream is readable"
+mechanism = "design/reviews/app-in-use.md finding 2 and app-code.md finding 3. Read stays usable for 300 casualties over several days: waiting casualties are summarised by priority over time above the lanes, with single waits shown only for a chosen stretch; resource lanes stay legible at any run length (zoom to a stretch, or a share per interval when blocks are too fine to draw); the account, chains and facts are cached with the run, so the page appears in under 3 seconds for 220 casualties on the test machine and a chain in under a quarter of a second. Small cases look as they do now. Tests hold the timings loosely and the figures exactly. Nothing outside planner/ changes."
+rule = "identical"
+
+[[turn]]
+id = "L1"
+title = "The laws hold general rules only"
+mechanism = "Ruling R21. engine/laws.py is removed. engine/readback.py holds the general rules as it replays the record: nothing held twice, every hold released by its holder, no pool overdrawn, queue order kept, every due item on its minute, no request that could be met left waiting, every barrier with its true cause, a drained record with nothing left held. What a step asks for and holds, and the leaving record, are held by the pins and the hand cases. No pin moves. The engine ends at 1,160 code lines or fewer (it is 1,234). scripts/selfcheck.py already allows for the file's absence. design/prototype/ shows one way; design/reviews/engine.md lists the planted faults the reader must still refuse (its m11, m12, m26)."
+rule = "identical"
+needs_engine = true
+files = ["engine/readback.py", "engine/engine.py", "engine/flow.py", "engine/contract.py", "engine/case.py", "engine/__main__.py"]
+gone = ["check_action"]
+
 # ---- Parked by the owner on 24 December, no date: T06, T07 and the rules of care behind case 02.
 
 [[turn]]

@@ -1,0 +1,238 @@
+diff -ruN -x __pycache__ -x routes w/engine/laws.py wb/engine/laws.py
+--- w/engine/laws.py	2026-12-24 15:50:25.876270038 +0000
++++ wb/engine/laws.py	1970-01-01 01:00:00.000000000 +0100
+@@ -1,134 +0,0 @@
+-"""Check a recorded transition against a separate bill of required end states.
+-
+-No imports of the dispatch, action, allocation or calendar implementation.
+-"""
+-
+-from __future__ import annotations
+-from .contract import Person, Plan, require, schema, number
+-
+-
+-def classify(j: Person, w: Plan) -> tuple[int, int, int]:
+-    return (
+-        w.nursing[2 if j.vent else int(bool(j.critical))],
+-        w.medical[0] if j.vent else 0,
+-        w.medical[1] if j.vent else 0,
+-    )
+-
+-
+-def request(step: str, j: Person, w: Plan) -> tuple[str, dict]:
+-    n, doc, pk = classify(j, w)
+-    if step == "entry":
+-        code = "operate"
+-        bill = dict(table=1, team=1, bay=1, vent=int(j.vent))
+-    elif step == "finished":
+-        code = "admit"
+-        bill = dict(nurse=n, doctor=doc)
+-        if w.admission == "packaging_margin":
+-            bill.update(nurse=n if j.vent else max(n, w.pack_points), doctor=pk)
+-    else:
+-        code = "package"
+-        bill = dict(vehicle=1, nurse=0 if j.vent else max(0, w.pack_points - n), doctor=pk - doc)
+-    bill = {k: v for k, v in sorted(bill.items()) if v}
+-    return code + "/" + ",".join(f"{k}={n}" for k, n in bill.items()), bill
+-
+-
+-def holds(pool: str, mode: str = "working", n: int = 1) -> tuple[str, list]:
+-    """What one resource must be doing once the event is taken: its mode and how many (none, once let go)."""
+-    return pool, [mode, n if mode != "free" else 0]
+-
+-
+-def fleet(a: str, e: dict, w: Plan) -> tuple[list, list]:
+-    """The fleet's own events: it stands off as a whole, and comes back once its time is up."""
+-    require(a in ("closed", "available") and e["who"] == "@fleet", "Unexpected owner")
+-    ends = [holds("vehicle", "off" if a == "closed" else "free", dict(w.capacities)["vehicle"])]
+-    return ends, [(w.ready, "available")] if a == "closed" else []
+-
+-
+-def starting(e: dict, j: Person, w: Plan) -> tuple[list, list]:
+-    """The service begins: it is at work, and where the patient goes next is kept for them."""
+-    ends = [holds("team"), holds("table"), holds("bay", "reserved"), holds("vent", "reserved") if j.vent else None]
+-    return ends, [(j.surgery, "finished")]
+-
+-
+-def done(e: dict, j: Person, w: Plan) -> tuple[list, list]:
+-    """The service is over: what it used waits until the patient is taken on."""
+-    return [holds("team", "blocked"), holds("table", "blocked"), holds("vent") if j.vent else None], []
+-
+-
+-def moving_in(e: dict, j: Person, w: Plan) -> tuple[list, list]:
+-    """The patient moves on into what was kept for them, with the points their care needs; the service turns round."""
+-    n, d, _ = classify(j, w)
+-    ends = [holds("table", "turnaround"), holds("team", "free"), holds("bay"), holds("nurse", n=n),
+-            holds("doctor", n=d) if d else None]
+-    return ends, [(w.table_reset, "table_ready"), (w.settle, "fit")]
+-
+-
+-def may_move(e: dict, j: Person, w: Plan) -> tuple[list, list]:
+-    """The patient may now move on: where they are waits until they go."""
+-    return [holds("bay", "blocked")], []
+-
+-
+-def preparing(e: dict, j: Person, w: Plan) -> tuple[list, list]:
+-    """The patient is prepared to go on: their transport is kept for them, with the points to prepare them."""
+-    n, _, pk = classify(j, w)
+-    ends = [holds("vehicle", "reserved"), holds("bay"), holds("nurse", n=n if j.vent else max(n, w.pack_points))]
+-    return ends + [holds("doctor", n=pk) if pk else None], [(j.pack, "handover")]
+-
+-
+-def handing_on(e: dict, j: Person, w: Plan) -> tuple[list, list]:
+-    """The patient is prepared: the points fall back to what their care needs until they go."""
+-    n, d, _ = classify(j, w)
+-    return [holds("nurse", n=n), holds("doctor", n=d) if d else None], [(j.handover, "exit")]
+-
+-
+-def leaving(e: dict, j: Person, w: Plan) -> tuple[list, list]:
+-    """The patient goes in their transport: what was used here turns round or is let go; the record is checked."""
+-    ends = [holds("vehicle"), holds("bay", "turnaround"), holds("nurse", "free")]
+-    if j.vent:
+-        ends += [holds("vent", "free"), holds("doctor", "free")]
+-    onward(e["onward"], j, w)
+-    return ends, [(w.bay_reset, "bay_ready"), (w.trip, "returned")]
+-
+-
+-def onward(r: dict, j: Person, w: Plan) -> None:
+-    """The leaving record: how the patient travels and the care still to come, the care given here taken off."""
+-    schema(r, "critical ward class repeat_after_care", "onward")
+-    for field in ("critical", "ward"):
+-        number(r[field], field, 0)
+-    if r["repeat_after_care"] is not None:
+-        number(r["repeat_after_care"], "repeat")
+-    require(
+-        r["class"] == ("critical_care" if j.critical else "stretcher")
+-        and r["critical"] + w.settle * bool(j.critical) == j.critical
+-        and r["ward"] + w.settle * (not j.critical) == j.ward
+-        and r["repeat_after_care"] == (None if j.repeat is None else j.repeat - w.settle),
+-        "Onward needs differ",
+-    )
+-
+-
+-# the event that lets each resource go once its time is up, and the resource it lets go
+-FREED = {"table_ready": "table", "returned": "vehicle", "bay_ready": "bay"}
+-
+-
+-def freed(e: dict, j: Person, w: Plan) -> tuple[list, list]:
+-    """Each resource that turned round or went away is let go once its time is up."""
+-    return [holds(FREED[e["event"]], "free")], []
+-
+-
+-# the law of each event of a patient, by the event's name in the record; on arrival nothing is used
+-LAWS = {"operate": starting, "finished": done, "admit": moving_in, "fit": may_move, "package": preparing,
+-        "handover": handing_on, "exit": leaving, **dict.fromkeys(FREED, freed)}
+-
+-
+-def check_action(e: dict, j: Person | None, w: Plan) -> list[tuple[int, str]]:
+-    """Assert exact changes and list future obligations incurred by the record."""
+-    a = e["event"]
+-    if j is None:
+-        ends, due = fleet(a, e, w)
+-    else:
+-        require(a in LAWS or a == "entry", "Unknown event")
+-        ends, due = LAWS[a](e, j, w) if a in LAWS else ([], [])
+-    expected = dict(end for end in ends if end is not None)
+-    actual = {pool: [mode, qty] for pool, mode, qty in e["changes"]}
+-    require(len(actual) == len(e["changes"]) and actual == expected, f"Resource contract at {a}")
+-    return due
+diff -ruN -x __pycache__ -x routes w/engine/readback.py wb/engine/readback.py
+--- w/engine/readback.py	2026-12-24 15:50:25.876282113 +0000
++++ wb/engine/readback.py	2026-12-24 15:54:48.731316562 +0000
+@@ -13,7 +13,6 @@
+ from itertools import groupby
+ from pathlib import Path
+ from .contract import Person, Plan, label, read, require, resolve, digest, number, loads, schema, encode
+-from .laws import request, check_action
+ 
+ ROUTE = Path(__file__).resolve().parent.parent / "data" / "route.toml"
+ 
+@@ -24,9 +23,9 @@
+ 
+     first: str  # the step each casualty starts at, at the minute the case says it arrives
+     last: str  # the step at which each casualty leaves; its record carries the leaving record
+-    asks: frozenset[str]  # the steps after which the casualty joins a request
+-    granted: frozenset[str]  # the steps a granted request starts, each named as its request is
++    asks: dict[str, str]  # by step after which the casualty joins a request, the request, which names the step it starts
+     late: tuple[tuple[str, str, tuple[str, str]], ...]  # (step, holder, figure) for each pool that opens late
++    timers: dict[str, list]  # by step, each timer it starts: (whose figure, which figure, the step it starts)
+ 
+ 
+ def pair(value: object, what: str) -> tuple[str, str]:
+@@ -49,7 +48,10 @@
+         (label(r.get("step"), "step"), label(r.get("holder"), "holder"), pair(r.get("after"), "after")) for r in opens
+     )
+     begin, end = label(first[0].get("name"), "step"), label(last[0].get("name"), "step")
+-    return Roles(begin, end, frozenset(asks), frozenset(asks.values()), shut)
++    timers = {s["name"]: [(*pair(x.get("after"), "after"), x.get("then")) for x in s.get("timer", [])] for s in steps}
++    timers.update({r["step"]: [(*pair(r["after"], "after"), r.get("then"))] for r in opens})
++    timers.update({r["then"]: [] for r in opens})
++    return Roles(begin, end, asks, shut, timers)
+ 
+ 
+ def figure(plan: Plan, j: Person | None, whose: str, which: str) -> int:
+@@ -83,8 +85,9 @@
+ 
+ def change(holdings: Holdings, pid: str, t: int, changes: list) -> None:
+     """Each change an event writes: what pid had is written up to t and given back, and what it now has is taken."""
++    require(len({key for key, _, _ in changes}) == len(changes), "Resource named twice in one event")
+     for key, mode, n in changes:
+-        number(n, key, 0)
++        require(key in holdings.owners and (n == 0) == (mode == "free"), "Unknown resource or units of nought")
+         old = holdings.owners[key].get(pid)
+         if old == [mode, n]:
+             continue
+@@ -137,10 +140,13 @@
+     return [(w[0], k) for k, w in queues.lines.items() if w and all(spare[r] >= n for r, n in queues.bills[k].items())]
+ 
+ 
+-def join(queues: Queues, e: dict, j: Person, plan: Plan, t: int) -> None:
+-    """The patient joins the line the event asks for, ranked as the plan orders lines, and by the minute of asking."""
+-    line, bill = request(e["event"], j, plan)
+-    require(line == e["join"], "Wrong queue")
++def join(queues: Queues, e: dict, j: Person, plan: Plan, t: int, ask: str) -> None:
++    """The patient joins the line the event asks for, ranked as the plan orders lines, and by the minute of asking.
++    The line says what it costs: the request the route gives the step, then each resource and its units."""
++    line = e["join"]
++    name, _, cost = label(line, "line").partition("/")
++    bill = {k: int(n) for k, _, n in (item.partition("=") for item in cost.split(",") if item)}
++    require(name == ask and all(k in dict(plan.capacities) and n > 0 for k, n in bill.items()), "Wrong queue")
+     queues.bills[line] = bill
+     rank = 0 if plan.queue == "age" else j.priority
+     heappush(queues.lines[line], (rank, t, e["who"], line.split("/")[0]))
+@@ -248,14 +254,15 @@
+     what, route = e["event"], r.route
+     schema(e, "seq t event changes join take who" + (" onward" if what == route.last else ""), "action")
+     pid, j = e["who"], r.jobs.get(e["who"])
+-    if what in route.granted:
++    require(what in route.timers, "Unknown event")
++    if what in route.asks.values():
+         require(not r.opening and (not r.due or r.due[0][0] > t), "Dispatch before due items")
+         grant(r.queues, r.holdings, e, t)
+     else:
+         expect = r.opening.pop(0) if r.opening else heappop(r.due) if r.due else None
+         require(e["take"] == "" and expect == (t, what, pid), "Missing or mistimed event")
+-    for delay, obligation in check_action(e, j, r.plan):
+-        heappush(r.due, (t + delay, obligation, pid))
++    for whose, which, then in route.timers[what]:
++        heappush(r.due, (t + figure(r.plan, j, whose, which), then, pid))
+     if j is not None:
+         if what == route.first:
+             r.people[pid] = {"times": {}}
+@@ -264,7 +271,7 @@
+             r.people[pid]["onward"] = e["onward"]
+     change(r.holdings, pid, t, e["changes"])
+     if what in route.asks:
+-        join(r.queues, e, j, r.plan, t)
++        join(r.queues, e, j, r.plan, t, route.asks[what])
+     else:
+         require(e["join"] == "", "Unexpected queue")
+ 
+@@ -283,6 +290,7 @@
+     active = sum(r.route.last not in p["times"] for p in r.people.values())
+     require(len(r.people) == active + exited == sum(j.entry <= until for j in r.jobs.values()), "Person balance")
+     status = "pending" if r.due else "locked" if pending else "drained"
++    require(status != "drained" or not any(r.holdings.owners.values()), "A holding is never released")
+     state = dict(schema=1, world=r.plan.key(), time=until, seq=r.seq, held=r.holdings.owners, waiting=sorted(pending),
+                  blocked=r.queues.causes, due=[list(d) for d in sorted(r.due)], status=status)
+     report = dict(until=until, status=status, entered=len(r.people), exited=exited, inside=active, totals=totals,
