@@ -1,0 +1,118 @@
+# DRAFT for the owner, 25 December 2026 (owner instruction 10, S1b). Not signed: every block below is commented out.
+# To sign it, put these three blocks in cases/01_110.toml in place of the three that stand there, and take the "# " off.
+#
+# HAELU-lite hand case 01: cases/01_110.toml, all three casualties, with what each leaves with.
+#
+# Derived by hand from the figures in cases/01_110.toml and the rules in data/route.toml, data/pools.toml and
+# data/assumptions.toml (ward_nurse_points = 30, nonvent_packaging_points = 60, admission = "coverage", ready_min = 0),
+# before the engine was run for this draft. It is not wholly independent: the minutes of this case stand in
+# design/reviews/engine.md, and the app opens on it, and both had been seen.
+#
+# The facility gives 1 table, 1 team, 1 bay, 1 ventilator, 60 nurse points, 60 doctor points and 2 ambulances, all from
+# minute 0. An operation asks for the table, the team and a bay together, and for the ventilator if the casualty will
+# need it. What each casualty draws:
+#   A, ventilated:                      cover nurse 60 / 1 = 60, doctor 60 / 4 = 15, the ventilator;
+#                                       packaging nurse 60, doctor 60 / 2 = 30
+#   C, critical care, not ventilated:   cover nurse 60 / 2 = 30; packaging the larger of 30 and 60, which is 60
+#   B, ward, the bay standing in:       cover nurse 30; packaging the larger of 30 and 60, which is 60
+#
+#   0      A (T1) arrives; everything is free. A is operated on from 0 to 150, with the bay and the ventilator reserved.
+#   30     B (T2) asks to operate. 60: C (T1) asks. The table, the team and the bay are A's: both wait.
+#   150    A's surgery is over. A asks for nurse 60 and doctor 15, all free, and is in the bay at once. The table is in
+#          turnaround to 180.
+#   180    The table and the team are free, but the bay is A's: B and C wait on.
+#   390    A is fit to move (150 + 240) and asks for an ambulance and 15 more doctor points: all free. A is packaged to
+#          435 (45 minutes), handed over to 450, and leaves. The bay is not blocked: A was given what it asked for in the
+#          minute it asked.
+#   450    The bay is in turnaround to 480. A's ambulance is away to 630.
+#   480    The bay is free with two waiting. Priority first: C (T1, asked at 60) goes before B (T2, asked at 30). C is
+#          operated on from 480 to 630.
+#   630    C is in the bay (nurse 30). The table is in turnaround to 660.
+#   870    C is fit to move (630 + 240) and asks for an ambulance (both are here) and 30 more nurse points (30 are free).
+#          C is packaged to 885 (15 minutes), handed over to 900, and leaves. The bay is in turnaround to 930; C's
+#          ambulance is away to 1080.
+#   930    The bay is free. B is operated on from 930 to 990, and is in the bay from 990 (nurse 30). The table is in
+#          turnaround to 1020.
+#   1230   B is fit to move (990 + 240), packaged to 1245, handed over to 1260, and leaves by a stretcher place. The bay
+#          is in turnaround to 1290.
+#   1440   B's ambulance is back: the last event.
+#   Waits: C 420 (60 to 480) and B 900 (30 to 930), both to operate; 1320 in all. Nobody waits for anything else.
+#
+# What each leaves with, by data/route.toml's [[leave]] rows: the care still needed, less the 240 minutes of settling
+# (fit_to_move_min) from the level of care the casualty was placed for.
+#   A  critical care 5760 - 240 = 5520; ward 8640; return to theatre due after 1440 - 240 = 1200 more minutes of care;
+#      travels in a critical care place
+#   C  critical care 5760 - 240 = 5520; ward 8640; no return to theatre; travels in a critical care place
+#   B  no critical care; ward 4320 - 240 = 4080; no return to theatre; travels in a stretcher place
+# These are today's figures. Ruling R19 (care received counts from admission until the patient leaves) is not built. Once
+# it is, A was in the bay 300 minutes, C 270 and B 270, and what each leaves with is A 5460, 8640 and 1140; C 5490 and
+# 8640; B 4050.
+#
+# ---------------------------------------------------------------- the draft
+# [[expected]]
+# casualty = "A"
+# complete = true
+# rows = [
+#   ["table",                         1,    0,  150, "working"],
+#   ["surgical_team",                 1,    0,  150, "working"],
+#   ["itu bay",                       1,    0,  150, "reserved"],
+#   ["ventilator",                    1,    0,  150, "reserved"],
+#   ["table",                         1,  150,  180, "turnaround"],
+#   ["itu bay",                       1,  150,  450, "working"],
+#   ["ventilator",                    1,  150,  450, "working"],
+#   ["nurse points",                 60,  150,  450, "working"],
+#   ["doctor points",                15,  150,  390, "working"],
+#   ["doctor points",                30,  390,  435, "working"],
+#   ["doctor points",                15,  435,  450, "working"],
+#   ["platform critical care place",  1,  390,  450, "reserved"],
+#   ["platform critical care place",  1,  450,  630, "working"],
+#   ["itu bay",                       1,  450,  480, "turnaround"],
+# ]
+# state = [[0, "arrives; operated on at once"], [150, "in the bay; ventilated"], [390, "fit to move; packaged"], [435, "handed over"], [450, "leaves"]]
+# leaves_with = { class = "critical_care", critical = 5520, ward = 8640, repeat_after_care = 1200 }
+#
+# [[expected]]
+# casualty = "C"
+# complete = true
+# rows = [
+#   ["table",                         1,  480,  630, "working"],
+#   ["surgical_team",                 1,  480,  630, "working"],
+#   ["itu bay",                       1,  480,  630, "reserved"],
+#   ["table",                         1,  630,  660, "turnaround"],
+#   ["itu bay",                       1,  630,  900, "working"],
+#   ["nurse points",                 30,  630,  870, "working"],
+#   ["nurse points",                 60,  870,  885, "working"],
+#   ["nurse points",                 30,  885,  900, "working"],
+#   ["platform critical care place",  1,  870,  900, "reserved"],
+#   ["platform critical care place",  1,  900, 1080, "working"],
+#   ["itu bay",                       1,  900,  930, "turnaround"],
+# ]
+# state = [[60, "arrives; waits"], [480, "operated on"], [630, "in the bay"], [870, "fit to move; packaged"], [885, "handed over"], [900, "leaves"]]
+# leaves_with = { class = "critical_care", critical = 5520, ward = 8640 }
+#
+# [[expected]]
+# casualty = "B"
+# complete = true
+# rows = [
+#   ["table",                         1,  930,  990, "working"],
+#   ["surgical_team",                 1,  930,  990, "working"],
+#   ["itu bay",                       1,  930,  990, "reserved"],
+#   ["table",                         1,  990, 1020, "turnaround"],
+#   ["itu bay",                       1,  990, 1260, "working"],
+#   ["nurse points",                 30,  990, 1230, "working"],
+#   ["nurse points",                 60, 1230, 1245, "working"],
+#   ["nurse points",                 30, 1245, 1260, "working"],
+#   ["platform stretcher place",      1, 1230, 1260, "reserved"],
+#   ["platform stretcher place",      1, 1260, 1440, "working"],
+#   ["itu bay",                       1, 1260, 1290, "turnaround"],
+# ]
+# state = [[30, "arrives; waits"], [930, "operated on"], [990, "in the bay"], [1230, "fit to move; packaged"], [1245, "handed over"], [1260, "leaves"]]
+# leaves_with = { class = "stretcher", critical = 0, ward = 4080 }
+#
+# ======== WHAT THE ENGINE DID. Added after the engine was run; nothing above this line was changed after it was.
+# Run on 25 December 2026 on the engine as it stands at commit 860d7fc, 1,234 code lines. The rows are read from its record by scripts/journal.py.
+#   A   rows 1 to 14 agree; leaves_with agrees in all four fields
+#   C   rows 1 to 11 agree; leaves_with agrees in all three fields
+#   B   rows 1 to 11 agree; leaves_with agrees in all three fields
+# 36 rows agree of 36 drafted. The engine writes no other row for any of the three, and a step of the casualty at every
+# minute the states give. It ends at 1440, and the waits are C 420 and B 900, as derived.
