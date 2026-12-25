@@ -269,6 +269,11 @@ class Reading:
         return self.record["state"]["status"]
 
     @property
+    def cut(self) -> bool:
+        """Whether the run was cut short, and went on past the last minute it is read to."""
+        return self.status == "pending"
+
+    @property
     def end(self) -> int:
         """The run's last minute: when it drained or locked, or, for one cut short, when it was cut."""
         return self.record["until"]

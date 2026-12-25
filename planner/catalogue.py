@@ -9,14 +9,18 @@ words.py has no other for it. The policy is in neither table, so what may be set
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import dataclass, field
 from itertools import pairwise
+from math import isfinite
+import re
 
 from planner import words
 from planner.design import Path, at, differs
 from planner.tomlio import same
 
-BIGGEST = 2**53 - 1  # the largest whole number a browser keeps exact, and so the largest a box takes
+THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")  # the comma of 1,440, and not that of 1,5
+BIGGEST = 10**9  # the greatest figure a box or a cell takes: the last minute the engine plays to (engine/case.py, FAR)
 # The settings of the policy a planner may change, and for a choice the values the engine plays. Every other setting is
 # told in words: the engine plays one value of it, or, for who goes first, the owner has ruled (HC-12).
 POLICY = {"fit_to_move_min": (), "admission": ("coverage", "packaging_margin"), "ward_nurse_points": (),
@@ -48,7 +52,7 @@ class Box:
     @property
     def takes(self) -> str:
         """What a box holds, in words."""
-        return {"number": f"a whole number from 0 to {BIGGEST}", "text": "one line of text"}.get(
+        return {"number": f"a whole number from 0 to {words.number(BIGGEST)}", "text": "one line of text"}.get(
             self.kind, f"one of these: {'; '.join(self.choices)}")
 
     def written(self, value: object) -> str:
@@ -109,9 +113,8 @@ class Catalogue:
         boxes = {box.path: (part, box) for one in reversed(alike) for part in self.parts(one) for box in part.boxes
                  if box.path[-1] != "name"}
         paths = dict.fromkeys(d.path for other in alike[1:] for d in differs(alike[0], other) if d.path[-1] != "name")
-        each = {kind: dict.fromkeys(part.name for one in alike for part in self.parts(one) if part.kind == kind)
-                for kind in {part.kind for part, _ in boxes.values()}}
-        called, out = words.told_apart({kind: " or ".join(found) for kind, found in each.items()}, words.KINDS), []
+        called, out = words.together({kind: [part.name for one in alike for part in self.parts(one) if part.kind == kind]
+                                      for kind in {part.kind for part, _ in boxes.values()}}, words.KINDS), []
         for path in paths:
             part, box = boxes.get(path, (None, None))
             tell = box.written if box else words.written
@@ -182,6 +185,23 @@ class Catalogue:
         needs = {row["figure"]: casualty.get(row["field"]) for row in self.forms["need"]}
         found = [row for row in self.forms["need"] if all(bool(needs[k]) == want for k, want in row["when"].items())]
         return found[0] if len(found) == 1 else None
+
+
+def typed(value: object) -> object:
+    """What is written in a box or a cell, just as it is written: a whole number as one, whatever else is written as
+    it is, and nothing rounded or cut to what the engine takes, which is the engine's to refuse."""
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
+def read(cell: object) -> object:
+    """What is written in a cell for a figure, which a grid hands over as text: the number, by the same rule and to its
+    last digit; None for a blank; and what is no number, or has more digits than one can have, as it stands."""
+    text = "" if cell is None else str(cell).strip()
+    bare = THOUSANDS.sub("", text)
+    with suppress(ValueError):
+        if isfinite(number := float(bare)):
+            return int(bare) if bare.lstrip("+-").isdigit() else typed(number)
+    return text or None
 
 
 def own(part: dict) -> str:

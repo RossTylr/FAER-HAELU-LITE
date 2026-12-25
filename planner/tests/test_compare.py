@@ -9,7 +9,7 @@ import re
 
 import pytest
 
-from planner import account, charts, compare, run, store, words
+from planner import account, charts, compare, design, run, store, words
 from planner.account import STATES
 from planner.compare import Line, Side
 from planner.tests.support import PLAYED, drawn, facing, locked_at_once
@@ -135,6 +135,40 @@ def test_what_did_as_much_for_other_casualties_or_differs_in_the_third_design_al
     assert compare.alike(beside(ONE, ONE, LOCKS)) == ["vent"]
 
 
+def variant(name: str, people: list[dict], changes: dict[tuple, object]) -> tuple[str, dict, dict[str, int], words.Names]:
+    """The opening case's facility with some of its figures changed, played against these casualties."""
+    facility = run.load(ONE)["facility"]
+    for path, value in changes.items():
+        facility = design.put(facility, path, value)
+    raw = run.world(name, facility, "x", people)
+    return name, run.play(raw), run.capacities(raw), words.names(run.pools(), facility)
+
+
+THEATRES = {("module", 0, "places"): 2, ("module", 0, "staff", "surgical_team"): 2}
+
+
+def test_what_ends_in_another_state_in_one_design_is_not_left_out_though_no_minute_differs():
+    """B four times, two of them at 240, in two theatres. With one nurse the run locks at 300 as D and E come to be held
+    in theatre: the teams stand blocked in that last minute, which draws no block. With three nurses they do not."""
+    one = run.load(ONE)["casualty"][1]
+    people = [one | {"id": who, "arrives_min": minute} for who, minute in zip("BCDE", (0, 0, 240, 240))]
+    sides = compare.beside([variant(f"{n} nurses", people, THEATRES | {
+        ("module", 1, "places"): 4, ("module", 1, "staff", "nurse"): n}) for n in (1, 3)])
+    assert [ending(s.reading.record)[1].get("team", 0) for s in sides] == [2, 0]
+    assert compare.alike(sides) == ["vent"]
+
+
+def test_what_two_designs_held_alike_and_had_free_but_wanted_for_other_minutes_has_its_lanes_drawn():
+    """With one theatre the ambulances do what they do with two. With two, C is fit to move beside another and waits an
+    hour for a nurse, with an ambulance free: that hour is all that differs in the ambulances' lane."""
+    bays = {("module", 1, "places"): 3, ("module", 1, "staff", "nurse"): 2, ("platform", 0, "count"): 1}
+    sides = compare.beside([variant(name, run.load(ONE)["casualty"], bays | more)
+                            for name, more in (("one", {}), ("two", THEATRES))])
+    held = [[b for b in charts.blocks(s.reading, ["vehicle"]) if b.state not in ("free", "wanted")] for s in sides]
+    assert held[0] == held[1] and [s.reading.rows["vehicle"].wanted for s in sides] == [0, 60]
+    assert "vehicle" not in compare.alike(sides)
+
+
 def test_what_no_design_has_is_not_named_as_doing_the_same():
     assert compare.alike(plenty(ventilators=0)[:1] * 2) == ["table", "team", "bay", "vehicle"]
 
@@ -178,7 +212,8 @@ def test_the_largest_of_the_others_is_the_one_with_the_most_in_any_design():
 def test_the_three_facts_of_the_reference_pair():
     first, second, third = compare.facts(beside(ONE, TWO))
     assert first == ("Table, free but wanted: 570 unit-minutes in 01_110 and 120 in s0_110_two_bays. Surgical team, free "
-                     "but wanted: 630 unit-minutes in 01_110 and 180 in s0_110_two_bays.")
+                     "but wanted: 630 unit-minutes in 01_110 and 180 in s0_110_two_bays. Free but wanted is counted for "
+                     "every waiting casualty together, each free unit once.")
     assert second == ("Casualty-minutes waited short of itu bay: 1,320 in 01_110 and 300 in s0_110_two_bays. Largest of "
                       "the others, short of table: 450 in both.")
     assert third == ("01_110 ended at minute 1,440 and s0_110_two_bays ended at minute 990. Of 3 casualties, had left: 3 "
@@ -199,9 +234,9 @@ def test_a_place_goes_by_the_planner_s_own_name_and_by_both_if_two_designs_name_
     facility = run.load(TWO)["facility"]
     facility["module"][1]["name"] = "ICU Pod"
     sides = compare.beside([one, ("two", record, have, words.names(run.pools(), facility))])
-    assert "short of itu bay or ICU Pod: 1,320 in 01_110 and 300 in two." in compare.facts(sides)[1]
+    assert "short of itu bay or ICU Pod (bay): 1,320 in 01_110 and 300 in two." in compare.facts(sides)[1]
     alone = compare.beside([("one", record, have, words.names(run.pools(), facility)), one])
-    assert compare.called(alone, "bay") == "ICU Pod or itu bay"
+    assert compare.called(alone, "bay") == "ICU Pod or itu bay (bay)"
 
 
 def pairs() -> list[tuple[str, str]]:
@@ -235,7 +270,23 @@ def test_facilities_side_by_side_are_matched_by_kind_whatever_the_order_they_are
     assert found == [("itu bay, bays", ["1", "2", "2"]), ("itu bay, nurses", ["1", "2", "1"])] and same == 20
     renamed = locks | {"module": [locks["module"][0], locks["module"][1] | {"name": "pod"}]}
     found, same = store.catalogue().beside([one, renamed])
-    assert found == [("itu bay or pod, bays", ["1", "2"])] and same == 21
+    assert found == [("itu bay or pod (critical care place), bays", ["1", "2"])] and same == 21
+
+
+def test_two_designs_that_swap_the_names_of_two_things_have_them_told_apart_by_what_each_is():
+    """One rule for both: every name a thing has, and then what it is."""
+    one, two = ({("module", 1, "name"): bay, ("platform", 0, "name"): van}
+                for bay, van in (("north", "south"), ("south", "north")))
+    people = run.load(ONE)["casualty"]
+    sides = compare.beside([variant("one", people, one), variant("two", people, two | {("module", 1, "places"): 2})])
+    assert [compare.called(sides, r) for r in ("bay", "vehicle", "vent")] == [
+        "north or south (bay)", "south or north (vehicle)", "ventilator"]
+    assert "Casualty-minutes waited short of north or south (bay): 1,320 in one" in compare.facts(sides)[1]
+    found, _ = store.catalogue().beside([s.reading.record["input"]["facility"] for s in sides])
+    assert found == [("north or south (critical care place), bays", ["1", "2"])]
+    apart = store.catalogue().beside([one_["facility"] | {"platform": [one_["facility"]["platform"][0] | {"count": n}]}
+                                      for n, one_ in enumerate((s.reading.record["input"] for s in sides), 1)])[0]
+    assert ("south or north (platform), vehicles", ["1", "2"]) in apart
 
 
 def test_what_a_facility_a_place_or_a_platform_is_called_is_no_figure_that_differs():
@@ -315,6 +366,17 @@ def test_the_words_for_a_wait_that_begins_as_the_run_locks_never_hide_whose_it_i
     assert late and {(a.x, a.xanchor) for a in late} == {(sides[0].reading.end, anchor)}
 
 
+def test_the_note_of_a_large_pool_goes_by_the_end_of_its_own_run_and_not_by_the_axis():
+    """Twenty bays, one more than are ever held standing for the rest: free throughout the 990 minutes of their run, on
+    an axis that runs on to 1,440."""
+    people = run.load(ONE)["casualty"]
+    sides = compare.beside([side(ONE), variant("many", people, {
+        ("module", 1, "places"): 20, ("module", 1, "staff", "nurse"): 9, ("module", 1, "staff", "doctor"): 9})])
+    fig = charts.beside([(s.name, s.stop, s.reading, s.names) for s in sides], ["bay"], "x")
+    notes = [text for trace in fig.data if trace.name == "free" for text in trace.text if " more, " in text]
+    assert sides[1].reading.end < sides[0].reading.end and len(notes) == 1 and notes[0].endswith(" more, free throughout")
+
+
 def test_a_design_whose_capacity_was_exceeded_has_its_own_line_and_words_and_the_other_has_neither():
     """Twelve casualties over three days: with one bay the queue grows, and with two it does not."""
     sides = against(drawn(3, 4, 3), ONE, TWO)
@@ -346,7 +408,7 @@ LAST = "in the last minute each run is read to"
 
 @pytest.mark.parametrize("nurses, stood, still", [
     ((1, 2), f"Itu bay, units still blocked {LAST}: 2 in x and 0 in y. Ambulance, units still free but wanted {LAST}: "
-             "2 in x and 0 in y.", "2 in x and 0 in y"),
+             f"2 in x and 0 in y. Free but wanted is {words.TOGETHER}.", "2 in x and 0 in y"),
     ((1, 1), "No place or thing differs between the designs in the unit-minutes it stood blocked or free but wanted.",
      "2 in both")])
 def test_a_lock_in_the_minute_its_first_waits_begin_is_told_by_what_still_stands_and_who_still_waits(

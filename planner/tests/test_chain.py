@@ -6,10 +6,11 @@ import re
 
 import pytest
 
-from planner import chain, run
+from planner import chain, charts, run
 from planner.account import Interval, Reading, read
 from planner.chain import Teller, opening, picked
 from planner.charts import blocks
+from planner.facts import facts
 from planner.tests.support import LOCKED, PINNED, PLAYED, cut, played, reading, stretches, teller
 from planner.tests.support import told as played_and_read
 from planner.words import Names, number
@@ -36,6 +37,7 @@ def test_a_chain_says_what_was_full_and_whose_then_what_stood_idle_then_who_wait
         ("table and surgical team: free, unusable", [
             "table: free and unusable for 300 unit-minutes",
             "surgical team: free and unusable for 300 unit-minutes",
+            "free and unusable: counted for C and B together, each free unit once",
             "surgery asks for table, surgical team and itu bay together, and takes none until all are free"]),
         ("C (T1) and B (T2) waited", [
             "C (T1): asked for surgery at 60, given it at 480",
@@ -50,11 +52,83 @@ def test_a_wait_that_ends_is_said_to_be_given_and_one_that_never_does_is_not():
         "C (T1): asked for packaging to leave at 929, never given it"]
 
 
-def test_units_that_stand_free_side_by_side_are_each_counted():
-    """r_o01, while D waits from 168 to 328: one table free for its 160 minutes, and two bays, so 320 of them."""
-    lines = told("r_o01", "waiting/D//168")[0][1][1]
-    assert lines[:2] == ["table: free and unusable for 160 unit-minutes",
-                         "itu bay: free and unusable for 320 unit-minutes"]
+def test_units_that_stand_free_side_by_side_are_each_counted_as_far_as_those_shown_asked_for_them():
+    """r_o01, while D waits from 168 to 328: one table and two bays free for its 160 minutes. D asks for one bay, so 160
+    of the bays' minutes are D's; and where E, who asks for the other, is shown with it, the minutes of both."""
+    assert told("r_o01", "waiting/D//168")[0][1][1][:3] == [
+        "table: free and unusable for 160 unit-minutes", "itu bay: free and unusable for 160 unit-minutes",
+        "free and unusable: counted for D alone"]
+    assert told("r_o01", "wanted/bay//168")[0][1][1][:3] == [
+        "table: free and unusable for 210 unit-minutes", "itu bay: free and unusable for 416 unit-minutes",
+        "free and unusable: counted for D, E and B together, each free unit once"]
+
+
+def test_what_a_chain_says_stood_free_is_the_shown_casualty_s_own_and_says_so():
+    """Ruling R28. r_l03: A waits from 623 to 1,102 with one ambulance free of the 710 unit-minutes that all who wait
+    leave unused in that time. A asked for one, for 479 minutes."""
+    assert told("r_l03", "waiting/A//623")[0][1][1][-3:-1] == [
+        "ambulance: free and unusable for 479 unit-minutes", "free and unusable: counted for A alone"]
+
+
+@pytest.mark.parametrize("case", PLAYED)
+def test_what_a_chain_says_stood_free_is_what_a_count_a_minute_at_a_time_finds_for_those_it_shows(case):
+    """In every stretch of every case: in each minute, of each thing, as many units as those held up there asked for and
+    were not short of, and no more than stood free."""
+    r, teller_ = reading(case), teller(case)
+    at = {minute: i for i in r.intervals for minute in range(i.start, i.end)}
+    for s in stretches(case).values():
+        found, whose = defaultdict(int), set()
+        for minute in range(s.start, s.end):
+            i, asked = at[minute], defaultdict(int)
+            for who, line in i.asks.items():
+                bill = {q: int(n) for q, n in (part.split("=") for part in line.split("/")[1].split(","))}
+                spare = {q: n for q, n in bill.items() if q not in i.short[line]}
+                if who in (s.of, s.who) if s.kind != "wanted" else s.of in spare:
+                    for q, n in spare.items():
+                        asked[q] += n
+                        whose.add(who)
+            for q, n in asked.items():
+                found[q] += min(n, i.free[q])
+        lines = teller_.chain(s)[0][-2].lines
+        assert {x for x in lines if "free and unusable for" in x} >= {
+            f"{teller_.names.of(q)}: free and unusable for {teller_.names.minutes(q, n)}" for q, n in found.items()}, s
+        told_ = [x for x in lines if "free and unusable: counted for" in x]
+        assert not whose or told_ == [f"free and unusable: counted for {min(whose)} alone"] or len(whose) > 1 and \
+            told_[0].endswith(" together, each free unit once") and ("casualties" in told_[0] or all(
+                who in told_[0] for who in whose)), s
+
+
+def test_a_run_that_was_cut_short_is_said_to_be_known_to_the_last_minute_read_and_no_further(monkeypatch):
+    """Nothing is said to be so to the end of a run that went on: what is said stops at the last minute read. A run that
+    drained or locked keeps its words. 01_110 is cut at 100, while B and C wait for the bay A holds; and the third is
+    01_110 with ambulances that open after the last minute the engine plays to, which is cut at 390 with A fit to go."""
+    record, have = cut("01_110", 100)
+    r, names = read(record, have), teller("01_110").names
+    t = Teller(r, names)
+    waits = {s.of: s for s in chain.stretches(r, names) if s.kind == "waiting"}
+    assert t.label(waits["B"]).endswith("minutes 30 to 100, still so at the last minute read")
+    links, _ = t.chain(waits["B"])
+    assert links[0].lines == [f"{what}: held by A ({state} to minute 100, the last minute read)" for what, state in (
+        ("table", "working"), ("surgical team", "working"), ("itu bay", "reserved"))]
+    assert links[-1].lines == ["B (T2): asked for surgery at 30, not given it by minute 100"]
+    hovered = [row[4] for trace in charts.lanes(r, names, "").data if trace.name == "waiting" for row in zip(
+        trace.x, trace.base, trace.y, trace.text, (c[5] for c in trace.customdata))]
+    assert hovered and all(words_.endswith(", still so at the last minute read") for words_ in hovered)
+    raw = deepcopy(run.load("01_110"))
+    raw["facility"]["platform"][0]["ready_min"] = 10**9 + 1
+    late = played_and_read(raw)
+    assert late.reading.cut and late.reading.end == 390
+    said = " ".join(line for s in chain.stretches(late.reading, late.names) for link in late.chain(s)[0]
+                    for line in link.lines)
+    assert "ambulance: not open by minute 390, the last minute read" in said and "not open until" not in said
+    assert not re.search("end of the run|never given|at the end", said)
+    assert "from the last minute read, for want of ambulance" in facts(late.reading, late.names)[2]
+    locked = teller("l2_c_at_539")
+    ends = " ".join([locked.label(stretches("l2_c_at_539")["waiting/C//929"]),
+                     *(line for link in locked.chain(stretches("l2_c_at_539")["waiting/C//929"])[0] for line in link.lines)])
+    assert "still so at the end" in ends and "to the end of the run" in ends and "never given it" in ends
+    assert "not open until minute 450" in " ".join(
+        line for s in stretches("r_delay").values() for link in teller("r_delay").chain(s)[0] for line in link.lines)
 
 
 def test_a_chain_from_a_blocked_table_names_who_waited_behind_it():

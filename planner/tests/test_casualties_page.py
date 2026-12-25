@@ -1,12 +1,15 @@
 """The Casualties page, driven as a planner drives it: copied, changed in the grid, drawn, saved, opened, and read."""
 
+import json
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
 from planner import design, run, store, stream
+from planner.catalogue import read
 from planner.tests.support import app, go, quiet, sent, text
 from planner.tests.test_facts import NEVER
-from planner.words import plain
+from planner.words import CASUALTY, plain
 
 OPENING = run.load("01_110")["casualty"]
 WHOLE = dict(id="D", type="walking", arrives_min=200, priority="T3", surgery_min=30, ventilated_after_surgery="no",
@@ -35,6 +38,11 @@ def grid(at: AppTest, **written: object) -> AppTest:
 def said(at: AppTest) -> str:
     """What the page says, as a planner reads it."""
     return text(at).replace("\\", "")
+
+
+def weights(at: AppTest) -> list:
+    """What stands in the weights of the grid of kinds, which hold text."""
+    return [read(cell) for cell in at.dataframe[1].value["weight"]]
 
 
 def opened(name: str) -> AppTest:
@@ -147,7 +155,7 @@ def test_opening_a_file_over_a_list_changed_since_says_so_and_changes_nothing_wi
     assert in_hand(at).casualty[0]["surgery_min"] == 90
     quiet(at.checkbox(key="casualties/lose/mine").check().run())
     quiet(at.button(key="casualties/open it").click().run())
-    assert in_hand(at).casualty == OPENING and at.dataframe[0].value["surgery_min"][0] == OPENING[0]["surgery_min"]
+    assert in_hand(at).casualty == OPENING and at.dataframe[0].value["surgery_min"][0] == str(OPENING[0]["surgery_min"])
 
 
 def test_two_rows_of_one_id_are_refused_by_that_id_and_a_new_id_puts_it_right():
@@ -225,7 +233,7 @@ def test_what_is_filled_in_for_a_draw_is_there_still_when_the_page_is_come_back_
     go(at, "casualties")
     assert {b.key.rpartition("/")[2]: b.value for b in at.number_input} == dict(
         seed=7, per_day=20, days=2, T1=2, T2=1, T3=4)
-    assert at.dataframe[1].value["weight"].tolist() == [1, 5, 1] and at.dataframe[1].value["surgery_min"][2] == "40 to 80"
+    assert weights(at) == [1, 5, 1] and at.dataframe[1].value["surgery_min"][2] == "40 to 80"
     asked = in_hand(quiet(at.button(key="casualties/draw it").click().run())).asked
     assert in_hand(at).name == "later" and (asked["seed"], asked["days"], asked["priority"]["T3"]) == (7, 2, 4)
     assert asked["kind"][1]["surgery_min"] == {"least": 40, "greatest": 80} and asked["kind"][1]["weight"] == 5
@@ -262,14 +270,156 @@ def test_what_is_filled_in_for_a_draw_stays_with_its_list_whatever_else_is_put_i
     assert in_hand(at).name == "mine" and filled_in(at) == (42, 12, "" if then == "a list drawn" else "later")
 
 
-def test_a_list_put_in_hand_anew_under_the_same_name_has_a_form_of_its_own(streams):
+def fill(at: AppTest, **figures: float) -> AppTest:
+    """Write in the form's boxes, and draw nothing."""
+    for field, value in figures.items():
+        quiet(next(b for b in at.number_input if b.key.endswith(f"/{field}")).set_value(value).run())
+    return at
+
+
+def form(at: AppTest) -> dict[str, float]:
+    """What the form's six boxes for a number show."""
+    return {b.key.rpartition("/")[2]: b.value for b in at.number_input if "/draw/" in b.key}
+
+
+def reopen(at: AppTest, file: str, tick: bool = False) -> str:
+    """Choose a file of streams/, tick what is asked if it is to be ticked, and open it; and what was said of it."""
+    quiet(at.selectbox(key="casualties/file").set_value(file).run())
+    said_ = " ".join(w.value for w in at.warning).replace("\\", "")
+    if tick:
+        quiet(at.checkbox(key=f"casualties/lose/{in_hand(at).name}").check().run())
+    quiet(at.button(key="casualties/open it").click().run())
+    return said_
+
+
+FILLED = "what is filled in to draw another list from it has not been drawn"
+BEGINS = "the figures a draw from it begins from are not those the file holds"
+
+
+def test_opening_a_file_over_figures_filled_in_and_not_drawn_says_so_and_takes_them_only_if_that_is_ticked(streams):
     at = begun()
     quiet(at.button(key="casualties/save it").click().run())
-    before = filled_in(at)
-    quiet(next(b for b in at.number_input if b.key.endswith("/seed")).set_value(42).run())
-    quiet(at.selectbox(key="casualties/file").set_value("mine.toml").run())
-    quiet(at.button(key="casualties/open it").click().run())
-    assert in_hand(at).name == "mine" and filled_in(at) == before and before[0] != 42
+    before = form(at)
+    sent(fill(at, seed=42), 1, edited_rows={1: {"weight": 5}})
+    said_ = reopen(at, "mine.toml")
+    assert f"A list called mine is in hand already, and {FILLED}. Opening the file throws those away." in said_
+    assert form(at)["seed"] == 42 and weights(at) == [1, 5, 1]  # it was not opened
+    reopen(at, "mine.toml", tick=True)
+    assert form(at) == before != form(fill(at, seed=42)) and weights(at) == [1, 1, 1]
+
+
+def test_opening_a_file_over_a_list_drawn_from_other_figures_says_so_though_no_row_would_be_lost(streams):
+    """The same rows in the file, and in hand as they were drawn: what they were drawn from is in the hand alone."""
+    at = ask(app("casualties"), "day", seed=7, per_day=12, days=2)
+    drawn, asked = form(at), in_hand(at).asked
+    store.save(design.Casualties("day", in_hand(at).casualty))
+    quiet(at.run())
+    assert f"day is in hand already, and {BEGINS}. Opening" in reopen(at, "day.toml")
+    assert in_hand(at).asked == asked and form(at) == drawn == dict(seed=7, per_day=12, days=2, T1=2, T2=1, T3=0)
+    reopen(at, "day.toml", tick=True)
+    assert in_hand(at).asked is None and form(at)["per_day"] == len(in_hand(at).casualty) != 12
+
+
+def test_every_loss_is_said_at_once_and_the_form_is_the_file_s_only_after_the_tick(streams):
+    at = ask(app("casualties"), "day", seed=7, per_day=12, days=2)
+    quiet(at.button(key="casualties/save it").click().run())
+    one = in_hand(at)
+    store.save(design.Casualties("day", one.casualty, asked=one.asked | {"seed": 8}, drawn=one.drawn),
+               over=store.kept(design.Casualties("day", one.casualty)).mark)
+    grid(fill(at, days=5), edited_rows={0: {"surgery_min": 999}})
+    assert f"day is in hand already, and 1 figure of it is not what the file holds, {BEGINS} and {FILLED}. Opening" in (
+        reopen(at, "day.toml"))
+    reopen(at, "day.toml", tick=True)
+    assert form(at) == dict(seed=8, per_day=12, days=2, T1=2, T2=1, T3=0) and in_hand(at).casualty == one.casualty
+
+
+@pytest.mark.parametrize("filled", [{}, {"seed": 42, "per_day": 12}, {"seed": 1}])
+def test_opening_a_file_that_loses_nothing_says_nothing_and_changes_nothing_in_the_form(filled, streams):
+    """Nothing filled in, or figures that a list in hand was drawn from since, or figures as they were at first."""
+    at = begun()
+    quiet(at.button(key="casualties/save it").click().run())
+    fill(at, **filled)
+    if "per_day" in filled:
+        ask(at, "drawn")
+        quiet(at.selectbox(key="casualties/in hand").set_value("mine").run())
+    before = form(at)
+    assert "in hand already" not in reopen(at, "mine.toml") and not at.checkbox
+    assert in_hand(at).name == "mine" and form(at) == before and before["seed"] == filled.get("seed", 1)
+    assert at.selectbox(key="casualties/file").value is None  # it was opened
+
+
+def test_the_form_for_a_draw_follows_rows_written_by_hand_and_keeps_what_was_filled_in():
+    """Of a list that was not drawn. What a list was drawn from does not follow it."""
+    at = begun()
+    assert form(at) == dict(seed=1, per_day=3, days=1, T1=2, T2=1, T3=0) and len(at.dataframe[1].value) == 3
+    sent(at, 0, added_rows=[WHOLE])
+    assert form(at) == dict(seed=1, per_day=4, days=1, T1=2, T2=1, T3=1) and len(at.dataframe[1].value) == 4
+    fill(at, per_day=30, T1=9)
+    sent(at, 0, added_rows=[WHOLE], edited_rows={0: {"priority": "T3"}}, deleted_rows=[1])
+    assert form(at) == dict(seed=1, per_day=30, days=1, T1=9, T2=0, T3=3) and len(at.dataframe[1].value) == 3
+    go(go(at, "read"), "casualties")
+    assert form(at) == dict(seed=1, per_day=30, days=1, T1=9, T2=0, T3=3)
+    asked = in_hand(ask(at)).asked
+    assert (asked["per_day"], asked["priority"]) == (30, {"T1": 9, "T2": 0, "T3": 3}) and len(asked["kind"]) == 3
+    before = form(at)
+    grid(at, added_rows=[WHOLE])
+    assert form(at) == before
+
+
+FIGURES = {"arrives_min", "surgery_min", "critical_care_need_min", "ward_need_min", "return_to_theatre_due_min",
+           "packaging_min", "handover_min"}
+
+
+def test_a_figure_that_may_be_written_in_a_grid_stands_in_a_column_of_text_with_no_limit():
+    """A column of numbers drops in the browser, and says nothing of it, a whole number past 2**53 - 1, 1e5 or 1,500;
+    and a fraction too, if it is of whole numbers or has a step."""
+    at = begun()
+    for n, fields in enumerate((FIGURES, {"weight"})):
+        columns, frame = json.loads(at.dataframe[n].proto.columns), at.dataframe[n].value
+        assert fields <= {*frame.columns} and "number" not in at.dataframe[n].proto.columns
+        assert all(columns[f] == {"label": columns[f]["label"], "alignment": "right", "type_config": {"type": "text"}}
+                   for f in fields)
+        assert all(isinstance(cell, str) for f in fields for cell in frame[f].dropna())
+
+
+def test_figures_are_sorted_as_figures_wherever_a_browser_sorts():
+    """It sorts no grid that rows are added to. It sorts numbers as numbers, and text from its first letter on."""
+    at = app("casualties")  # with a hand case in hand, which nobody writes in
+    columns, frame = json.loads(at.dataframe[0].proto.columns), at.dataframe[0].value
+    assert {f for f in frame.columns if columns[f].get("type_config", {}).get("type") == "number"} == FIGURES
+    assert frame["surgery_min"].tolist() == [row["surgery_min"] for row in OPENING]
+    ask(sent(at, 1, edited_rows={0: {"weight": "10"}, 1: {"weight": "9"}, 2: {"weight": "2"}}), "drawn")
+    assert weights(at) == [10, 9, 2] and sorted(at.dataframe[1].value["weight"], key=str) == [" 2", " 9", "10"]
+
+
+@pytest.mark.parametrize("typed, wrote, needs", [
+    ("1.5", "1.5", "needs a whole number, 1 or more"), ("-7", "-7", "needs a whole number, 1 or more"),
+    ("about an hour", "about an hour", "needs a whole number, 1 or more"),
+    ("5000000000", "5,000,000,000", "takes no figure over 1,000,000,000"),
+    ("9007199254740992", "9,007,199,254,740,992", "takes no figure over 1,000,000,000"),
+    ("9007199254740993", "9,007,199,254,740,993", "takes no figure over 1,000,000,000"),
+    ("12345678901234567890", "12,345,678,901,234,567,890", "takes no figure over 1,000,000,000")])
+@pytest.mark.parametrize("field", ["surgery_min", "arrives_min"])
+def test_a_cell_typed_with_what_the_model_does_not_take_is_refused_in_words_and_is_in_the_list_as_it_was_typed(
+        field, typed, wrote, needs):
+    at = sent(begun(), 0, edited_rows={0: {field: typed}, 1: {field: "45"}})
+    said_, needs = at.warning[0].value.replace("\\", ""), needs.replace("1 or", "0 or" if field == "arrives_min" else "1 or")
+    assert f"{CASUALTY[field]}: the model {needs}" in said_ and f"You wrote {wrote}" in said_ and not at.info
+    assert [row[field] for row in in_hand(at).casualty[:2]] == [read(typed), 45] and not go(at, "read").table
+    assert go(at, "casualties").dataframe[0].value[field][0] == typed
+
+
+def test_a_figure_put_right_a_blank_and_a_row_added_by_hand_reach_the_run_from_cells_of_text():
+    at = sent(begun(), 0, edited_rows={0: {"surgery_min": "12345678901234567890"}})
+    assert at.warning and not at.info
+    row = {f: str(v) if isinstance(v, int) else v for f, v in WHOLE.items()}
+    sent(at, 0, edited_rows={0: {"surgery_min": "1,500"}, 1: {"ward_need_min": " 900 "}}, added_rows=[row])
+    rows = in_hand(at).casualty
+    assert at.info and rows[0]["surgery_min"] == 1500 and rows[1]["ward_need_min"] == 900
+    assert rows[3] == WHOLE | {"ventilated_after_surgery": False, "arrives_resuscitated": True}
+    for blank in ("", None, "  "):
+        sent(at, 0, edited_rows={0: {"surgery_min": blank}})
+        assert "nothing is written for surgery (minutes)" in said(at) and "surgery_min" not in in_hand(at).casualty[0]
 
 
 @pytest.mark.parametrize("bad", [{"seed": 2**53}, {"priority": {"T1": 10**17}}, {"kind": 10**19}])
@@ -367,10 +517,24 @@ def test_a_drawn_list_is_saved_and_opened_again_with_no_generator(streams, monke
 @pytest.mark.parametrize("figures, why", [
     ({"per_day": 0}, "Casualties a day: 1 or more is asked for. You wrote 0."),
     ({"per_day": 101, "days": 2}, "a draw asks for 200 at the most"), ({"T1": 0, "T2": 0}, "every weight is 0"),
-    ({"per_day": 1, "seed": 8}, "Nobody arrives in the time asked for")])
+    ({"per_day": 1, "seed": 8}, "Nobody arrives in the time asked for"),
+    ({"per_day": 1.5}, "Casualties a day: a whole number is asked for. You wrote 1.5."),
+    ({"seed": 5e9}, "Seed: no figure over 1,000,000,000 is taken. You wrote 5,000,000,000."),
+    ({"T2": -1}, "Weight of T2: 0 or more is asked for. You wrote -1.")])
 def test_what_cannot_be_drawn_is_refused_and_the_list_in_hand_stays(figures, why):
     at = ask(app("casualties"), **figures)
     assert why in at.warning[0].value.replace("\\", "") and in_hand(at).name == "01_110"
+    assert figures.items() <= form(at).items()  # each box goes on showing what was typed in it
+
+
+@pytest.mark.parametrize("typed, why", [
+    ("1.5", "a whole number is asked for. You wrote 1.5."), ("a few", "a whole number is asked for. You wrote a few."),
+    ("9007199254740992", "no figure over 1,000,000,000 is taken. You wrote 9,007,199,254,740,992."),
+    ("", "nothing is written there.")])
+def test_a_weight_that_no_draw_goes_by_is_declined_in_words_and_neither_dropped_nor_cut(typed, why):
+    at = ask(sent(app("casualties"), 1, edited_rows={1: {"weight": typed}}))
+    assert f"Kind 2, weight: {why}" in at.warning[0].value.replace("\\", "")
+    assert in_hand(at).name == "01_110" and weights(at) == [1, read(typed), 1]
 
 
 def test_a_figure_turned_into_a_draw_is_drawn_and_one_that_cannot_be_read_is_named():

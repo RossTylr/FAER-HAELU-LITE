@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from planner import account, charts
 from planner.account import STATES, Reading, Row
 from planner.design import digest
-from planner.words import RESOURCES, WANTED, Names, capital, count, listed, number, told_apart
+from planner.words import RESOURCES, TOGETHER, WANTED, Names, capital, count, listed, number, together
 
 
 class Unlike(ValueError):
@@ -65,9 +65,8 @@ def beside(played: list[tuple[str, dict, dict[str, int], Names]]) -> list[Side]:
 
 
 def called(sides: list[Side], r: str) -> str:
-    """What a resource is called in these designs: by each name it has, if they do not agree. No two are called alike."""
-    return told_apart({q: " or ".join(dict.fromkeys(side.names.of(q) for side in sides))
-                       for q in sides[0].reading.rows}, RESOURCES)[r]
+    """What a resource is called in these designs, by the rule of words.together. No two are called alike."""
+    return together({q: [side.names.of(q) for side in sides] for q in sides[0].reading.rows}, RESOURCES)[r]
 
 
 def resources(sides: list[Side], staff: bool) -> list[str]:
@@ -139,11 +138,14 @@ def split(lines: list[Line]) -> tuple[list[Line], list[Line]]:
 
 
 def alike(sides: list[Side]) -> list[str]:
-    """The places and things of which each design has as many, and which did the same in each, minute by minute, apart
-    from standing free: one run may stand free for longer than another. They have no lane to compare. One that no design
-    has is none of them."""
-    def did(side: Side, r: str) -> tuple[int, list[charts.Block]]:
-        return side.reading.have[r], [b for b in charts.blocks(side.reading, [r]) if b.state != "free"]
+    """The places and things of which each design has as many, and which did the same in each, minute by minute and as
+    each run ends, apart from standing free: one run may stand free for longer than another, and what comes to stand
+    blocked in a run's last minute has no block to draw. They have no lane to compare. One that no design has is none of
+    them."""
+    def did(side: Side, r: str) -> tuple:
+        last = side.reading.intervals[-1]
+        return (side.reading.have[r], last.held[r], last.wanted.get(r),
+                [b for b in charts.blocks(side.reading, [r]) if b.state != "free"])
 
     return [r for r in resources(sides, staff=False)
             if sides[0].reading.have[r] and all(did(side, r) == did(sides[0], r) for side in sides[1:])]
@@ -188,8 +190,8 @@ def stood(sides: list[Side]) -> str:
     for read, so, unit in ((sides, "{}", " unit-minutes"),
                            (still(sides), "units still {} in the last minute each run is read to", "")):
         if found := furthest([x for x in things(read) if x.what in ("blocked", WANTED)]):
-            return " ".join(f"{capital(called(sides, x.of))}, {so.format(x.what)}: {each(sides, x.figures, unit)}."
-                            for x in found)
+            told = [f"{capital(called(sides, x.of))}, {so.format(x.what)}: {each(sides, x.figures, unit)}." for x in found]
+            return " ".join(told + [f"{capital(WANTED)} is {TOGETHER}."] * any(x.what == WANTED for x in found))
     return "No place or thing differs between the designs in the unit-minutes it stood blocked or free but wanted."
 
 

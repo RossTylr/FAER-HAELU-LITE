@@ -10,9 +10,9 @@ import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from planner import run, words
+from planner import run, store, words
 from planner.facts import facts, growing, lined, status
-from planner.tests.support import LOCKED, PLAYED, app, by_hand, go, played, quiet, reading, stretches, teller, text
+from planner.tests.support import LOCKED, PLAYED, app, by_hand, cut, go, played, quiet, reading, stretches, teller, text
 from planner.tests.test_account import QUEUES
 from planner.words import plain
 
@@ -247,3 +247,20 @@ def test_a_name_in_a_case_file_is_shown_as_it_is_written(monkeypatch):
 
 def test_the_read_page_is_found_by_its_own_name():
     assert go(opened(), "read").title[0].value == "What each resource did"
+
+
+def test_the_account_of_a_run_cut_short_is_said_to_be_for_the_minutes_it_is_read_for_and_not_for_its_length(monkeypatch):
+    assert plain("= have × 1,440 minutes, the length of the run.").replace("\\", "") in said_of(opened("01_110"))
+    monkeypatch.setattr(store, "record", lambda raw: cut("01_110", 100)[0])
+    told = said_of(opened("01_110"))
+    assert "= have × 100 minutes, which the run is read for." in told and "length of the run" not in told
+
+
+def said_of(at: AppTest) -> str:
+    return text(at).replace("\\", "")
+
+
+def test_the_page_says_for_whom_free_but_wanted_is_counted_in_its_key_and_beside_each_figure_of_it():
+    at = opened("01_110")
+    assert said_of(at).lower().count(words.TOGETHER) == 2 and words.TOGETHER in words.WANTED_MEANS
+    assert "Free but wanted is part of free: table, 570 unit-minutes" in said_of(at)

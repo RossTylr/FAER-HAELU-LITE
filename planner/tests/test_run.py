@@ -10,6 +10,7 @@ import pytest
 
 import planner
 from planner import run, store
+from planner.catalogue import BIGGEST
 from planner.tests.support import DESIGNS, played
 
 HOME = Path(planner.__file__).parent
@@ -63,6 +64,10 @@ def test_one_module_writes_a_file_and_touches_what_is_in_hand_and_none_runs_text
 
 def test_a_laydown_is_kept_in_the_folder_designs_of_the_repository():
     assert DESIGNS == HOME.parent / "designs" and not (HOME.parent / "cases").is_relative_to(DESIGNS)
+
+
+def test_the_greatest_figure_a_box_or_a_cell_takes_is_the_last_minute_the_engine_plays_to():
+    assert BIGGEST == runner.FAR
 
 
 def test_no_function_is_longer_than_forty_lines():

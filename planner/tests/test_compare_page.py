@@ -4,7 +4,8 @@ import json
 
 from streamlit.testing.v1 import AppTest
 
-from planner import run, store
+from planner import run, store, words
+from planner.catalogue import BIGGEST
 from planner.design import Casualties, Laydown
 from planner.tests.support import app, go, locked_at_once, quiet, text
 from planner.tests.test_casualties_page import ask, grid
@@ -82,7 +83,7 @@ def test_a_place_called_something_else_is_no_figure_and_what_differs_is_still_pu
     go(put(go(at, "laydown"), "module.1.name", "High care"), "compare")
     assert [t.value.to_numpy().tolist() for t in at.table] == before
     assert "1 figure differs, and 21 are the same." in said(at) and "cannot be put down" not in said(at)
-    assert [*at.table[0].value.index] == ["itu bay or High care, bays"]
+    assert [*at.table[0].value.index] == [plain("itu bay or High care (critical care place), bays")]
     go(put(go(at, "laydown"), BAYS, 1), "compare")
     assert "No figure differs: these laydowns are the same but for names." in said(at)
 
@@ -174,11 +175,33 @@ def test_a_lock_in_the_minute_its_first_waits_begin_is_not_shown_as_a_design_in_
 
 
 def test_a_design_that_never_stops_is_compared_and_said_to_be_read_so_far_and_is_given_no_length():
-    at = go(put(begun("mine"), "platform.0.ready_min", 10**9 + 1), "compare")
-    assert "mine. Read to minute 390 with the run still going" in said(at) and len(at.table) == 4
-    assert "mine is read to minute 390, still going" in said(at) and "mine ended" not in said(at)
-    assert at.table[1].value.loc["minutes the run is read for"].tolist() == [1440, 390, -1050]
+    """Its ambulances take all the minutes the engine plays to for one trip, so it is cut short at 1,230: beside a run
+    that is longer, and by its name."""
+    at = go(put(begun("mine"), "platform.0.round_trip_min", BIGGEST), "compare")
+    assert "mine. Read to minute 1,230 with the run still going" in said(at) and len(at.table) == 4
+    assert "mine is read to minute 1,230, still going" in said(at) and "mine ended" not in said(at)
+    assert at.table[1].value.loc["minutes the run is read for"].tolist() == [1440, 1230, -210]
     assert "length" not in " ".join([said(at), *(row for t in at.table for row in t.value.index)])
+
+
+def test_what_tells_whether_capacity_was_exceeded_stands_under_the_status_of_each_design_that_drained():
+    at = go(two_bays(), "compare")
+    assert ["A list of fewer than 10 casualties is too short to judge capacity by." in one.value.replace("\\", "")
+            for one in at.info] == [True, True]
+    go(ask(go(at, "casualties"), "Three days", seed=3, per_day=4, days=3), "compare")
+    one, = (box.value.replace("\\", "") for box in at.warning)
+    two, = (box.value.replace("\\", "") for box in at.info)
+    for box, counts in ((one, "Casualties waiting: 3 at minute 4,132, when the last one arrived, and 2 at minute 2,132"),
+                        (two, "Casualties waiting: 0 at minute 4,132, when the last one arrived, and 2 at minute 2,132")):
+        assert f"- {counts}, halfway from the first arrival to the last." in box
+
+
+def test_every_figure_of_free_but_wanted_is_said_to_be_for_every_waiting_casualty_and_no_row_repeats_it():
+    at = go(two_bays(), "compare")
+    fact = next(one for one in said(at).splitlines() if "free but wanted: 570" in one)
+    assert f"Free but wanted is {words.TOGETHER}." in fact and words.TOGETHER in words.WANTED_MEANS
+    assert f"short of something else, {words.TOGETHER}." in said(at)
+    assert words.TOGETHER not in " ".join(str(row) for t in at.table for row in t.value.index)
 
 
 def test_the_page_of_runs_that_kept_up_says_nothing_of_capacity_exceeded_and_promises_nothing():
@@ -239,4 +262,4 @@ def test_the_names_a_planner_gives_are_no_markup_in_any_table():
     differ, went, waited, _ = (t.value for t in go(at, "compare").table)
     assert [*differ.columns] == [plain("01_110"), plain(name)] and [*went.columns][1:] == [
         plain(name), f"{plain(name)} less {plain('01_110')}"] == [*waited.columns][1:]
-    assert [*differ.index] == [plain(f"itu bay or *ICU* [1](x), {what}") for what in ("bays", "nurses")]
+    assert [*differ.index] == [plain(f"itu bay or *ICU* [1](x) (critical care place), {what}") for what in ("bays", "nurses")]

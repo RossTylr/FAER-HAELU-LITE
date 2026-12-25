@@ -7,7 +7,7 @@ import tomllib
 
 import pytest
 
-from planner import messages, run
+from planner import catalogue, messages, run, words
 from planner.catalogue import BIGGEST, Box, Catalogue
 from planner.design import at, put
 from planner.messages import TABLE, explain
@@ -98,6 +98,43 @@ def test_every_refusal_the_engine_is_held_to_has_a_sentence(row):
     raw = merged(BASE, row["put"])
     said = run.refusal(raw)
     assert said.endswith(row["says"]) and explain(said, raw, CATALOGUE).sentence
+
+
+def told(raw: dict) -> messages.Told:
+    """What a planner reads of an input that is not played: the app's own refusal, or the engine's."""
+    return messages.large(raw, CATALOGUE) or explain(run.refusal(raw), raw, CATALOGUE)
+
+
+@pytest.mark.parametrize("typed, wrote", [(1.5, "1.5"), (-1, "-1"), (BIGGEST + 1, "1,000,000,001"),
+                                          (5 * 10**9, "5,000,000,000"), (1e300, None)])
+def test_a_figure_typed_with_a_fraction_below_nought_or_too_large_is_refused_by_name_and_as_it_was_typed(typed, wrote):
+    """In every box that takes a number and every cell that takes one, whichever of the two refuses it."""
+    typed = catalogue.typed(typed)
+    boxes = [(part, box) for part in CATALOGUE.parts(BASE["facility"]) for box in part.boxes if box.kind == "number"]
+    assert len(boxes) == 20
+    for part, box in boxes:
+        found = told(BASE | {"facility": put(BASE["facility"], box.path, typed)})
+        assert box.path in found.about and f"{part.name}, {box.name}" in found.sentence, box.name
+        assert wrote is None or wrote in found.sentence.replace("you wrote", "You wrote"), found.sentence
+    fields = [f for f, v in BASE["casualty"][0].items() if type(v) is int]
+    assert len(fields) == 7
+    for field in fields:
+        found = told(put(BASE, ("casualty", 0, field), typed))
+        assert words.CASUALTY[field] in found.sentence and "asualty A" in found.sentence, field
+        assert wrote is None or wrote in found.sentence, found.sentence
+
+
+def test_the_app_refuses_what_is_too_large_before_the_engine_plays_it_and_nothing_else():
+    """The engine plays it: only to its last minute, and stops there with the run still going."""
+    ready = BASE | {"facility": put(BASE["facility"], ("platform", 0, "ready_min"), 5 * 10**9)}
+    assert run.refusal(ready) == "" and run.play(ready)["state"]["status"] == "pending"
+    found = messages.large(ready, CATALOGUE)
+    assert found == messages.Told("", "ambulance, ready from (minute): the model takes no figure over 1,000,000,000. You "
+                                  "wrote 5,000,000,000.", (("platform", 0, "ready_min"),))
+    assert messages.large(put(BASE, ("casualty", 1, "surgery_min"), BIGGEST + 1), CATALOGUE).sentence == (
+        "Casualty B, surgery (minutes): the model takes no figure over 1,000,000,000. You wrote 1,000,000,001.")
+    for raw in (BASE, put(BASE, ("casualty", 1, "surgery_min"), BIGGEST), put(BASE, ("casualty", 1, "surgery_min"), 1.5)):
+        assert messages.large(raw, CATALOGUE) is None
 
 
 def test_no_row_of_the_table_is_for_words_the_engine_does_not_say():

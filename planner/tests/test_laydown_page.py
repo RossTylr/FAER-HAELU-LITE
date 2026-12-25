@@ -5,7 +5,7 @@ from copy import deepcopy
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from planner import run, store
+from planner import run, store, words
 from planner.catalogue import BIGGEST
 from planner.design import copied, edited
 from planner.tests.support import app, go, played, quiet, text
@@ -321,14 +321,41 @@ def test_a_laydown_whose_file_has_another_rule_for_who_goes_first_is_told_so(des
     assert not [s for s in at.subheader if "changed" in s.value]
 
 
+@pytest.mark.parametrize("typed, wrote, whose", [
+    (1.5, "1.5", "The engine's own words: bays needs an integer"), (-1, "-1", "The engine's own words: bays needs"),
+    (5e9, "5,000,000,000", "This app refuses it, before the engine plays it")])
+def test_a_figure_typed_that_the_model_does_not_take_is_refused_in_words_goes_on_showing_and_nothing_is_played(
+        typed, wrote, whose):
+    at = put(begun(), BAYS, typed)
+    needs = "takes no figure over 1,000,000,000" if typed == 5e9 else "needs a whole number, 1 or more"
+    for said in (at.warning[0].value, at.warning[1].value):  # at the head of the page, and under the box
+        assert f"itu bay, bays: the model {needs}. You wrote {wrote}." in said.replace("\\", "")
+    assert text(at).replace("\\", "").replace("\u2060", "").count(whose) == 2 and not at.info
+    assert shown(at)[BAYS] == typed and in_hand(at).laydowns["mine"].facility["module"][1]["places"] == typed
+    assert not go(at, "read").table and f"You wrote {wrote}." in text(at).replace("\\", "")
+    go(at, "laydown")
+    assert shown(at)[BAYS] == typed and put(at, BAYS, 1e5).info  # as 1e5 is written for a hundred thousand
+    assert in_hand(at).laydowns["mine"].facility["module"][1]["places"] == 100000
+    assert type(in_hand(at).laydowns["mine"].facility["module"][1]["places"]) is int
+
+
+def test_no_box_for_a_number_has_a_limit_or_drops_a_fraction_in_the_browser():
+    """What a box hands over is what was written in it. Streamlit's own limits speak English of their own, and a box
+    for whole numbers cuts 1.5 to 1 in the browser, before anything here sees it."""
+    boxes = [b.proto for b in begun().number_input]
+    assert len(boxes) == 20 and {(b.data_type == b.FLOAT, b.format, b.step) for b in boxes} == {(True, "%g", 1)}
+    assert all(b.min < -1e300 and b.max > 1e300 for b in boxes)
+
+
 def test_the_largest_figures_a_box_takes_are_played_and_read_whole():
     at = begun()
     for path in (TABLES, BAYS, NURSES, "module.1.staff.doctor", "platform.0.count"):
         put(at, path, BIGGEST)
     put(put(at, "platform.0.ready_min", 100000), "module.0.turnaround_min", 200000)
     end = run.play(world(at))["until"]
-    assert BIGGEST * end > 2**64  # more than a column of whole numbers holds
-    assert go(at, "read").table[0].value["all states"].iloc[0] == f"{BIGGEST * end:,}"
+    whole = go(at, "read").table[0].value["all states"].iloc[0]
+    assert whole == BIGGEST * end > 10**14 and words.number(whole) == f"{BIGGEST * end:,}"
+    assert words.number(whole * 1000 + 1) == f"{BIGGEST * end * 1000 + 1:,}"  # a table's own whole number, and no float
 
 
 def test_a_page_opened_at_its_own_address_before_the_app_has_run_is_the_app_s_page(monkeypatch):

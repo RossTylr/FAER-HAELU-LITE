@@ -10,7 +10,7 @@ if "asked for" not in st.session_state:  # opened at its own address, and app.py
 import pandas as pd
 
 from planner import charts, design, roster, store, stream, words
-from planner.catalogue import BIGGEST
+from planner.catalogue import typed
 from planner.design import Casualties
 from planner.pages import shared
 from planner.pages.shared import Shelf
@@ -42,20 +42,17 @@ def columns(frame: pd.DataFrame) -> dict:
         elif field in roster.TEXT or field == roster.LEVEL:
             out[field] = st.column_config.TextColumn(name, pinned=field == "id")
         else:
-            out[field] = st.column_config.NumberColumn(name, min_value=0, max_value=BIGGEST, step=1)
+            column = st.column_config.NumberColumn if frame[field].dtype == "Float64" else st.column_config.TextColumn
+            out[field] = column(name, alignment="right")
     return out
 
 
-def framed(cells: list[dict], fields: list[str], words: tuple[str, ...]) -> pd.DataFrame:
-    """Cells as a table with a column to each field, whether or not there is a row: words in some, and in the others
-    whole numbers that stay whole. A blank stays a blank."""
-    return pd.DataFrame(cells, columns=fields, dtype=object).astype({f: "Int64" for f in fields if f not in words})
-
-
-def cells(rows: list[dict]) -> list[dict]:
-    """The same, back: a blank is None, and a number is a plain one."""
-    return [{f: None if pd.isna(v) or v == "" else v if isinstance(v, str) else int(v) for f, v in row.items()}
-            for row in rows]
+def framed(cells: list[dict], fields: list[str], numbers: tuple[str, ...] = ()) -> pd.DataFrame:
+    """Cells as a table with a column to each field, whether or not there is a row. A blank stays a blank. All of it is
+    text, which a browser hands over as it was typed: what a column of numbers does not take it drops, and says nothing.
+    Numbers are for a grid that nobody writes in, and are sorted as numbers there."""
+    cells = [{f: v if v is None or f in numbers else str(v) for f, v in cell.items()} for cell in cells]
+    return pd.DataFrame(cells, columns=fields, dtype=object).astype(dict.fromkeys(numbers, "Float64"))
 
 
 # ---- the list, in a grid
@@ -76,7 +73,7 @@ def standing() -> list[dict]:
     key, base, fields = st.session_state[BASE]
     over = st.session_state[key]
     kept = [cell | over["edited_rows"].get(n, {}) for n, cell in enumerate(base) if n not in over["deleted_rows"]]
-    return cells(kept + [dict.fromkeys(fields) | row for row in over["added_rows"]])
+    return kept + [dict.fromkeys(fields) | row for row in over["added_rows"]]
 
 
 def listed() -> Casualties:
@@ -100,7 +97,8 @@ def grid() -> None:
         st.session_state[BASE] = (grid_key(), roster.cells(one.casualty, catalogue),
                                   roster.fields(one.casualty, catalogue))
     key, base, fields = st.session_state[BASE]
-    frame = framed(base, fields, (*roster.TEXT, *roster.CHOICES, roster.LEVEL))
+    figures = tuple(f for f in fields if f not in (*roster.TEXT, *roster.CHOICES, roster.LEVEL))
+    frame = framed(base, fields, figures if one.own else ())
     st.data_editor(frame, key=key, column_config=columns(frame), hide_index=True, alt="The list of casualties",
                    num_rows="fixed" if one.own else "dynamic", disabled=one.own or [roster.LEVEL], placeholder="",
                    on_change=listed)
@@ -152,56 +150,50 @@ def compared(one: Casualties) -> None:
                    "for." + (" The list was changed by hand after it was drawn." if one.changed else ""))
 
 
-def kinds(one: Casualties, given: list[dict], key: str, filled: dict) -> tuple[list[dict], list[str]]:
-    """The kinds of a draw in a grid, a row to each, and what is asked of them. What is written stands beside the kind it
-    was written for, so the grid is begun again if the kinds change."""
-    now = f"{key}/kinds/{design.digest(given)}"
-    shown = filled.get(now) or roster.kinds(given)
+def kinds(one: Casualties, given: list[dict], key: str, filled: dict) -> None:
+    """The kinds of a draw in a grid, a row to each. What is written stands beside the kind it was written for, so the
+    grid is begun again if the kinds change."""
+    place = roster.place(given)
+    now, shown = f"{key}/{place}", filled.get(place) or roster.kinds(given)
 
     def keep() -> None:
-        filled[now] = [cell | st.session_state[now]["edited_rows"].get(n, {}) for n, cell in enumerate(shown)]
+        filled[place] = [cell | st.session_state[now]["edited_rows"].get(n, {}) for n, cell in enumerate(shown)]
 
-    fields = [*shown[0]] if shown else ["weight"]
-    frame = framed(shown, fields, tuple(f for f in fields if f != "weight"))
+    frame = framed(shown, [*shown[0]] if shown else ["weight"])
+    # each as wide as the widest, because a browser sorts text from its first letter on, and would put 10 before 9
+    frame["weight"] = frame["weight"].str.rjust(max((len(str(cell["weight"])) for cell in shown), default=0))
     frame.index = range(1, len(frame) + 1)
     st.markdown(plain(f"In each figure write {stream.WAYS}. " + (
         "The kinds are those this list was drawn from, which a change made to it by hand does not touch." if one.asked
         else "The kinds are those of the list in hand, but for a casualty with no type yet; if they change, this grid is "
              "begun again from them.")))
     config = {f: st.column_config.TextColumn(roster.called(f).capitalize()) for f in frame.columns}
-    config |= {"weight": st.column_config.NumberColumn("Weight", min_value=0, max_value=BIGGEST, step=1),
+    config |= {"weight": st.column_config.TextColumn("Weight", alignment="right"),
                "_index": st.column_config.Column("Kind")}
-    found = st.data_editor(frame, key=now, disabled=roster.fixed(shown), column_config=config, on_change=keep,
-                           alt="The kinds of casualty", placeholder="")
-    return roster.asked(cells(found.to_dict("records")), given)
+    st.data_editor(frame, key=now, disabled=roster.fixed(shown), column_config=config, on_change=keep,
+                   alt="The kinds of casualty", placeholder="")
 
 
 def drawing(one: Casualties) -> None:
     """The form a new list is drawn from. It begins from what the list in hand was drawn from, or, if it was not drawn,
-    from its own kinds and mix. What is filled in is kept with that list for the session: Streamlit forgets a box when
-    its page is left."""
+    from its own kinds and mix as they are now. What is filled in is kept with that list for the session, whatever is
+    done to its rows: Streamlit forgets a box when its page is left."""
     st.subheader("Draw a list")
     st.markdown("The same figures and the same seed draw the same list. Priority and kind are drawn apart: a T2 may "
                 "need critical care, and a T1 ward care.")
-    begin = one.asked or stream.begun(one.casualty)
-    key = f"casualties/draw/{one.name}/{store.hand().since[one.name]}"  # another for a list put in hand anew by its name
-    filled = st.session_state.setdefault(f"{key}/filled", {})
+    begin, (since, filled) = one.asked or stream.begun(one.casualty), store.hand().forms[one.name]
+    key = f"casualties/draw/{one.name}/{since}"  # another for a list put in hand afresh by its name
 
-    def keep(field: str) -> None:
-        filled[field] = st.session_state[f"{key}/{field}"]
+    def keep(field: str, box: str) -> None:
+        filled[field] = typed(st.session_state[box])
 
-    def ask(column, name: str, field: str, value: int) -> int:
-        return column.number_input(name, 0, BIGGEST, filled.get(field, value), 1, key=f"{key}/{field}", on_change=keep,
-                                   args=(field,))
-
-    top, mix = st.columns(3), st.columns(3)
-    spec = {field: ask(column, name, field, begin[field]) for column, name, field in zip(
-        top, ("Seed", "Casualties a day", "Days"), ("seed", "per_day", "days"))}
-    spec["priority"] = {p: ask(column, f"Weight of {p}", p, begin["priority"].get(p, 0))
-                        for column, p in zip(mix, stream.PRIORITIES)}
-    spec["kind"], faults = kinds(one, begin["kind"], key, filled)
-    name = st.text_input("Name for the list", filled.get("name", ""), key=f"{key}/name", on_change=keep, args=("name",),
-                         placeholder="a name of your own")
+    for column, (field, value) in zip([*st.columns(3), *st.columns(3)], roster.numbers(begin).items()):
+        box = f"{key}/{value}/{field}"  # another when the figure it begins from changes: one not filled in follows it
+        shared.figure(column, stream.NUMBERS[field][0], filled.get(field, value), box, on_change=keep, args=(field, box))
+    kinds(one, begin["kind"], key, filled)
+    name = st.text_input("Name for the list", filled.get("name", ""), key=f"{key}/name", on_change=keep,
+                         args=("name", f"{key}/name"), placeholder="a name of your own")
+    spec, faults = roster.drafted(begin, filled)
     if st.button("Draw it", key="casualties/draw it") and shared.tried("draw", store.draw, name, spec, faults):
         filled.pop("name", None)  # which is the new list's now
         st.rerun()

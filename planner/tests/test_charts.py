@@ -253,3 +253,23 @@ def test_however_many_arrive_in_one_minute_each_has_a_mark_of_its_own_within_its
 
 def test_a_list_with_nobody_in_it_is_still_drawn():
     assert not charts.arrivals([], str, {}, "none").data
+
+
+def test_a_label_on_a_pattern_stands_on_a_plate_and_no_label_or_block_changes_after_a_click():
+    """The letters again in the colour of the paper, so close together that no mark of the pattern shows between them:
+    no step sideways is wider than two pixels, and none up or down wider than two and a half, out past the letters."""
+    traces = [trace for case in PINNED for trace in drawn(case).values()]
+    assert {trace.name for trace in traces} >= {*charts.LOOKS, "waiting"} - {"off"}
+    for trace in traces:
+        ink = charts.PAPER if trace.name == "working" else charts.INK
+        assert trace.textfont.color == trace.selected.textfont.color == trace.unselected.textfont.color == ink
+        assert trace.selected.marker.opacity == trace.unselected.marker.opacity == 1
+        assert bool(trace.textfont.shadow) == bool(trace.marker.pattern.shape), trace.name
+        if trace.marker.pattern.shape:
+            plate = [layer.split() for layer in trace.textfont.shadow.split(", ")]
+            assert {(blur, colour) for _, _, blur, colour in plate} == {("0", charts.PAPER)}
+            across, down = ({float(layer[n].removesuffix("px")) for layer in plate} for n in (0, 1))
+            assert len(plate) == len(across) * len(down) and (min(across), max(across), min(down), max(down)) == (
+                -4, 4, -5, 5)
+            assert max(b - a for a, b in pairwise(sorted(across))) <= 2
+            assert max(b - a for a, b in pairwise(sorted(down))) <= 2.5

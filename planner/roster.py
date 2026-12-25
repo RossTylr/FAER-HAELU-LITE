@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from planner import stream, words
-from planner.catalogue import BIGGEST, Catalogue
+from planner import design, stream, words
+from planner.catalogue import BIGGEST, Catalogue, read
 from planner.stream import PRIORITIES
 
 YES = {"yes": True, "no": False}
@@ -55,12 +55,13 @@ def cells(rows: list[dict], catalogue: Catalogue) -> list[dict]:
 
 
 def rows(cells: list[dict]) -> list[dict]:
-    """The casualties that a grid's cells write. A blank is left out, and so is what is worked out."""
+    """The casualties that a grid's cells write, each figure read from the text it is written as. A blank is left out, and
+    so is what is worked out."""
     out = []
     for cell in cells:
-        row = {f: YES.get(cell[f], cell[f]) if f in CHOICES else cell[f] for f in cell
-               if f != LEVEL and cell[f] is not None}
-        out.append(row | {f: v for f, v in GIVEN.items() if f not in cell})
+        row = {f: YES.get(v, v) if f in CHOICES else v if f in TEXT else read(v) for f, v in cell.items() if f != LEVEL}
+        out.append({f: v for f, v in row.items() if v not in (None, "")}
+                   | {f: v for f, v in GIVEN.items() if f not in cell})
     return out
 
 
@@ -77,7 +78,8 @@ def gaps(rows: list[dict], catalogue: Catalogue) -> Iterator[tuple[str, str, obj
             elif field in TEXT:
                 takes = "" if isinstance(value, str) and value else "text"
             else:
-                takes = "" if type(value) is int and 0 <= value <= BIGGEST else f"a whole number from 0 to {BIGGEST}"
+                takes = "" if type(value) is int and 0 <= value <= BIGGEST else (
+                    f"a whole number from 0 to {words.number(BIGGEST)}")
             if takes:
                 yield f"casualty {n}", called(field), value, takes
 
@@ -106,6 +108,26 @@ def kinds(given: list[dict]) -> list[dict]:
 def fixed(cells: list[dict]) -> list[str]:
     """The columns of that grid that say which kind it is, and are not written in."""
     return [f for f in (cells[0] if cells else {}) if f in TEXT or f in CHOICES]
+
+
+def place(given: list[dict]) -> str:
+    """Where what is written in the grid of these kinds is kept: by the kinds, so that it is asked of no others."""
+    return f"kinds/{design.digest(given)}"
+
+
+def drafted(begin: dict, filled: dict) -> tuple[dict, list[str]]:
+    """The specification that a form for a draw asks for, begun from one and filled in, field by field; and a sentence
+    for each cell of it that asks for nothing a draw can give."""
+    given, flat = begin["kind"], numbers(begin) | filled
+    kind, faults = asked([cell | {"weight": read(cell["weight"])} for cell in filled.get(place(given)) or kinds(given)],
+                         given)
+    return {f: flat[f] for f in ("seed", "per_day", "days")} | {
+        "priority": {p: flat[p] for p in PRIORITIES}, "kind": kind}, faults
+
+
+def numbers(spec: dict) -> dict[str, int]:
+    """The numbers a specification asks for, beside its kinds, by the field each has in the form."""
+    return {f: (spec | spec["priority"]).get(f, 0) for f in stream.NUMBERS}
 
 
 def asked(cells: list[dict], given: list[dict]) -> tuple[list[dict], list[str]]:

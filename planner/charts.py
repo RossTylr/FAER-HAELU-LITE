@@ -22,7 +22,7 @@ from planner.account import Reading, runs
 from planner.chain import Stretch
 from planner.facts import lined
 from planner.stream import PRIORITIES
-from planner.words import WANTED, Names, count, number, request
+from planner.words import WANTED, Names, count, number, request, still
 
 INK, MUTED, RULE, PAPER = "#153438", "#476266", "#d4dedb", "#ffffff"
 FONT = dict(family="system-ui, -apple-system, 'Segoe UI', sans-serif", size=12, color=INK)
@@ -30,6 +30,9 @@ LABEL = "Synthetic model output, not a forecast"
 GIVEN = "Synthetic input to a model, not a forecast"  # for what the planner asks for, which no model has yet played
 ROW = 29  # pixels to a row
 FEW = 8  # a pool of this many units or fewer is drawn whole; of a larger one, the rows ever held or wanted and one more
+# The letters of a label many times over in the colour of the paper, a little to each side, so that they stand on a
+# plate that hides the pattern of the block behind them
+PLATE = ", ".join(f"{x}px {y}px 0 {PAPER}" for x in (-4, -2, 0, 2, 4) for y in (-5, -2.5, 0, 2.5, 5))
 
 
 @dataclass(frozen=True)
@@ -178,16 +181,16 @@ def lane(names: Names, r: str, have: int) -> str:
 def bars(state: str, rows: list[tuple], text: list[str], width: float) -> go.Bar:
     """One trace for all the blocks of one state. A row is (place, start, end, mark, words): the mark is what a click
     gives back, and the words are what a pointer held over the block shows."""
-    look = LOOKS[state]
+    look, letters = LOOKS[state], dict(color=PAPER if state == "working" else INK)
     return go.Bar(
         orientation="h", name=state, y=[r[0] for r in rows], base=[r[1] for r in rows], x=[r[2] - r[1] for r in rows],
         customdata=[[*r[3], r[4]] for r in rows], width=width, text=text, textposition="inside", textangle=0,
         insidetextanchor="middle", hovertemplate="%{customdata[5]}<extra></extra>", cliponaxis=True,
-        textfont=dict(size=12, color=PAPER) if state == "working" else dict(
-            size=12, color=INK, shadow=", ".join([f"0 0 3px {PAPER}"] * 4)),
+        textfont=letters | dict(size=12) | (dict(shadow=PLATE) if look.shape else {}),
         marker=dict(color=look.fill, line=dict(color=look.ink, width=1), pattern=dict(
             shape=look.shape, bgcolor=look.fill, fgcolor=look.ink, size=look.size, solidity=look.weight)),
-        selected=dict(marker=dict(opacity=1)), unselected=dict(marker=dict(opacity=1)))
+        # a click fades every block and label it is not on, unless each is told to stay as it is
+        **{how: dict(marker=dict(opacity=1), textfont=letters) for how in ("selected", "unselected")})
 
 
 def waiting(reading: Reading, places: dict[str, float], end: int) -> list[tuple]:
@@ -197,15 +200,14 @@ def waiting(reading: Reading, places: dict[str, float], end: int) -> list[tuple]
         if w.end > w.start:
             what = f"{w.who} ({reading.priority[w.who]}) waiting for {escape(request(w.line))}"
             rows.append((places[w.who], w.start, w.end, ["waiting", w.who, "", w.start, w.end],
-                         f"{what}<br>{span(w.start, w.end, w.open)}",
+                         f"{what}<br>{span(w.start, w.end, still(reading.cut) if w.open else '')}",
                          f"{escape(request(w.line)) + ': ' if 4 * (w.end - w.start) > end else ''}"
                          f"{number(w.end - w.start)} min"))
     return rows
 
 
-def span(start: int, end: int, still: bool = False) -> str:
-    ending = ", still so at the end" if still else ""
-    return f"minutes {number(start)} to {number(end)}, {number(end - start)} min{ending}"
+def span(start: int, end: int, ending: str = "") -> str:
+    return ", ".join(filter(None, [f"minutes {number(start)} to {number(end)}", f"{number(end - start)} min", ending]))
 
 
 def told(b: Block, names: Names) -> str:

@@ -8,7 +8,7 @@ import pytest
 
 import planner.catalogue
 from planner import run
-from planner.catalogue import BIGGEST, Catalogue
+from planner.catalogue import BIGGEST, Catalogue, read, typed
 from planner.design import at
 from planner.pages import shared
 from planner.tests.support import PLAYED
@@ -95,3 +95,20 @@ def test_what_no_box_can_hold_is_found_and_named(path, value, takes):
     at(facility, path[:-1])[path[-1]] = value
     (figure, written, form), = [*CATALOGUE.gaps(facility)]
     assert figure and written == value and takes in form
+
+
+@pytest.mark.parametrize("value, there", [(2.0, 2), (1e5, 100000), (1.5, 1.5), (-1.0, -1), (0.0, 0), (5e9, 5 * 10**9),
+                                          (float("inf"), float("inf")), (3, 3), ("3", "3"), (None, None), (True, True)])
+def test_what_is_typed_is_handed_over_as_it_is_written_and_a_whole_number_is_an_int(value, there):
+    assert typed(value) == there and type(typed(value)) is type(there)
+
+
+@pytest.mark.parametrize("cell, there", [
+    ("30", 30), (" 45 ", 45), ("0", 0), ("-7", -7), ("+5", 5), ("007", 7), ("1.5", 1.5), ("2.0", 2), ("1e5", 100000),
+    ("1,440", 1440), ("12,345,678", 12345678), ("5000000000", 5 * 10**9), (30, 30), (1.5, 1.5), ("", None), ("  ", None),
+    (None, None), ("9007199254740992", 2**53), ("9007199254740993", 2**53 + 1),
+    ("12345678901234567890", 12345678901234567890),
+    *((words, words) for words in ("abc", "1,5", "1,5000", "30 to 60", "nan", "inf", "1e400", "9" * 400))])
+def test_what_a_cell_of_text_holds_is_read_to_its_last_digit_and_what_is_no_number_stands_as_it_is(cell, there):
+    """1,5 may be meant for 1.5 or for 15, so it is neither. A chart takes no number that is too large for a float."""
+    assert read(cell) == there and type(read(cell)) is type(there)

@@ -3,6 +3,60 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## A6
+
+Round 2, fresh skeptic, on the revised build: **VERDICT: REVISE**. F1 to F3 STAND: there is no second revision. They are
+the first work given to A7, which edits the same files.
+- (stands) F1: GENERAL — `planner/catalogue.py:202` and `:203` (`read`) — text that is no whole number is played as one,
+  without a word, where the turn says it is refused in words and not cut. — A copy of 01_110's list: `1_5` typed under
+  arrives (minute) stays `1_5` in the cell and the page says "The engine plays try"; so do `30_60`,
+  `59.99999999999999999`, `1.00000000000000001` and `0,500`. As casualty A's surgery the figure in hand is 15 for `1_5`
+  and 60 for `59.99999999999999999`; as a weight in the grid of kinds the list is drawn with it, and nothing is said.
+  Python's `float()` takes underscores, and rounds a long decimal to a whole number before it is asked whether it is
+  one. The same line misquotes the planner: `1e23` is refused with "You wrote 99,999,999,999,999,991,611,392".
+- (stands) F2: GENERAL — `planner/words.py:188` and `:193` (`together`), used by `called` in `planner/compare.py` —
+  where one design calls its bay and its platform alike, Compare prints what the thing is twice, and gives a bay named
+  the same in both designs two names. — "first" (bay Pod, platform Truck) beside "second" (bay Pod, platform Pod):
+  "short of Pod or Pod (bay) (bay)", and the rows "Pod or Pod (bay) (bay), how many" and "Truck or Pod (vehicle)
+  (vehicle), free". Right: "Pod (bay)" and "Truck or Pod (vehicle)". `words.names` has already said what the thing is
+  inside the second design, so `together` takes "Pod" and "Pod (bay)" for two names. At HEAD it was said once.
+- (stands) F3: GENERAL — `planner/store.py:389` to `:393` (`undrawn`) and `:401` — opening a saved list throws away what
+  was filled in for a draw without saying so, if a row was changed after it was filled in. — A copy of 01_110's list
+  saved as mine.toml; kind 2 given weight 5 and surgery "30 to 60"; A's surgery changed from 150 to 151; mine.toml
+  opened again: the page says only that 1 figure of the list is not what the file holds, and after the tick kind 2 reads
+  weight 1 and surgery 60. `undrawn` looks only at the cells of the kinds now in hand. A name filled in for the next
+  list goes the same way.
+- U1: For the owner: MUTATE — `last.wanted.get(r)` taken out of `alike` (`planner/compare.py:147`): `test_compare.py`
+  and `test_compare_page.py` still pass. What would have to differ: two designs the same in every block and in what is
+  held at the end, a place free in the last minute asked for in one and not in the other.
+- U2: For the owner: MUTATE — `stood` (`planner/compare.py:194`) made to add "Free but wanted is counted for every
+  waiting casualty together" always: the same tests pass. What would have to differ: a pair whose furthest difference is
+  only in blocked, and a pair whose furthest difference is in free but wanted.
+- U3: For the owner: MUTATE — `if not out and` cut to `if` before the limit of 200 casualties in `faults`
+  (`planner/stream.py`): `test_stream.py` and `test_casualties_page.py` still pass. What would have to differ: a draw
+  over 200 that also has a figure refused by itself, and one that has none.
+- U4: For the owner: MUTATE — `v not in (None, "")` made `v is not None` in `rows` (`planner/roster.py`):
+  `test_roster.py` and `test_casualties_page.py` still pass. What would have to differ: an id or a type emptied to "" in
+  the grid, and one that is None.
+- U5: not reached — weights typed in a real browser; three designs on the Compare page itself; Compare's labels by eye;
+  the four mutations above against the whole planner suite (only the files named were run).
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. F1 is fixed, held by a test. The reviewer counted the figures of 1,123 chains from
+the raw events, minute by minute: none was wrong (r_l03, A from 623 to 1,102, is 479), 353 of them for several casualties
+together. 5,570 broken inputs were refused in the words HEAD has for them. U3 to U7 say what it had no time for, and were the
+work of round 2.
+- (fixed) F1: GENERAL — `planner/pages/casualties.py:45` and `:53` — a figure of 9,007,199,254,740,992 or more typed in the
+  casualties grid was dropped without a word, and the old figure was still played. — 01_110's list copied as "try", casualty A,
+  arrives (minute): 80 stayed 80 after 12345678901234567890, and the page said "The engine plays try"; one less than the first
+  figure is refused in words. At HEAD such a figure was cut to 9007199254740991 and played.
+- (closed with F1) U1: older — `1e5`, `1,500` and `12abc` typed in the casualties grid were dropped without a word too, at HEAD
+  as here. The first two are now taken as 100,000 and 1,500, and the third is refused in words.
+- U2: Unknown — after Delete on a cell that held 5000000000 the page rightly said that nothing is written there, but the cell's
+  accessible text still read 5000000000. No picture of the painted cell was taken.
+- U3 to U7: not reached — Compare with swapped, shared and half shared names; the draw form and saved lists; labels before and
+  after a click; what A5 said and may be lost, beyond the refusals; mutations.
+- U8: SIZE — 2,726 working lines against 2,697 at HEAD; the builder's report names what the 29 buy.
+
 ## A5
 
 Round 2, fresh skeptic, on the revised build: **VERDICT: REVISE**. F1 STANDS: there is no second revision. It is the first

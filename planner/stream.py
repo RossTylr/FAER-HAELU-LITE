@@ -29,6 +29,9 @@ DAY = 24 * 60
 MOST = 200  # the most casualties a draw may ask for: the pages draw a mark or a row to each
 PRIORITIES = ("T1", "T2", "T3")
 SELF = ("id", "arrives_min", "priority")  # what a draw makes of each casualty, and so no part of its kind
+# The numbers a draw is asked for, beside its kinds: what each is called, and the least it may be
+NUMBERS = {"seed": ("Seed", 0), "per_day": ("Casualties a day", 1), "days": ("Days", 1),
+           **{p: (f"Weight of {p}", 0) for p in PRIORITIES}}
 
 
 def draw(spec: dict) -> list[dict]:
@@ -143,19 +146,22 @@ def sound(spec: object) -> bool:
     mix, kinds = spec["priority"], spec["kind"]
     if not (isinstance(mix, dict) and isinstance(kinds, list) and all(isinstance(k, dict) for k in kinds)):
         return False
-    numbers = [spec["seed"], spec["per_day"], spec["days"], *mix.values(), *(k.get("weight") for k in kinds)]
     drawn = [v for k in kinds for v in k.values() if isinstance(v, dict)]
-    return (all(type(n) is int and 0 <= n <= BIGGEST for n in [*numbers, *(n for v in drawn for n in v.values())])
-            and all({"least", "greatest"} <= v.keys() <= {"least", "likeliest", "greatest"} for v in drawn)
-            and all(isinstance(k.get("type"), str) and not k.keys() & {*SELF} for k in kinds)
+    return (all({"least", "greatest"} <= v.keys() <= {"least", "likeliest", "greatest"}
+                and all(type(n) is int for n in v.values()) for v in drawn)
+            and all(isinstance(k.get("type"), str) and "weight" in k and not k.keys() & {*SELF} for k in kinds)
             and mix.keys() <= {*PRIORITIES} and not faults(spec))
 
 
 def faults(spec: dict, called: Callable[[str], str] = str) -> list[str]:
     """Why a specification cannot be drawn from, a sentence to each reason. called gives a field its name."""
-    out = [f"{what}: 1 or more is asked for. You wrote {wrote(spec[k])}."
-           for k, what in (("per_day", "Casualties a day"), ("days", "Days")) if spec[k] < 1]
-    if spec["per_day"] * spec["days"] > MOST:
+    asked = [(*NUMBERS[f], v) for f, v in (spec | spec["priority"]).items() if f in NUMBERS]
+    for n, kind in enumerate(spec["kind"], 1):
+        asked += [(f"Kind {n}, {called(f)}", 0, v) for f, figure in kind.items()
+                  for v in (figure.values() if isinstance(figure, dict) else [figure])
+                  if f == "weight" or type(v) is int]
+    out = [f"{what}: {why}" for what, least, n in asked if (why := amiss(n, least))]
+    if not out and spec["per_day"] * spec["days"] > MOST:
         out.append(f"You wrote {wrote(spec['per_day'])} casualties a day and {wrote(spec['days'])} for the days. That is "
                    f"{number(spec['per_day'] * spec['days'])} casualties, and a draw asks for {MOST} at the most: the "
                    "pages draw a mark or a row to each.")
@@ -169,6 +175,15 @@ def faults(spec: dict, called: Callable[[str], str] = str) -> list[str]:
         out += [f"Kind {n}, {called(field)}: {why}" for field, figure in kind.items()
                 if isinstance(figure, dict) and (why := unordered(figure))]
     return out
+
+
+def amiss(n: object, least: int) -> str:
+    """Why a number that a draw is asked for is none it can go by, in a sentence; "" if it is one."""
+    if type(n) is not int:
+        return f"a whole number is asked for. You wrote {wrote(n)}."
+    if n < least:
+        return f"{least} or more is asked for. You wrote {wrote(n)}."
+    return f"no figure over {number(BIGGEST)} is taken. You wrote {number(n)}." if n > BIGGEST else ""
 
 
 def unordered(figure: dict) -> str:

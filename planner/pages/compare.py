@@ -9,7 +9,7 @@ if "asked for" not in st.session_state:  # opened at its own address, and app.py
 
 from planner import account, charts, chain, compare, design, facts, run, store, words
 from planner.compare import Line, Side
-from planner.pages.shared import REFUSED, bullets, in_hand, key_to_states, labelled, played, table, told
+from planner.pages.shared import REFUSED, bullets, in_hand, key_to_states, labelled, own_words, played, table, told
 from planner.words import count, number, plain
 
 PICKED, MOST = "compare/laydowns", 3
@@ -47,9 +47,9 @@ def runs() -> tuple[list[Side], bool]:
             found.append((name, record, run.capacities(raw), words.names(run.pools(), raw["facility"])))
         else:
             refused = True
-            st.warning(f"**{plain(name)} is not compared: the engine does not play it against these casualties.** "
+            st.warning(f"**{plain(name)} is not compared: it is not played against these casualties.** "
                        f"{plain(why.sentence)}", icon=REFUSED)
-            st.caption(f"The engine's own words: {plain(why.words)}")
+            st.caption(own_words(why))
     return compare.beside(found) if len(found) > 1 else [], refused
 
 
@@ -80,11 +80,8 @@ def tabled(sides: list[Side], title: str, lines: list[Line], unit: str) -> None:
         table({label(x): dict(zip(heads, [*x.figures, *x.differences])) for x in differ}, 900, title)
     else:
         st.markdown("Every figure is the same in every design.")
-    if same:
-        st.caption(plain(f"In {unit}. The same in every design, and left out: "
-                         + "; ".join(f"{label(x)} ({number(x.figures[0])})" for x in same) + "."))
-    else:
-        st.caption(f"In {unit}.")
+    left_out = "; ".join(f"{label(x)} ({number(x.figures[0])})" for x in same)
+    st.caption(plain(f"In {unit}." + (f" The same in every design, and left out: {left_out}." if left_out else "")))
     labelled(*(facts.growing(side.reading, side.name) for side in sides))
 
 
@@ -135,7 +132,7 @@ def page() -> None:
     st.caption("Each account sums to what the design has times the minutes its run is read for, so where one is read "
                "for longer, part of a difference in the minutes free comes of that. Free but wanted is part of free: "
                "of the unit-minutes free, those in which a waiting casualty asked for the unit and was short of "
-               "something else.")
+               f"something else, {words.TOGETHER}.")
     lacking = compare.lacking(sides)
     tabled(sides, "What waiting casualties were short of", [*compare.waited(sides), *lacking],
            "casualty-minutes" + (", and casualties for those still waiting" if lacking else ""))

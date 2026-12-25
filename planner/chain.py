@@ -8,10 +8,11 @@ was short of goes further to the left. No text here is escaped; the page does th
 from __future__ import annotations
 
 from bisect import bisect_left
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from planner.account import Holding, Interval, Reading, Wait, bill, runs
-from planner.words import Names, count, listed, number, request
+from planner.words import Names, count, listed, number, request, still
 
 Group = dict[str, list[Interval]]  # casualties held up, and the intervals in which each of them was
 
@@ -109,6 +110,11 @@ def picked(reading: Reading, found: list[Stretch], mark: list) -> Stretch | None
     return None
 
 
+def several(who: Collection[str]) -> str:
+    """Casualties by name, or, if there are more than three, how many."""
+    return listed(who) if len(who) < 4 else count(len(who), "casualty")
+
+
 @dataclass(frozen=True)
 class Link:
     """One box of a chain: what it is about, and the lines that say so."""
@@ -129,7 +135,7 @@ class Teller:
 
     def label(self, s: Stretch) -> str:
         """A stretch, as the list of them names it."""
-        minutes = f"minutes {number(s.start)} to {number(s.end)}" + (", still so at the end" if s.open else "")
+        minutes = f"minutes {number(s.start)} to {number(s.end)}" + (f", {still(self.reading.cut)}" if s.open else "")
         if s.kind == "waiting":
             return f"{self.person(s.of)} waiting for {request(self.wait(s).line)}, {minutes}"
         what = f"blocked, held by {s.who}" if s.kind == "blocked" else "free but wanted"
@@ -144,6 +150,9 @@ class Teller:
         return f"{what} {self.to(h)}"
 
     def to(self, h: Holding) -> str:
+        """Until when a holding is known to have stood: in a run cut short, no further than the last minute read."""
+        if h.open and self.reading.cut:
+            return f"to minute {number(h.end)}, the last minute read"
         return "to the end of the run" if h.open else f"to {number(h.end)}"
 
     def held(self, r: str, during: list[Interval]) -> str:
@@ -154,7 +163,8 @@ class Teller:
             since = [bisect_left(starts, h.start) for h in hold]
             over = [n for n, k in enumerate(since) if k < len(starts) and (starts[k] < hold[n].end or hold[n].open)]
             if over and hold[0].state == "off":
-                shut = f"not open until minute {number(hold[-1].end)}"
+                shut = f"not open by minute {number(hold[-1].end)}, the last minute read" if (
+                    hold[-1].open and self.reading.cut) else f"not open until minute {number(hold[-1].end)}"
             elif over:
                 by.append(hold[over[0]:])
         if len(by) > 3:
@@ -179,18 +189,25 @@ class Teller:
         return Link(f"{self.names.all(short)}: {'none free' if none else 'fewer free than asked for'}", lines)
 
     def stood(self, group: Group) -> Link:
-        """What stood blocked in the hands of a group, and what stood free that they asked for and could not use."""
-        blocked, unusable = stuck(group), {}
+        """What stood blocked in the hands of a group, and what stood free that they asked for and could not use: the
+        units each of them asked for, no more than were free, and nobody else's (ruling R28)."""
+        blocked, unusable, askers = stuck(group), {}, {}
         for who, during in group.items():
             for i in during:
-                unusable |= {(r, i): sum(i.wanted[r].values()) * i.length for r in i.unusable(who) if r in i.wanted}
+                for r in i.unusable(who):
+                    unusable[r, i] = min(i.free[r], unusable.get((r, i), 0) + bill(i.asks[who])[r])
+                    askers[who] = askers.get(who, 0) + i.length
         free = self.names.sort({r for r, _ in unusable})
         heads = [f"{self.names.all(blocked)}: blocked"] if blocked else []
         heads += [f"{self.names.all(free)}: free, unusable"] if free else []
         lines = [f"{self.names.of(r)}: held by {listed(blocked[r])}, who could not move on"
                  for r in self.names.sort(blocked)]
         lines += [f"{self.names.of(r)}: free and unusable for "
-                  + self.names.minutes(r, sum(n for (q, _), n in unusable.items() if q == r)) for r in free]
+                  + self.names.minutes(r, sum(n * i.length for (q, i), n in unusable.items() if q == r)) for r in free]
+        if askers:  # not one who began to ask in the last minute, if others did before: none of the minutes are its own
+            whose = [who for who, minutes in askers.items() if minutes] or [*askers]
+            lines.append(f"free and unusable: counted for {several(whose)} "
+                         + ("alone" if len(whose) == 1 else "together, each free unit once"))
         asked = {}
         for line in dict.fromkeys(i.asks[who] for who, during in group.items() for i in during):
             asked.setdefault(request(line), []).append(bill(line).keys())
@@ -216,11 +233,11 @@ class Teller:
         for who in sorted(asked, key=lambda w: (self.reading.priority[w], w)):
             w = next(w for w in self.reading.waits if w.who == who and w.start <= asked[who].start
                      and (asked[who].start < w.end or w.open))
-            given = "never given it" if w.open else (
+            never = f"not given it by minute {number(w.end)}" if self.reading.cut else "never given it"
+            given = never if w.open else (
                 f"given it at {number(w.end)}" if w.end <= s.end else f"waited on, to {number(w.end)}")
             lines.append(f"{self.person(who)}: asked for {request(w.line)} at {number(w.start)}, {given}")
-        who = listed(line.partition(":")[0] for line in lines) if len(lines) < 4 else count(len(lines), "casualty")
-        return Link(f"{who} waited", lines)
+        return Link(f"{several([line.partition(':')[0] for line in lines])} waited", lines)
 
     def chain(self, s: Stretch) -> tuple[list[Link], str]:
         """The chain behind one stretch, and, if it is part of a lock, how the chain closes on itself."""

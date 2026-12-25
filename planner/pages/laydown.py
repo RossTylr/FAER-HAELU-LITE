@@ -8,7 +8,7 @@ if "asked for" not in st.session_state:  # opened at its own address, and app.py
     st.switch_page("app.py")
 
 from planner import design, store, words
-from planner.catalogue import Box, Part
+from planner.catalogue import Box, Part, typed
 from planner.design import Laydown
 from planner.messages import Told
 from planner.pages import shared
@@ -30,18 +30,18 @@ def box(one: Laydown, b: Box, told: Told | None) -> None:
 
     def write() -> None:
         now = st.session_state[key]
-        shared.tried("edit", store.edit, one.name, b.path, b.choices[now] if b.kind == "choice" else now)
+        shared.tried("edit", store.edit, one.name, b.path, b.choices[now] if b.kind == "choice" else typed(now))
 
     given = dict(key=key, disabled=one.own, on_change=write)
     if b.kind == "number":
-        st.number_input(capital(b.name), min_value=0, step=1, value=value, **given)
+        shared.figure(st, capital(b.name), value, **given)
     elif b.kind == "text":
         st.text_input(capital(b.name), value=value, **given)
     else:
         st.selectbox(capital(b.name), [*b.choices], index=[*b.choices].index(b.written(value)), **given)
     if told and b.path in told.about:
         st.warning(plain(told.sentence), icon=shared.REFUSED)
-        st.caption(f"The engine's own words: {plain(told.words)}")
+        st.caption(shared.own_words(told))
 
 
 def rows(one: Laydown, boxes: list[Box], told: Told | None) -> None:

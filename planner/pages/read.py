@@ -77,8 +77,9 @@ def tabled(teller: chain.Teller) -> None:
            for name, row in things.items()}, 1000, "Unit-minutes of each place and thing in each state")
     labelled(facts.growing(reading))
     st.caption(f"Checked for every resource, staff included: {' + '.join(account.STATES)} = have × "
-               f"{number(reading.end)} minutes, the length of the run.")
-    st.markdown(f"Free but wanted is part of free: {plain(facts.idle(reading, names))}.")
+               f"{number(reading.end)} minutes, " + ("which the run is read for." if reading.cut else
+                                                     "the length of the run."))
+    st.markdown(f"Free but wanted is part of free: {plain(facts.idle(reading, names))}")
     waited = sum(w.end - w.start for w in reading.waits)
     st.subheader("What waiting casualties were short of")
     measured = f"casualty-minutes, of {number(waited)} waited"

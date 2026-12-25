@@ -1,6 +1,7 @@
 """The sentences: that their wording follows the figures in every kind of run, and what they never say."""
 
 from copy import deepcopy
+from dataclasses import replace
 import re
 
 import pytest
@@ -8,7 +9,7 @@ import pytest
 from planner import run, words
 from planner.account import Reading, read
 from planner.chain import Teller
-from planner.facts import assumptions, facts, growing, lined, status
+from planner.facts import assumptions, facts, growing, idle, lined, status
 from planner.tests.support import (LOCKED, PINNED, PLAYED, arriving, by_hand, cut, drawn, facing, locked_at_once,
                                    played, reading, stretches, teller)
 from planner.tests.test_account import QUEUES
@@ -25,8 +26,8 @@ def test_the_opening_case_in_four_sentences():
         "Place or thing whose units were held for the largest part of the run: itu bay, 1,290 of 1,440 unit-minutes. "
         "Casualties waited 1,320 casualty-minutes in all, all 1,320 short of itu bay, 450 short of table and 360 short "
         "of surgical team.",
-        "Nothing stood blocked. Free but wanted most: surgical team, 630 unit-minutes, for want of itu bay (630) and "
-        "table (60).",
+        "Nothing stood blocked. Free but wanted most, counted for every waiting casualty together, each free unit once: "
+        "surgical team, 630 unit-minutes, for want of itu bay (630) and table (60).",
         "Most staff drawn at once: nurse 1 of 1 present and doctor 0.5 of 1 present. No casualty waited for staff."]
     assert status(reading("01_110"), teller("01_110")) == (
         "Run complete at minute 1,440. 3 of 3 casualties have left, and nobody was waiting at the end.",
@@ -50,7 +51,7 @@ def test_a_platform_not_yet_open_is_not_said_to_be_held(case):
 def test_nothing_is_said_to_have_stood_free_only_where_nothing_did_staff_among_it(case):
     names, wanted = teller(case).names, by_hand(case)["wanted"]
     minutes = {r: n / names.scale[r] for r, n in wanted.items()}  # of one unit, or of one person
-    _, _, told = facts(reading(case), names)[2].partition("Free but wanted most: ")
+    _, _, told = facts(reading(case), names)[2].partition(f"Free but wanted most, {words.TOGETHER}: ")
     assert ("Nothing stood free while a waiting casualty asked for it." in said(case)) == (not any(wanted.values()))
     for r in [r for r in wanted if wanted[r] and minutes[r] == max(minutes.values())]:
         assert names.of(r) in told and names.minutes(r, wanted[r]) in told
@@ -84,8 +85,8 @@ def test_a_run_that_locks_in_the_minute_its_waits_begin_says_who_waits_and_what_
     for none in ("Nobody waited", "Nothing stood blocked", "Nothing stood free", "No casualty waited for staff"):
         assert none not in " ".join((held, stood, staff)), none
     assert held.endswith("2 casualties began to wait in the run's last minute, short of nurse, and wait still.")
-    assert stood == ("Blocked most: itu bay, from the run's last minute, for want of nurse. Free but wanted most: "
-                     "ambulance, from the run's last minute, for want of nurse.")
+    assert stood == ("Blocked most: itu bay, from the run's last minute, for want of nurse. Free but wanted most, "
+                     f"{words.TOGETHER}: ambulance, from the run's last minute, for want of nurse.")
     assert "2 casualties wait for nurse from the run's last minute: as the engine stands, staff can" in staff
 
 
@@ -139,7 +140,7 @@ def test_every_run_is_told_by_the_one_status_that_fits_and_a_locked_one_names_al
     elif since is not None:
         assert head == f"Capacity exceeded from minute {since}. The run went on to minute {number(r.end)}. {left}"
         assert lines == [f"Casualties waiting: {then} at minute {last}, when the last one arrived, and {before} at "
-                         f"minute {half}, halfway through the arrivals.",
+                         f"minute {half}, halfway from the first arrival to the last.",
                          f"Figures after minute {since} are those of a queue that only grows."]
     else:
         assert head.startswith(f"Run complete at minute {number(r.end)}. ")
@@ -151,8 +152,8 @@ def test_a_long_enough_list_that_a_facility_kept_up_with_is_told_with_the_figure
     t = facing(*drawn(3, 4, 3), case="s0_110_two_bays")
     assert status(t.reading, t) == (
         "Run complete at minute 4,642. 12 of 12 casualties have left, and nobody was waiting at the end.",
-        ["Casualties waiting: 0 at minute 4,132, when the last one arrived, and 2 at minute 2,132, halfway through the "
-         "arrivals."])
+        ["Casualties waiting: 0 at minute 4,132, when the last one arrived, and 2 at minute 2,132, halfway from "
+         "the first arrival to the last."])
     assert growing(t.reading) == growing(t.reading, "two") == lined(t.reading) == ""
     one = facing(*drawn(3, 4, 3))  # the same list, and one bay fewer
     head, _ = status(one.reading, one)
@@ -173,6 +174,29 @@ def test_a_run_cut_short_is_not_said_to_have_ended_and_is_not_judged(case, until
     head, lines = status(r, Teller(r, teller(case).names))
     assert head.startswith(f"Read to minute {number(until)} with the run still going, and ") and lines == []
     assert f"read to minute {number(until)} with the run still going" in facts(r, teller(case).names)[0]
+
+
+def test_a_run_that_is_exceeded_when_it_is_read_to_its_end_is_not_judged_where_it_is_cut_short_after_its_last_arrival():
+    """r_w02's twelve have all come by minute 360, and more wait then than halfway there. Cut at 400 it is going still."""
+    whole, part = reading("r_w02"), read(*cut("r_w02", 400))
+    assert len(part.priority) >= 10 and part.queue == whole.queue and part.queue[1][0] < part.end == 400
+    assert whole.exceeded == 22 and part.exceeded is None and growing(part) == lined(part) == ""
+
+
+def test_what_begins_as_a_run_is_cut_short_is_not_said_to_begin_in_its_last_minute():
+    """Cut at 300 the two begin to wait in the last minute that is read, which is no last minute of the run."""
+    t = locked_at_once()
+    cut_there = Teller(replace(t.reading, record=t.reading.record | {"state": t.reading.record["state"] | {
+        "status": "pending"}}), t.names)
+    told = " ".join(facts(cut_there.reading, t.names))
+    assert told.count("the last minute read") == 4 and "the run's last minute" not in told
+    assert "the last minute read" not in " ".join(facts(t.reading, t.names))
+
+
+def test_the_sentence_under_the_account_says_for_whom_free_but_wanted_is_counted():
+    assert idle(reading("01_110"), teller("01_110").names).endswith(
+        ". Counted for every waiting casualty together, each free unit once.")
+    assert idle(reading("r_alone"), teller("r_alone").names) == "none in this run."
 
 
 def test_the_figures_of_an_exceeded_run_are_labelled_by_its_name_and_in_a_chart_with_what_its_line_is():

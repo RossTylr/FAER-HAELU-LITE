@@ -58,12 +58,9 @@ def labelled(*said: str) -> None:
 
 def table(rows: dict[str, dict], width: int, alt: str) -> None:
     """A ruled table, a row to each name: figures to the right with their thousands marked, a nought printed but greyed.
-    On a window narrower than width it scrolls sideways under its names. A column that has a figure larger than a table
-    can hold is given as text, so that every figure is told whole."""
+    On a window narrower than width it scrolls sideways under its names."""
     frame = pd.DataFrame.from_dict({plain(name): row for name, row in rows.items()}, orient="index")
     figures = list(frame.select_dtypes("number"))
-    for column in frame.columns.difference(figures):
-        frame[column] = [value if isinstance(value, str) else number(value) for value in frame[column]]
     st.table(frame.style.format(number, subset=figures).map(lambda n: "" if n else "color: #66797d", subset=figures),
              border="horizontal", width=width, alt=alt)
 
@@ -82,6 +79,12 @@ def key_to_states(stood: set[str], none: str = "none in this run") -> None:
 def called(one: Laydown) -> str:
     """A laydown's name; with a hand case's, the name the case gives its facility."""
     return f"{one.name} ({one.facility['name']})" if one.own else one.name
+
+
+def figure(where, label: str, value: float, key: str, **given: object) -> None:
+    """A box for a figure. It hands over whatever is written in it, a fraction or a figure below nought among it, and
+    goes on showing it. Streamlit takes no value that is too large for a float, and shows the largest there is."""
+    where.number_input(label, value=max(-1e308, min(1e308, float(value))), step=1.0, format="%g", key=key, **given)
 
 
 def in_hand(label: str, options: list[str], now: str, key: str, choose: Callable[[str], None],
@@ -187,19 +190,27 @@ def opened(shelf: Shelf) -> None:
 
 def played(one: Laydown | None = None) -> tuple[dict, dict | None, messages.Told | None]:
     """A laydown, the one in hand if none is given, against the casualties in hand: the engine's input, and the record
-    of its run; or, if it is not played, why."""
+    of its run; or, if it is not played, why. The engine is not asked to play a figure over its last minute."""
     raw = store.world(one)
+    if told := messages.large(raw, store.catalogue()):
+        return raw, None, told
     try:
         return raw, store.record(raw), None
     except run.Refused as said:
         return raw, None, messages.explain(str(said), raw, store.catalogue())
 
 
+def own_words(told: messages.Told) -> str:
+    """The engine's own words for a refusal; or, for one this app makes before it asks the engine, why it does."""
+    return f"The engine's own words: {plain(told.words)}." if told.words else (
+        "This app refuses it, before the engine plays it: no figure may be over the last minute the engine plays to.")
+
+
 def refused(told: messages.Told) -> None:
     """A refusal at the head of a page: what it means to a planner, and the engine's own words under it."""
-    st.warning(f"**The engine does not play this laydown against these casualties, so there is no run to read.** "
+    st.warning(f"**This laydown is not played against these casualties, so there is no run to read.** "
                f"{plain(told.sentence) or 'The engine refused this, in these words:'}", icon=REFUSED)
-    own = f"The engine's own words: {plain(told.words)}. It" if told.sentence else "The engine"
+    own = f"{own_words(told)} It" if told.sentence else "The engine"
     if not told.sentence:
         st.code(told.words, language=None)
     who = f" Whether casualty {plain(told.casualty)} can be played depends on both the laydown and the casualties." \

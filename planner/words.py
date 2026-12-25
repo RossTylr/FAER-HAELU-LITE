@@ -7,9 +7,9 @@ written, so a new resource, a new request or a new figure is never hidden, and n
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
+from numbers import Integral
 import re
 
 RESOURCES = {"team": "surgical team", "vent": "ventilator"}
@@ -75,7 +75,8 @@ CASUALTY = {
     "handover_min": "handover (minutes)",
 }
 WANTED = "free but wanted"
-WANTED_MEANS = "a waiting casualty asks for it and is short of something else"
+TOGETHER = "counted for every waiting casualty together, each free unit once"  # said beside any figure of it (R28)
+WANTED_MEANS = f"a waiting casualty asks for it and is short of something else; {TOGETHER}"
 
 SYNTHETIC = ("This shows how {} spent their time against one list of casualties, written or drawn before the run. "
              "Every figure on this page is synthetic model output. It says nothing about what happens to patients and is "
@@ -93,7 +94,7 @@ def plain(text: object) -> str:
 
 def number(n: float) -> str:
     """1,440, 0.5 or 86.25: thousands marked, and two decimals at the most."""
-    return f"{n:,}" if isinstance(n, int) else f"{n:,.2f}".rstrip("0").rstrip(".")
+    return f"{n:,}" if isinstance(n, Integral) else f"{n:,.2f}".rstrip("0").rstrip(".")
 
 
 def count(n: int, thing: str) -> str:
@@ -181,17 +182,30 @@ def names(pools: list[dict], facility: dict) -> Names:
     return Names(told_apart(found, RESOURCES), {row["name"]: row["scale"] for row in pools})
 
 
-def told_apart(found: dict[str, str], known: dict[str, str]) -> dict[str, str]:
-    """Names, by what each is the name of. A planner may call two alike: each of those has what it is after it."""
-    while twice := {name for name, n in Counter(found.values()).items() if n > 1}:
-        found = {r: f"{name} ({known.get(r, r)})" if name in twice else name for r, name in found.items()}
+def told_apart(found: dict[str, str], known: dict[str, str], unlike: Iterable[str] = ()) -> dict[str, str]:
+    """Names, by what each is the name of. A planner may call two alike: each of those has what it is after it, and so
+    does each of those that are unlike, whether or not another goes by its name."""
+    while twice := {r for r, name in found.items() if r in unlike or [*found.values()].count(name) > 1}:
+        found, unlike = {r: f"{name} ({known.get(r, r)})" if r in twice else name for r, name in found.items()}, ()
     return found
+
+
+def together(names: dict[str, list[str]], known: dict[str, str]) -> dict[str, str]:
+    """What each thing goes by where several designs name it: the one name, or, where they do not agree, every name it
+    has and then what it is, so that two things whose names are swapped are not taken for each other."""
+    return told_apart({r: " or ".join(dict.fromkeys(each)) for r, each in names.items()}, known,
+                      {r for r, each in names.items() if len({*each}) > 1})
 
 
 def request(line: str) -> str:
     """What a casualty waits for, from the line of its request."""
     name = line.partition("/")[0]
     return REQUESTS.get(name, name)
+
+
+def still(cut: bool) -> str:
+    """How what still stands in a run's last minute is told: a run cut short went on from there."""
+    return "still so at the last minute read" if cut else "still so at the end"
 
 
 def setting(name: str, value: object) -> str:

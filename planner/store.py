@@ -20,7 +20,7 @@ from uuid import uuid4
 
 import streamlit as st
 
-from planner import design, roster, run, stream, tomlio
+from planner import design, roster, run, stream, tomlio, words
 from planner.catalogue import Catalogue
 from planner.design import Casualties, Laydown, Path
 from planner.words import count, written
@@ -60,7 +60,8 @@ class Hand:
     casualties: str = ""
     beside: tuple[str, ...] | None = None  # the laydowns Compare puts side by side, as picked; None until any is
     taken: int = 0  # how many of either have been put in hand: it tells the boxes of one from those of the next
-    since: dict[str, int] = field(default_factory=dict)  # each list by name, and what taken was when it was put in hand
+    # by list, its form for a draw: what taken was when the form was begun, and what has been filled in on it since
+    forms: dict[str, tuple[int, dict]] = field(default_factory=dict)
 
     def compared(self) -> list[str]:
         """The laydowns to compare: those picked; until any is, the first in hand and the one spoken of, or the next."""
@@ -71,13 +72,16 @@ class Hand:
         """Those of its sort that are in hand, by name."""
         return self.laydowns if isinstance(one, Laydown) else self.lists
 
-    def put(self, one: Kept) -> None:
-        """Put a laydown or a list in hand, in the place of any of its name, and speak of it."""
+    def put(self, one: Kept, afresh: bool = False) -> None:
+        """Put a laydown or a list in hand, in the place of any of its name, and speak of it. A list new to the hand, or
+        put in it afresh, begins a form of its own for a draw; any other keeps the form as it is."""
         self.named(one)[one.name], self.taken = one, self.taken + 1
         if isinstance(one, Laydown):
             self.laydown = one.name
-        else:
-            self.casualties, self.since[one.name] = one.name, self.taken
+            return
+        self.casualties = one.name
+        if afresh or one.name not in self.forms:
+            self.forms[one.name] = self.taken, {}
 
 
 # ---- what is in hand
@@ -367,22 +371,31 @@ def recalled(file: str, folder: File | None = None) -> Casualties:
 
 
 def lost(one: Kept) -> str:
-    """What would be thrown away if this one were put in hand, in a sentence; "" if nothing would."""
-    now = hand().named(one).get(one.name)
+    """What would be thrown away if this one were put in hand, in a sentence that says which; "" if nothing would: what
+    is in hand and not in the file, and of a list also what it was drawn from and what is filled in to draw another."""
+    now, key = hand().named(one).get(one.name), "facility" if isinstance(one, Laydown) else "casualty"
     if not now:
         return ""
-    if isinstance(one, Laydown):
-        changed = len(design.differs(now.facility, one.facility))
-    else:
-        changed = len(design.differs({"casualty": now.casualty}, {"casualty": one.casualty}))
-    return (f"A {WHAT[type(one)]} called {one.name} is in hand already, and {count(changed, 'figure')} of it "
-            f"{'is' if changed == 1 else 'are'} not what the file holds. Opening the file throws those away."
-            ) if changed else ""
+    changed = len(design.differs({key: getattr(now, key)}, {key: getattr(one, key)}))
+    gone = [f"{count(changed, 'figure')} of it {'is' if changed == 1 else 'are'} not what the file holds"] * bool(changed)
+    if key == "casualty" and not tomlio.same(now.asked, one.asked):
+        gone.append("the figures a draw from it begins from are not those the file holds")
+    if key == "casualty" and undrawn(now):
+        gone.append("what is filled in to draw another list from it has not been drawn")
+    return (f"A {WHAT[type(one)]} called {one.name} is in hand already, and {words.listed(gone)}. Opening the file throws "
+            "those away.") if gone else ""
+
+
+def undrawn(one: Casualties) -> bool:
+    """Whether figures are filled in to draw another list from this one, and no list in hand was drawn from them."""
+    begin = one.asked or stream.begun(one.casualty)
+    form, as_begun = (list(roster.drafted(begin, filled)) for filled in (hand().forms[one.name][1], {}))
+    return not (tomlio.same(form, as_begun) or any(tomlio.same(form[0], x.asked) for x in hand().lists.values()))
 
 
 def take(one: Kept, over: bool = False) -> None:
-    """Put an opened laydown or list in hand. Declined if that would throw changes away and over does not say that it
-    may."""
+    """Put an opened laydown or list in hand. Declined if that would throw anything away and over does not say that it
+    may; where it would not, the form for a draw stays as it is."""
     if (loss := lost(one)) and not over:
         raise Declined(f"{loss} Tick that they may be, and open it again.")
-    hand().put(one)
+    hand().put(one, afresh=bool(loss))
