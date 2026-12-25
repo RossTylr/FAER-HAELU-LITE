@@ -324,4 +324,6 @@ Debt after L1 (not work until a turn names it):
 - R32. The app is accepted at its size after A10 (2,711 working lines). No feature is cut to reach a number.
 - Debt: no case holds that the doctor is measured, or the report's new figures. Since R18 no playable case locks; the
   kit's tests of a lock play one in a copy where staff limit.
-
+- R33. For planning, staff present are taken as available at 100% for the whole run. No fatigue, rest or decline is
+  modelled, in the engine or outside it. An endurance reading laid over the staff load (full effort for 24 hours,
+  then a decline) was considered on 25 December and is parked with no date; it would be a wrapper outside the engine.
