@@ -10,11 +10,12 @@ from time import process_time
 
 import pytest
 import streamlit as st
+from streamlit.proto.WidgetStates_pb2 import WidgetState
 from streamlit.testing.v1 import AppTest
 
 from planner import account, chain, charts, design, run, store, words
 from planner.facts import facts, growing, lined, status
-from planner.tests.support import (LOCKED, PLAYED, app, by_hand, cut, drawn, facing, go, played, quiet, reading,
+from planner.tests.support import (PLAYED, app, by_hand, cut, drawn, facing, go, played, quiet, reading,
                                    stretches, teller, text)
 from planner.tests.test_account import QUEUES
 from planner.words import plain
@@ -85,7 +86,8 @@ def every_case() -> dict[str, dict[str, list]]:
 def test_every_case_that_writes_both_opens_and_says_in_one_box_how_it_ended():
     """A lock in red, capacity exceeded as a warning, and in blue a run that is complete: each in its own words."""
     for case in PLAYED:
-        page, kind = every_case()[case], "error" if case in LOCKED else "warning" if case in EXCEEDED else "info"
+        page, locked = every_case()[case], reading(case).status == "locked"
+        kind = "error" if locked else "warning" if case in EXCEEDED else "info"
         assert {k: len(page[k]) for k in ("error", "warning", "info")} == {
             k: k == kind for k in ("error", "warning", "info")} and len(page["table"]) == 3, case
         head, lines = status(reading(case), teller(case))
@@ -107,7 +109,8 @@ def test_the_figures_of_an_exceeded_run_are_labelled_wherever_they_stand_and_no_
         said = "\n".join(line for kind in ("error", "info", "warning", "caption", "markdown") for line in page[kind])
         label = f"**{plain(growing(reading(case)))}**"
         assert page["caption"].count(label) == 5 * (case in EXCEEDED), case
-        assert (len(re.findall("exceeded|only grows", said + page["pair"])) > 0) == (case in EXCEEDED), case
+        assert (len(re.findall("exceeded|outran", said + page["pair"])) > 0) == (case in EXCEEDED), case
+        assert "grows" not in said + page["pair"], case
         assert STANDING in said and "saturation" not in said, case
         assert "The level dashed line is those present." in said, case  # and the upright one is named at the head
 
@@ -115,7 +118,7 @@ def test_the_figures_of_an_exceeded_run_are_labelled_wherever_they_stand_and_no_
 @pytest.mark.parametrize("case, since", [("r_w07", 0), ("r_w14", 24)])  # in r_w07 somebody waits from the first minute
 def test_the_label_stands_right_after_the_facts_the_chain_and_each_table(case, since):
     at = opened(case)
-    label = f"**{plain(f'Figures after minute {since} are those of a queue that only grows.')}**"
+    label = f"**{plain(f'Arrivals outran the facility from minute {since}.')}**"
     for one in (stretch(at).value, [*stretches(case)][-1]):  # the chain it opens on, and another that is chosen
         shown = [*quiet(stretch(at).set_value(one).run()).main]
         after = [shown[n - 1] for n, at_it in enumerate(shown) if at_it.type == "caption" and at_it.value == label]
@@ -206,6 +209,19 @@ def test_a_stretch_set_by_a_click_is_the_one_told_and_the_one_ringed():
     assert stretch(at).value == "wanted/table//180"
     ring, = json.loads(at.main.get("plotly_chart")[0].proto.spec)["layout"]["shapes"]
     assert (ring["x0"], ring["x1"]) == (180, 480) and plain("itu bay: none free") in text(at)
+
+
+@pytest.mark.parametrize("mark, stretch_, said", [
+    (["free", "bay", "", 1290, 1440], "wanted/team//150", True), (["working", "vent", "A", 150, 450], "wanted/team//150", True),
+    (["wanted", "table", "", 180, 480], "wanted/table//180", False)])
+def test_a_click_on_what_held_nobody_up_says_that_of_it_alone_and_leaves_the_stretch_as_it_was(mark, stretch_, said):
+    at = opened()
+    states = at._tree.get_widget_states()
+    states.widgets.append(WidgetState(id=at.main.get("plotly_chart")[0].proto.id, string_value=json.dumps(
+        {"selection": {"points": [{"customdata": [*mark, "its words"]}], "point_indices": [0], "box": [], "lasso": []}})))
+    quiet(at._run(states, 30))
+    assert stretch(at).value == stretch_ and [one.value for one in at.toast] == [
+        "What you clicked held nobody up, so the stretch shown is the one shown before."] * said
 
 
 def test_a_stretch_the_run_no_longer_has_gives_way_to_the_opening_one():

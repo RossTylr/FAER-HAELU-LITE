@@ -126,31 +126,10 @@ def kinds(rows: list[dict]) -> list[dict]:
     return found
 
 
-def ends(kind: dict) -> list[dict]:
-    """What a kind gives a casualty with every drawn figure at its least, and with every one at its greatest."""
-    return [{f: v[end] if isinstance(v, dict) else v for f, v in kind.items() if f != "weight"}
-            for end in ("least", "greatest")]
-
-
 def mix(rows: list[dict]) -> dict[str, int]:
     """How many of a list there are of each priority."""
     counted = Counter(row.get("priority") for row in rows)
     return {p: counted[p] for p in PRIORITIES}
-
-
-def sound(spec: object) -> bool:
-    """Whether a table read from a file is a specification a draw was once made from: whole, of the right shape, and with
-    no figure that the form's boxes do not take."""
-    if not isinstance(spec, dict) or not {"seed", "per_day", "days", "priority", "kind"} <= spec.keys():
-        return False
-    mix, kinds = spec["priority"], spec["kind"]
-    if not (isinstance(mix, dict) and isinstance(kinds, list) and all(isinstance(k, dict) for k in kinds)):
-        return False
-    drawn = [v for k in kinds for v in k.values() if isinstance(v, dict)]
-    return (all({"least", "greatest"} <= v.keys() <= {"least", "likeliest", "greatest"}
-                and all(type(n) is int for n in v.values()) for v in drawn)
-            and all(isinstance(k.get("type"), str) and "weight" in k and not k.keys() & {*SELF} for k in kinds)
-            and mix.keys() <= {*PRIORITIES} and not faults(spec))
 
 
 def faults(spec: dict, called: Callable[[str], str] = str) -> list[str]:

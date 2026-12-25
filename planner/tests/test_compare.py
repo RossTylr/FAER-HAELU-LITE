@@ -3,6 +3,7 @@ that state a difference and prefer nothing."""
 
 from collections import Counter
 from copy import deepcopy
+from dataclasses import replace
 from functools import cache
 from itertools import combinations, pairwise
 import re
@@ -162,6 +163,17 @@ def test_what_ends_in_another_state_in_one_design_is_not_left_out_though_no_minu
     assert compare.alike(sides) == ["vent"]
 
 
+def test_what_stands_free_in_the_last_minute_of_both_and_is_asked_for_in_one_alone_is_not_alike():
+    """The same run twice, two ambulances asked for as it locks and free; but in one of them, by hand, by nobody. No
+    minute and no holding differs between the two, only what is asked for in a last minute that has no length."""
+    t = locked_at_once()
+    one, last = Side("one", t.reading, t.names), t.reading.intervals[-1]
+    assert last.wanted["vehicle"] and last.length == 0 and "vehicle" in compare.alike([one, one])
+    other = replace(t.reading, intervals=[*t.reading.intervals[:-1], replace(last, asks={})])
+    assert other.intervals[-1].held == last.held and not other.intervals[-1].wanted.get("vehicle")
+    assert "vehicle" not in compare.alike([one, Side("other", other, t.names)])
+
+
 def test_what_two_designs_held_alike_and_had_free_but_wanted_for_other_minutes_has_its_lanes_drawn():
     """With one theatre the ambulances do what they do with two. With two, C is fit to move beside another and waits an
     hour for a nurse, with an ambulance free: that hour is all that differs in the ambulances' lane."""
@@ -228,6 +240,14 @@ def test_the_facts_of_a_design_beside_itself_say_that_nothing_differs():
     assert second == ("The casualty-minutes waited short of each resource are the same in every design. Short of itu "
                       "bay: 1,320 in both.")
     assert not compare.split(compare.things(beside(ONE, ONE)))[0]
+
+
+def test_free_but_wanted_is_said_to_be_counted_for_all_who_wait_only_beside_a_figure_of_it():
+    """r_w10's facility differs from 01_110's by most in the minutes a bay stood blocked, and s0_110_two_bays' in the
+    minutes a table and a team stood free but wanted."""
+    assert compare.stood(beside(ONE, "r_w10")) == "Itu bay, blocked: 0 unit-minutes in 01_110 and 565 in r_w10."
+    said = compare.stood(beside(ONE, TWO))
+    assert "free but wanted: 570" in said and said.endswith(f" Free but wanted is {words.TOGETHER}.")
 
 
 def test_a_place_goes_by_the_planner_s_own_name_and_by_both_if_two_designs_name_it_apart():
@@ -391,15 +411,14 @@ def test_the_note_of_a_large_pool_goes_by_the_end_of_its_own_run_and_not_by_the_
 
 
 def test_a_design_whose_capacity_was_exceeded_has_its_own_line_and_words_and_the_other_has_neither():
-    """Twelve casualties over three days: with one bay the queue grows, and with two it does not."""
-    sides = against(drawn(3, 4, 3), ONE, TWO)
+    """Twelve casualties over three days: one bay does not keep up with them, and two do."""
+    sides = against(drawn(18, 4, 3), ONE, TWO)
     fig = charts.beside([(s.name, s.stop, s.reading, s.names) for s in sides], ["table", "bay"], "x")
     since, one, two = fig.layout.shapes
-    assert (since.x0, since.x1, since.line.dash) == (1245, 1245, "dash") and (one.name, two.name) == (ONE, TWO)
+    assert (since.x0, since.x1, since.line.dash) == (2305, 2305, "dash") and (one.name, two.name) == (ONE, TWO)
     assert (since.y0, since.y1) == (one.y0, one.y1) and one.y1 < two.y0
-    assert heads(fig) == ("01_110: ended at minute 5,593. Upright dashed line: capacity exceeded from minute 1,245. "
-                          "Figures after minute 1,245 are those of a queue that only grows. s0_110_two_bays: ended at "
-                          "minute 4,642")
+    assert heads(fig) == ("01_110: ended at minute 5,752. Upright dashed line: capacity exceeded from minute 2,305. "
+                          "s0_110_two_bays: ended at minute 4,549")
     assert "exceeded" not in fig.layout.title.text
     said = " ".join([*compare.facts(sides), compare.window(sides)])
     assert not never(said) and not NEVER_HERE.search(said)

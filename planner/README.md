@@ -22,11 +22,12 @@ streamlit run planner/app.py
 It opens with a worked example: three laydowns and one list, kept in `designs/` and `streams/` like any you save
 yourself. The list, *three days*, is twelve casualties drawn at four a day for three days, with seed 3.
 
-*One bay* is one table, one critical care bay with one nurse, one ventilator and two ambulances. Three casualties
-are waiting when the last one arrives, against two at the minute halfway there, so the page says that capacity was
-exceeded. *Two bays* adds a second bay and a second nurse, and nobody is waiting when the last one arrives. *Two
-bays, one ambulance* takes one ambulance away and shows what "blocked" looks like: four times a casualty is ready
-to leave while the ambulance is out, and the bay cannot be used until it is back, for 315 minutes in all.
+*One bay* is one table, one critical care bay with one nurse, one ventilator and two ambulances. Two casualties are
+waiting just before the last one arrives, as many as at the minute halfway there, so the page does not say that
+capacity was exceeded. *Two bays* adds a second bay and a second nurse, and nobody is waiting just before the last
+one arrives. *Two bays, one ambulance* takes one ambulance away and shows what "blocked" looks like: four times a
+casualty is ready to leave while the ambulance is out, and the bay cannot be used until it is back, for 315 minutes
+in all.
 
 Compare opens with the first two side by side, and the third can be added there. None of the three is a
 recommendation. If the files are not there, the app opens on the hand case `01_110` instead.
@@ -64,10 +65,11 @@ than one figure, it says that a difference between their runs cannot be put down
 A run is told in one of five ways. It is **complete** when every casualty has left. It is **locked** when
 casualties are still waiting and nothing further is due to happen, so that nothing will ever come free; the page
 names who waits for what, and who holds it. It is **cut short** when it is read to a minute at which it was still
-going. **Capacity exceeded** is said when more casualties were waiting when the last one arrived than at the minute
-halfway from the first arrival to the last; the page gives the minute from which somebody was always waiting, and
-figures after that minute describe a queue and not a facility that keeps up. And a list of fewer than ten
-casualties is called **too short to judge**.
+going. **Capacity exceeded** is said when more casualties were waiting just before the last one arrived than at the
+minute halfway from the first arrival to the last; the page gives the minute from which somebody was waiting all the
+time until then, and says that arrivals outran the facility from that minute, which is all that this shows. And a
+list of fewer than ten casualties, or one whose casualties all arrive in one minute, is called **too short to
+judge**.
 
 ## The words on the lanes
 

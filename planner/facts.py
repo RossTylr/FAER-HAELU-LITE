@@ -27,35 +27,35 @@ def status(reading: Reading, teller: Teller) -> tuple[str, list[str]]:
         return (f"Read to minute {at} with the run still going, and {count(len(waiting), 'casualty')} waiting then. "
                 "What is held then is measured to that minute.", [])
     how = f"Run complete at minute {at}." if reading.exceeded is None else (
-        f"Capacity exceeded from minute {number(reading.exceeded)}. The run went on to minute {at}.")
+        f"Capacity exceeded from minute {number(reading.exceeded)}: arrivals outran the facility. The run went on to "
+        f"minute {at}.")
     gone = "The one casualty has" if everyone == 1 else f"{number(left)} of {number(everyone)} casualties have"
-    return (f"{how} {gone} left, and nobody was waiting at the end.",
-            [judged(reading), *filter(None, [growing(reading)])])
+    return f"{how} {gone} left, and nobody was waiting at the end.", [judged(reading)]
 
 
 def judged(reading: Reading) -> str:
     """What tells whether capacity was exceeded, by ruling R26; or that the list is too short to judge it by."""
-    (half, before), (last, then) = reading.queue
-    if len(reading.priority) < JUDGED:
-        return (f"The last casualty arrived at minute {number(last)}. A list of fewer than {JUDGED} casualties is too "
-                "short to judge capacity by.")
-    return (f"Casualties waiting: {number(then)} at minute {number(last)}, when the last one arrived, and "
+    (half, before), (last, then), few = *reading.queue, len(reading.priority) < JUDGED
+    if few or half == last:
+        which = f"of fewer than {JUDGED} casualties" if few else "whose casualties all arrive in one minute"
+        return (f"The last casualty arrived at minute {number(last)}. A list {which} is too short to judge capacity by.")
+    return (f"Casualties waiting: {number(then)} just before minute {number(last)}, when the last one arrived, and "
             f"{number(before)} at minute {number(half)}, halfway from the first arrival to the last.")
 
 
 def growing(reading: Reading, of: str = "") -> str:
-    """What is said beside the figures of a run whose capacity was exceeded, by its name if it is one of several, in the
-    words of ruling R26; "" for any other run."""
+    """What is said beside the figures of a run whose capacity was exceeded, after its name if it is one of several, and
+    is all that the test of ruling R26 shows; "" for any other run."""
     if reading.exceeded is None:
         return ""
-    return (f"Figures{f' of {of}' if of else ''} after minute {number(reading.exceeded)} are those of a queue that "
-            "only grows.")
+    said = f"arrivals outran the facility from minute {number(reading.exceeded)}."
+    return f"{of}: {said}" if of else capital(said)
 
 
 def lined(reading: Reading) -> str:
-    """The same for a chart, with what its line at that minute is; "" for a run that has no such line."""
+    """What a chart's line at that minute is; "" for a run that has no such line."""
     return "" if reading.exceeded is None else (
-        f"Upright dashed line: capacity exceeded from minute {number(reading.exceeded)}. {growing(reading)}")
+        f"Upright dashed line: capacity exceeded from minute {number(reading.exceeded)}.")
 
 
 def last_minute(reading: Reading) -> str:

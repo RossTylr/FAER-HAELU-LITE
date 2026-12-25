@@ -51,7 +51,7 @@ def told(teller: Teller, name: str = "") -> None:
 
 
 def labelled(*said: str) -> None:
-    """Beside the figures of a run whose capacity was exceeded, from which minute they are a queue's (ruling R26)."""
+    """Beside the figures of a run whose capacity was exceeded, that it was, and from which minute (ruling R26)."""
     for line in filter(None, said):
         st.caption(f"**{plain(line)}**")
 
@@ -155,8 +155,9 @@ def kept(shelf: Shelf) -> None:
     if there.lost:
         st.checkbox(f"Write over {plain(there.lost)}", key=over)
 
-    def save() -> None:
-        tried(f"{shelf.page}/save", store.save, shelf.now(), there.mark if st.session_state.get(over) else "")
+    def save() -> None:  # what is in hand is then as the file gives it: nothing is said still of what it held before
+        tried(f"{shelf.page}/save", lambda: shelf.named().update({one.name: shelf.opened(
+            store.save(shelf.now(), there.mark if st.session_state.get(over) else "").name)}))
 
     st.button("Save it", key=f"{shelf.page}/save it", on_click=save,
               disabled=there.holds in ("this", "folder"))

@@ -49,7 +49,7 @@ def drawn(title: str, teller: chain.Teller) -> None:
         if s:
             st.session_state[chosen] = s.id
         elif points:
-            st.toast("Nobody was held up there, so the stretch shown is the one shown before.")
+            st.toast("What you clicked held nobody up, so the stretch shown is the one shown before.")
 
     def chart(view: charts.View, key: str, alt: str) -> None:
         st.plotly_chart(charts.lanes(reading, names, title, shown, view), theme=None, key=key,

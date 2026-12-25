@@ -63,11 +63,11 @@ def facing(*casualties: dict, case: str = "01_110") -> chain.Teller:
     return told(run.load(case) | {"casualty": [*casualties]})
 
 
-def arriving(*minutes: int) -> chain.Teller:
-    """The opening case's facility against its casualty B, once at each of these minutes: each holds the one bay for
-    some hours, so of those who come together one is served and the others wait."""
+def arriving(*minutes: int, case: str = "01_110") -> chain.Teller:
+    """The opening case's facility, or another's, against its casualty B, once at each of these minutes: each holds the
+    one bay for some hours, so of those who come together one is served and the others wait."""
     one = next(c for c in run.load("01_110")["casualty"] if c["id"] == "B")
-    return facing(*(one | {"id": f"{n:02}", "arrives_min": minute} for n, minute in enumerate(minutes)))
+    return facing(*(one | {"id": f"{n:02}", "arrives_min": minute} for n, minute in enumerate(minutes)), case=case)
 
 
 def drawn(seed: int, per_day: int, days: int) -> list[dict]:

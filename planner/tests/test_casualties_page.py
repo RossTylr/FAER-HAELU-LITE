@@ -9,6 +9,7 @@ from planner import design, run, store, stream
 from planner.catalogue import read
 from planner.tests.support import app, go, quiet, sent, text
 from planner.tests.test_facts import NEVER
+from planner.tomlio import dumps
 from planner.words import CASUALTY, plain
 
 OPENING = run.load("01_110")["casualty"]
@@ -41,8 +42,8 @@ def said(at: AppTest) -> str:
 
 
 def weights(at: AppTest) -> list:
-    """What stands in the weights of the grid of kinds, which hold text."""
-    return [read(cell) for cell in at.dataframe[1].value["weight"]]
+    """What stands in the weights of the grid of kinds; None for a blank."""
+    return [None if weight != weight else weight for weight in at.dataframe[1].value["weight"].astype(float)]
 
 
 def opened(name: str) -> AppTest:
@@ -397,13 +398,19 @@ FIGURES = {"arrives_min", "surgery_min", "critical_care_need_min", "ward_need_mi
 def test_a_figure_that_may_be_written_in_a_grid_stands_in_a_column_of_text_with_no_limit():
     """A column of numbers drops in the browser, and says nothing of it, a whole number past 2**53 - 1, 1e5 or 1,500;
     and a fraction too, if it is of whole numbers or has a step."""
-    at = begun()
-    for n, fields in enumerate((FIGURES, {"weight"})):
-        columns, frame = json.loads(at.dataframe[n].proto.columns), at.dataframe[n].value
-        assert fields <= {*frame.columns} and "number" not in at.dataframe[n].proto.columns
-        assert all(columns[f] == {"label": columns[f]["label"], "alignment": "right", "type_config": {"type": "text"}}
-                   for f in fields)
-        assert all(isinstance(cell, str) for f in fields for cell in frame[f].dropna())
+    grid = begun().dataframe[0]
+    columns, frame = json.loads(grid.proto.columns), grid.value
+    assert FIGURES <= {*frame.columns} and "number" not in grid.proto.columns
+    assert all(columns[f] == {"label": columns[f]["label"], "alignment": "right", "type_config": {"type": "text"}}
+               for f in FIGURES)
+    assert all(isinstance(cell, str) for f in FIGURES for cell in frame[f].dropna())
+
+
+def test_a_weight_stands_in_a_column_of_numbers_that_cuts_none_and_has_no_least_and_no_greatest():
+    """What it does not take, such as 1,500, never stands in its cell: the weight that was there does, and is drawn by."""
+    grid = begun().dataframe[1]
+    assert json.loads(grid.proto.columns)["weight"] == {"label": "Weight", "type_config": {"type": "number"}}
+    assert grid.value["weight"].dtype.kind == "f"  # and so not of whole numbers, which would drop a fraction
 
 
 def test_figures_are_sorted_as_figures_wherever_a_browser_sorts():
@@ -412,8 +419,21 @@ def test_figures_are_sorted_as_figures_wherever_a_browser_sorts():
     columns, frame = json.loads(at.dataframe[0].proto.columns), at.dataframe[0].value
     assert {f for f in frame.columns if columns[f].get("type_config", {}).get("type") == "number"} == FIGURES
     assert frame["surgery_min"].tolist() == [row["surgery_min"] for row in OPENING]
-    ask(sent(at, 1, edited_rows={0: {"weight": "10"}, 1: {"weight": "9"}, 2: {"weight": "2"}}), "drawn")
-    assert weights(at) == [10, 9, 2] and sorted(at.dataframe[1].value["weight"], key=str) == [" 2", " 9", "10"]
+    ask(sent(at, 1, edited_rows={0: {"weight": 10}, 1: {"weight": "1,500"}, 2: {"weight": 2}}), "drawn")
+    assert at.dataframe[1].value["weight"].tolist() == [10, 1500, 2]  # text that a session held from before among them
+
+
+def test_the_grid_of_kinds_is_never_begun_again_while_it_is_written_in_and_nothing_written_in_it_is_lost():
+    """A browser begins a grid again when its key changes, and drops the cell that is being written in."""
+    at, over = begun(), {}
+    was = at.dataframe[1].proto.id
+    for row, cells in ((0, {"weight": 10}), (1, {"weight": 7}), (1, {"surgery_min": "30 to 60"}), (2, {"weight": 1500}),
+                       (0, {"weight": 7.5}), (0, {"weight": None}), (2, {"surgery_min": "45"})):
+        over[row] = over.get(row, {}) | cells
+        assert sent(at, 1, edited_rows=over).dataframe[1].proto.id == was
+        assert weights(at)[row] == over[row].get("weight", 1)
+    assert at.dataframe[1].value["surgery_min"].tolist()[1:] == ["30 to 60", "45"] and weights(at) == [None, 7, 1500]
+    assert weights(go(go(at, "read"), "casualties")) == [None, 7, 1500]
 
 
 @pytest.mark.parametrize("typed, wrote, needs", [
@@ -440,7 +460,7 @@ def test_a_figure_typed_in_the_short_way_is_quoted_as_the_figure_it_is():
     assert "You wrote 100,000,000,000,000,000,000,000" in at.warning[0].value.replace("\\", "") and not at.info
 
 
-@pytest.mark.parametrize("weight", ["1_5", "0,500", "59.99999999999999999"])
+@pytest.mark.parametrize("weight", ["1_5", "0,500", "59.99999999999999999", 7.5, -1])
 def test_a_weight_that_is_no_whole_number_is_refused_in_words_and_nothing_is_drawn(weight):
     at = ask(sent(begun(), 1, edited_rows={0: {"weight": weight}}))
     assert f"You wrote {weight}" in said(at) and in_hand(at).name == "mine"
@@ -466,6 +486,90 @@ def test_a_file_whose_specification_has_a_figure_no_box_takes_is_opened_as_a_lis
     store.save(design.Casualties("big", OPENING, asked=asked, drawn="x"))
     at = opened("big.toml")  # which fails if anything is raised in the page
     assert in_hand(at).casualty == OPENING and in_hand(at).asked is None and at.info
+    assert "Opened from a file. What the file said it was drawn from was left out" in said(at)
+    assert in_hand(at).left in said(at) and in_hand(at).left.endswith(
+        " was written there, and a whole number from 0 to 1,000,000,000 is asked for.")
+
+
+def by_hand(asked: object, streams) -> AppTest:
+    """The page with a file opened in it that says what its list was drawn from as a hand has written it."""
+    text = dumps({"name": "x", "planner": {"asked": asked, "drawn": design.digest(OPENING)}, "casualty": OPENING})
+    streams.mkdir(exist_ok=True)
+    (streams / "x.toml").write_text(text, encoding="utf-8")
+    return opened("x.toml")
+
+
+@pytest.mark.parametrize("bad, why", [
+    ({"seed": 5 * 10**9}, "Seed: no figure over 1,000,000,000 is taken. You wrote 5,000,000,000."),
+    ({"per_day": 1000}, "a draw asks for 300 at the most"), ({"priority": {}}, "The mix by priority: every weight is 0"),
+    ({"priority": {"T1": 0, "T2": 0, "T3": 0}}, "The mix by priority: every weight is 0"),
+    ({"kind": [{"type": "x", "weight": 0}]}, "The kinds of casualty: every weight is 0"),
+    ({"kind": [{"type": "x", "weight": 1, "surgery_min": {"least": 90, "greatest": 30}}]},
+     "Kind 1, surgery (minutes): the least, 90, is more than the greatest, 30."),
+    ({"kind": [{"type": "x", "weight": 1, "surgery_min": {"least": 1, "greatest": 3, "likeliest": 9}}]},
+     "Kind 1, surgery (minutes): the likeliest, 9, is not between the least, 1, and the greatest, 3.")])
+def test_a_file_whose_figures_no_draw_goes_by_is_opened_with_them_and_the_form_says_so_when_a_draw_is_asked_for(
+        bad, why, streams):
+    asked = stream.begun(OPENING) | {"seed": 7} | bad
+    at = by_hand(asked, streams)
+    assert in_hand(at).asked == asked and f"Drawn with seed {asked['seed']}." in said(at) and at.info
+    assert "Asked for, and drawn" in [head.value for head in at.subheader] and "the file said" not in said(at)
+    assert why not in said(at) and why in said(ask(at)) and in_hand(at).name == "x"
+    assert in_hand(ask(at, "again", seed=7, per_day=12, days=2, T1=1)).name == ("x" if "kind" in bad else "again")
+
+
+KIND, DRAWN = {"type": "x", "weight": 1}, {"least": 1, "greatest": 2}
+
+
+@pytest.mark.parametrize("bad, why", [
+    ({"seed": 10**400}, f"Seed: 1{'0' * 400} was written there"),
+    ({"seed": "3"}, 'Seed: the text "3" was written there, and a whole number from 0 to 1,000,000,000 is asked for.'),
+    ({"seed": " "}, "Seed: a blank was written there"),
+    ({"days": 0}, "Days: 0 was written there, and a whole number from 1 to 1,000,000,000 is asked for."),
+    ({"priority": {"T1": "x"}}, 'Weight of T1: the text "x" was written there'),
+    ({"priority": {"T1": 10**400, "T2": 1 - 10**400}}, "Weight of T1: 1"),
+    ({"priority": {"T1": 1, "T9": 2}}, "Weight of T9: 2 was written there, and no such figure is asked for."),
+    ({"priority": 3}, "The mix by priority: 3 was written there, and a weight for each of T1, T2 and T3 is asked for."),
+    ({"kind": []}, "The kinds of casualty: an empty list was written there"),
+    ({"kind": [{"weight": 1}]}, "Kind 1, type: nothing was written there, and text is asked for."),
+    ({"kind": [KIND | {"type": DRAWN}]}, "Kind 1, type: a table was written there, and text is asked for."),
+    ({"kind": [KIND | {"ventilated_after_surgery": "yes"}]},
+     'Kind 1, ventilated after surgery: the text "yes" was written there, and true or false is asked for.'),
+    ({"kind": [KIND | {"ventilated_after_surgery": DRAWN}]}, "Kind 1, ventilated after surgery: a table was written there"),
+    ({"kind": [KIND, {"type": "y"}]}, "Kind 2, weight: nothing was written there"),
+    ({"kind": [KIND | {"weight": "heavy"}]}, 'Kind 1, weight: the text "heavy" was written there'),
+    ({"kind": [KIND | {"surgery_min": [1, 2]}]}, "Kind 1, surgery (minutes): a list was written there"),
+    ({"kind": [KIND | {"surgery_min": DRAWN | {"least": "a"}}]},
+     'Kind 1, surgery (minutes), least: the text "a" was written there'),
+    ({"kind": [KIND | {"<b>`x`</b>": 4}]}, "Kind 1, <b>`x`</b>: 4 was written there, and no such figure is asked for.")])
+def test_a_file_whose_draw_the_form_cannot_show_is_opened_as_a_list_and_the_page_says_what_is_left_out_and_why(
+        bad, why, streams):
+    at = by_hand(stream.begun(OPENING) | bad, streams)
+    assert in_hand(at).casualty == OPENING and in_hand(at).asked is None and at.info
+    source = next(c.value for c in at.caption if "It is in hand until this page is closed" in c.value)
+    assert plain(f"Opened from a file. What the file said it was drawn from was left out, because this app could not show "
+                 f"it as it stood. {why}") in source
+    assert "Drawn with" not in said(at) and "Asked for, and drawn" not in [head.value for head in at.subheader]
+    assert in_hand(ask(at, "again", seed=7, per_day=12, days=2)).name == "again"  # from the kinds of the list itself
+
+
+def test_a_file_that_says_what_it_was_drawn_from_in_no_table_at_all_is_told_of_too(streams):
+    assert "The whole of it: 3 was written there, and a table is asked for." in said(by_hand(3, streams))
+
+
+def test_what_was_left_out_of_a_file_is_said_until_the_file_is_saved_again_and_never_of_a_copy(streams):
+    at = by_hand(stream.begun(OPENING) | {"seed": -1}, streams)
+    sent(at, 0, edited_rows={0: {"surgery_min": "151"}})
+    assert "Opened from a file. What the file said" in said(at) and "Seed: -1 was written there" in said(at)
+    at.text_input(key="casualties/copy").set_value("second")
+    quiet(at.button(key="casualties/copy it").click().run())
+    assert "A copy of x. It is in hand" in said(at) and "the file said" not in said(at)
+    quiet(at.selectbox(key="casualties/in hand").set_value("x").run())
+    assert "Seed: -1 was written there" in said(at)  # its file says so still
+    quiet(next(box for box in at.checkbox if "/over/" in box.key).check().run())
+    quiet(at.button(key="casualties/save it").click().run())
+    assert "Saved: streams/x.toml holds it as it is now." in said(at) and "the file said" not in said(at)
+    assert in_hand(at) == store.recalled("x.toml") and in_hand(at).casualty[0]["surgery_min"] == 151
 
 
 def test_a_list_drawn_twice_from_one_seed_is_one_list_and_read_plays_it():
@@ -564,14 +668,14 @@ def test_what_cannot_be_drawn_is_refused_and_the_list_in_hand_stays(figures, why
     assert figures.items() <= form(at).items()  # each box goes on showing what was typed in it
 
 
-@pytest.mark.parametrize("typed, why", [
-    ("1.5", "a whole number is asked for. You wrote 1.5."), ("a few", "a whole number is asked for. You wrote a few."),
-    ("9007199254740992", "no figure over 1,000,000,000 is taken. You wrote 9,007,199,254,740,992."),
-    ("", "nothing is written there.")])
-def test_a_weight_that_no_draw_goes_by_is_declined_in_words_and_neither_dropped_nor_cut(typed, why):
+@pytest.mark.parametrize("typed, stands, why", [
+    (1.5, 1.5, "a whole number is asked for. You wrote 1.5."), (None, None, "nothing is written there."),
+    (9007199254740992, 9007199254740992, "no figure over 1,000,000,000 is taken. You wrote 9,007,199,254,740,992."),
+    ("a few", None, "a whole number is asked for. You wrote a few.")])  # which only a session begun before this can hold
+def test_a_weight_that_no_draw_goes_by_is_declined_in_words_and_neither_dropped_nor_cut(typed, stands, why):
     at = ask(sent(app("casualties"), 1, edited_rows={1: {"weight": typed}}))
     assert f"Kind 2, weight: {why}" in at.warning[0].value.replace("\\", "")
-    assert in_hand(at).name == "01_110" and weights(at) == [1, read(typed), 1]
+    assert in_hand(at).name == "01_110" and weights(at) == [1, stands, 1]
 
 
 def test_a_figure_turned_into_a_draw_is_drawn_and_one_that_cannot_be_read_is_named():

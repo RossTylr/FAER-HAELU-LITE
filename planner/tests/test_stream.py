@@ -132,20 +132,16 @@ def test_what_cannot_be_drawn_is_refused_in_a_sentence_that_repeats_what_was_wri
     assert words in found
 
 
+def test_how_many_are_asked_for_is_told_only_when_every_figure_is_one_a_draw_goes_by():
+    """It is made of two of them, and what is wrong with either is told of it."""
+    assert stream.faults(spec(per_day=1000, seed=-1)) == ["Seed: 0 or more is asked for. You wrote -1."]
+    assert len(stream.faults(spec(per_day=1000, days=0.5))) == 1
+    many, = stream.faults(spec(per_day=1000))
+    assert many.startswith("You wrote 1000 casualties a day and 3 for the days. That is 3,000 casualties")
+
+
 def test_a_draw_of_as_many_as_may_be_asked_for_is_not_refused():
     assert not stream.faults(spec(per_day=stream.MOST, days=1)) and not stream.faults(spec())
-
-
-@pytest.mark.parametrize("bad", [None, [], {}, spec(seed="7"), spec(per_day=2.5), spec(priority=[1, 2, 3]),
-                                 spec(kind=[]), spec(kind=[{"weight": 1}]), spec(kind=[{"weight": True, "type": "x"}]),
-                                 spec(kind=[{"weight": 1, "type": "x", "a": {"least": 1}}]), spec(days=0),
-                                 spec(kind=[{"weight": 1, "type": "x", "a": {"least": 1, "greatest": 2, "most": 3}}]),
-                                 spec(kind=[{"weight": 1, "type": "x", "a": {"least": 1, "greatest": 2,
-                                                                             "likeliest": "1"}}]),
-                                 spec(priority={"T1": 1, "T9": 1}), spec(kind=[{"weight": 1, "type": "x", "id": "A"}]),
-                                 {k: v for k, v in spec().items() if k != "seed"}])
-def test_a_table_that_is_no_specification_is_told_from_one(bad):
-    assert stream.sound(spec()) and not stream.sound(bad)
 
 
 def test_asked_against_drawn_tells_the_list_it_is_given():

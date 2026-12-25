@@ -3,6 +3,59 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## A8
+
+Round 2, fresh skeptic, after the one revision: **VERDICT: REVISE**. One finding, and it stands: the loop has no second
+revision.
+- (stands) F1: ORDER — `planner/pages/shared.py:158` to `:160` (`save` in `kept`, new in the revision) — if another list or
+  laydown is chosen in the "in hand" box and Save it is pressed before the page has been drawn again, the one shown before
+  is lost from the hand, and nothing is said. The save takes the one just chosen, and puts what is read back under the name
+  of the one last shown. — "mine" and "other" are two unsaved copies of *three days*, "mine" shown; "other" is chosen and
+  Save it pressed in one step: the hand is then `mine: other, other: other` and only `other.toml` is written, where HEAD and
+  the first round's tree keep `mine: mine`. Laydown does the same. In a real browser it happened with no pause between the
+  two clicks; one trial each at 0.05 s and 0.25 s lost nothing. What is lost is the whole unsaved list or laydown. The seat
+  that ran the loop has read the lines and agrees.
+- U1: GENERAL — Unknown — whether a weight that its cell does not take (letters, `1_5`, `1,500`) must be refused in words.
+  The browser drops it, the old weight stands in the cell and is what is drawn by, and nothing is said. For the owner: does
+  "refused in words" reach what the browser itself will not take?
+- U2: SIZE — Unknown — the diff adds lines to `planner/`. By the builder's report, 2,923 working lines before and 2,943
+  after; E5 counts the engine, which has not moved (1,159).
+- U3: MUTATE — Unknown — this reviewer broke no rule in a copy. Round 1's broke nine and a test failed for each; the
+  builder showed each of the revision's new tests to fail without its fix.
+- U4: not reached — typing in the grid of kinds and the reasons given for files edited by hand (round 1's F1 and F3; the
+  seat that ran the loop ran round 1's own probes again, and both are put right); a click on the Weight header; the planner
+  tests (the builder ran them: 2,264 passed); clicks on chart marks in the page itself.
+- Found clean: the evaluator, 280 pass, 0 fail, 12 waiting; round 1's F2 by its own probe; what is filled in for a draw, a
+  declined save, a save over another file and a laydown read back, after a save; 7,715 chart marks from half the hand cases
+  and 9 drawn runs.
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. F1 to F3 went back to the builder.
+- (fixed) F1: GENERAL — `planner/pages/casualties.py:158` to `:163` (`kinds`) — a figure typed in the grid of kinds straight after
+  a weight is lost, and nothing is said. — In a real browser: 10 typed as the weight of kind 1; then 7 as the weight of
+  kind 2, Tab twice, and `30 to 60` under Surgery. At 0.12 s and at 0.2 s a key, kind 2 reads weight 7 and surgery `60`;
+  HEAD keeps `30 to 60`. 7 beside 10 is out of text order, so the grid was begun again while the next cell was being
+  written; with 12 in place of 7 it is not, and nothing is lost.
+- (fixed) F2: GENERAL — `planner/pages/casualties.py:30`, `planner/design.py:70` (`copied`) — the sentence on what of its file is
+  left out stands when the file no longer says it, and on a copy whose file never did. — *three days* saved with
+  `seed = -1`, opened, one surgery changed, written over: "Seed: -1 is written there" stands, beside "Saved: … holds it as
+  it is now", and the file's `[planner]` table is empty. A copy says the same before it has any file.
+- (fixed) F3: GENERAL — `planner/roster.py:110` to `:132` (`unshown`) — for some files edited by hand the reason given is not the
+  reason, or names something the file does not hold. — `seed = "3"` prints "Seed: 3 is written there, and a whole number …
+  is asked for"; `ventilated_after_surgery = "yes"` prints "yes is written there, and yes or no is asked for"; in both the
+  value is text in quotes, which is not said. `type = {least = 1, greatest = 2}` prints "2 is written there".
+- U1: SIZE — Unknown — whether the count of lines and what they buy are named. The reviewer had not seen the builder's
+  report, which gives 2,923 working lines before and 2,942 after.
+- U2: GENERAL — older than this turn, not a finding — a casualty row with `surgery_min = "150"` is refused with "150 is
+  written there, and the grid takes a whole number from 0 to 1,000,000,000", the same fault of wording as F3.
+- U3: GENERAL — older than this turn, not a finding — a file that keeps `drawn` but has no `[planner.asked]` opens with
+  "Opened from a file." and the digest is dropped without a word.
+- U4: Not reached — sorting by a click on the Weight header; clicks on chart marks in a browser; the chart's head and
+  Compare on a run whose capacity was exceeded, by eye; the README's "four times" for *two bays, one ambulance* (its 315
+  minutes are right).
+- Found clean: ruling R26 counted from the raw events on every case that plays, 643 drawn runs of 1 to 5 days against
+  several laydowns, and 160 lists at the edges; none of 409 runs cut short was judged; the README's three worked examples;
+  98 lists drawn, saved and opened draw the same again; nine rules broken in a copy, a test failed for each.
+
 ## L1
 
 Round 1, fresh skeptic: **VERDICT: PASS**. No findings. The reviewer planted 23 kinds of single fault in a scheduler over

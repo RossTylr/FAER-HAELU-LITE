@@ -289,21 +289,24 @@ class Reading:
 
     @cached_property
     def queue(self) -> list[tuple[int, int]]:
-        """The minute halfway from the first arrival to the last, and the minute of the last; and with each, how many
-        casualties were waiting then, once all that the record writes in that minute was done."""
+        """Two minutes, each with how many casualties were waiting: the one halfway from the first arrival to the last,
+        once all that the record writes in it was done; and the last arrival's, just before it, so that nobody who
+        arrives in that minute is counted against the run they join (ruling R26)."""
         minutes = [c["arrives_min"] for c in self.record["input"]["casualty"]]
-        return [(t, len([i for i in self.intervals if i.start <= t][-1].asks))
-                for t in ((min(minutes) + max(minutes)) // 2, max(minutes))]
+        half, last = (min(minutes) + max(minutes)) // 2, max(minutes)
+        return [(t, next((len(i.asks) for i in reversed(self.intervals) if i.start < before), 0))
+                for t, before in ((half, half + 1), (last, last))]
 
     @cached_property
     def exceeded(self) -> int | None:
         """The minute from which capacity was exceeded, or None if it was not (ruling R26). It was, if the run drained,
-        the list is long enough to judge by, and more casualties were waiting at the last arrival than halfway to it:
-        from the last minute until then at which nobody was waiting."""
+        the list is long enough to judge by, and more casualties were waiting just before the last arrival than halfway
+        to it: from the last minute before that arrival at which nobody was waiting. Of a list that arrives all in one
+        minute nobody was waiting before it, so it never was."""
         (_, before), (last, then) = self.queue
         if self.status != "drained" or len(self.priority) < JUDGED or then <= before:
             return None
-        return max((i.end for i in self.intervals if i.start <= last and not i.asks), default=0)
+        return max((i.end for i in self.intervals if i.start < last and not i.asks), default=0)
 
     @cached_property
     def holds(self) -> dict[str, list[list[Holding]]]:

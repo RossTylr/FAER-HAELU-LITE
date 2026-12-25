@@ -10,15 +10,16 @@ from planner.account import STATES, Holding, Reading, Unbalanced, account, read,
 from planner.tests.support import LOCKED, PINNED, arriving, by_hand, cut, drawn, facing, played, queued, reading
 
 # Ruling R26. For each case of ten casualties or more: the minute halfway from the first arrival to the last and how
-# many were waiting then, the minute of the last and how many were waiting then, and the minute from which capacity was
-# exceeded, if the run drained. Counted from the events alone, by a script that uses nothing of planner/account.py.
+# many were waiting then, the minute of the last and how many were waiting just before it, and the minute from which
+# capacity was exceeded, if the run drained and it was. Counted from the events alone, by a script that uses nothing of
+# planner/account.py.
 QUEUES = {
-    "r_l01": (370, 3, 734, 10, None), "r_l02": (410, 7, 799, 11, None), "r_w02": (180, 8, 360, 10, 22),
-    "r_w07": (277, 6, 554, 10, 0), "r_w09": (291, 2, 477, 10, 106), "r_w10": (274, 1, 455, 10, 259),
-    "r_w11": (82, 5, 152, 10, 33), "r_w12": (78, 2, 123, 9, 34), "r_w13": (468, 0, 813, 8, 643),
-    "r_w14": (156, 2, 312, 12, 24), "r_w15": (31, 4, 62, 9, 13), "r_w17": (116, 1, 217, 8, 97),
-    "r_w18": (242, 7, 454, 11, 63), "r_w19": (181, 8, 362, 11, 42), "r_w20": (283, 4, 488, 8, 78),
-    "r_w21": (396, 1, 656, 10, 322), "r_w22": (24, 7, 48, 9, 0), "r_w24": (55, 1, 110, 11, 22)}
+    "r_l01": (370, 3, 734, 9, None), "r_l02": (410, 7, 799, 10, None), "r_w02": (180, 8, 360, 9, 22),
+    "r_w07": (277, 6, 554, 8, 0), "r_w09": (291, 2, 477, 9, 106), "r_w10": (274, 1, 455, 9, 259),
+    "r_w11": (82, 5, 152, 8, 33), "r_w12": (78, 2, 123, 3, 34), "r_w13": (468, 0, 813, 7, 643),
+    "r_w14": (156, 2, 312, 9, 24), "r_w15": (31, 4, 62, 6, 13), "r_w17": (116, 1, 217, 7, 97),
+    "r_w18": (242, 7, 454, 10, 63), "r_w19": (181, 8, 362, 10, 42), "r_w20": (283, 4, 488, 5, 78),
+    "r_w21": (396, 1, 656, 9, 322), "r_w22": (24, 7, 48, 7, None), "r_w24": (55, 1, 110, 7, 22)}
 
 
 def test_every_pinned_case_is_read():
@@ -94,8 +95,8 @@ def test_a_run_cut_short_is_read_to_the_minute_it_is_cut_at_and_no_further(until
 
 
 @pytest.mark.parametrize("case", PINNED)
-def test_capacity_was_exceeded_where_more_waited_at_the_last_arrival_than_halfway_to_it(case):
-    """Of the cases with ten casualties or more, all sixteen that drained."""
+def test_capacity_was_exceeded_where_more_waited_just_before_the_last_arrival_than_halfway_to_it(case):
+    """Of the sixteen cases with ten casualties or more that drained, all but r_w22."""
     r = reading(case)
     assert (len(r.priority) >= 10) == (case in QUEUES) and (r.status == "locked") == (case in LOCKED)
     if case in QUEUES:
@@ -107,13 +108,14 @@ def test_capacity_was_exceeded_where_more_waited_at_the_last_arrival_than_halfwa
 
 @pytest.mark.parametrize("seed", range(1, 13))
 def test_a_drawn_list_is_judged_as_a_count_a_minute_at_a_time_judges_it(seed):
-    """Twelve lists of some twelve casualties, on which one bay keeps up for some and not for others."""
+    """Twelve lists of some twelve casualties, on which one bay keeps up for some and not for others. queued() counts
+    who waits all through each minute, so the last of its counts here is of the minute before the last arrival."""
     people = drawn(seed, 4, 3)
     r, minutes = facing(*people).reading, [c["arrives_min"] for c in people]
     count, half, last = queued(r.record), (min(minutes) + max(minutes)) // 2, max(minutes)
-    assert r.queue == [(half, count[half]), (last, count[last])]
+    assert r.queue == [(half, count[half]), (last, count[last - 1])]
     idle = [minute + 1 for minute in range(last) if not count[minute]]  # the end of each minute in which nobody waited
-    grew = len(people) >= 10 and count[last] > count[half]
+    grew = len(people) >= 10 and count[last - 1] > count[half]
     assert r.exceeded == (max(idle, default=0) if grew else None)
 
 
@@ -124,13 +126,22 @@ def test_twelve_drawn_lists_hold_runs_that_were_exceeded_and_runs_of_ten_or_more
 
 
 @pytest.mark.parametrize("minutes, queue, since", [
-    (range(10), [(4, 4), (9, 9)], 1), (range(9), [(4, 4), (8, 8)], None),  # ten, and nine, which are too few
-    ([*[0] * 9, 400], [(200, 8), (400, 8)], None), ([*[0] * 9, 1100], [(550, 7), (1100, 6)], None),  # as many, or fewer
-    ([30] * 10, [(30, 9), (30, 9)], None),  # all in one minute, which is the first, the last and the one halfway
-    ([*range(0, 9000, 1000), 8010], [(4005, 0), (8010, 1)], 8010)])  # none ever waits but the last to arrive
+    (range(10), [(4, 4), (9, 8)], 1), (range(9), [(4, 4), (8, 7)], None),  # ten, and nine, which are too few
+    ([*[0] * 9, 300, 400, 400], [(200, 8), (400, 8)], None),  # as many, until two more come in the last one's minute
+    ([*[0] * 9, 1100], [(550, 7), (1100, 5)], None),  # fewer
+    ([30] * 10, [(30, 9), (30, 0)], None),  # all in one minute, which is the first, the last and the one halfway
+    ([*range(0, 9000, 1000), 8010], [(4005, 0), (8010, 0)], None)])  # none ever waits but the last to arrive
 def test_the_edges_of_what_is_judged(minutes, queue, since):
     r = arriving(*minutes).reading
     assert r.status == "drained" and r.queue == queue and r.exceeded == since
+
+
+def test_a_queue_that_clears_in_the_minute_of_the_last_arrival_is_counted_and_marked_from_before_it():
+    """Of three who come at 14,000 one waits, and in the minute that one is served the last comes and is served too."""
+    r = arriving(*range(0, 14000, 2000), 14000, 14000, 14546, case="r_w02").reading
+    count = queued(r.record)
+    assert count[14247:14249] == [0, 1] and count[14545:14547] == [1, 0] and r.end > 14546
+    assert r.queue == [(7273, 0), (14546, 1)] and r.exceeded == 14248
 
 
 def event(record: dict, name: str, who: str = "") -> dict:

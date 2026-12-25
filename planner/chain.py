@@ -97,15 +97,17 @@ def stuck(group: Group) -> dict[str, dict[str, None]]:
 def picked(reading: Reading, found: list[Stretch], mark: list) -> Stretch | None:
     """The stretch behind a mark on the chart, given as [state, resource or casualty, holder, start, end]: the mark's
     own, if it was held up, or, for an interval's share of such a state, the one that takes up most of the interval;
-    otherwise the first one in which a casualty was short of what the mark was holding, and a free unit holds nothing."""
+    otherwise the first one in which a casualty was short of what the mark was holding, and a free unit holds nothing.
+    None if what is marked held nobody up."""
     state, of, who, start, end = mark
-    if theirs := [s for s in found if (s.kind, s.of) == (state, of) and s.start < end and start < s.end]:
+
+    def meets(one: Stretch | Interval) -> bool:  # what begins as the run ends has no length, and stands then all the same
+        return one.start < end and start < one.end or one.start == one.end == end
+
+    if theirs := [s for s in found if (s.kind, s.of) == (state, of) and meets(s)]:
         return max(theirs, key=lambda s: (s.who == who, min(s.end, end) - max(s.start, start)))
-    for s in found if state != "free" else ():
-        if s.start < end and start < s.end:
-            if any(i.start < end and start < i.end for i in lacking(held_up(reading, s)).get(of, ())):
-                return s
-    return None
+    return next((s for s in found if state != "free" and meets(s) and any(
+        map(meets, lacking(held_up(reading, s)).get(of, ())))), None)
 
 
 def several(who: Collection[str]) -> str:

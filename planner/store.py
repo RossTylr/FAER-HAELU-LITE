@@ -224,8 +224,7 @@ def edit(name: str, path: Path, value: object) -> None:
 def whole(facility: object, told: str) -> None:
     """Declined, and told so, unless every figure the forms show is there and is one its box can hold."""
     for figure, value, takes in catalogue().gaps(facility):
-        there = "nothing is written there" if value is None else f"{written(value)} is written there"
-        raise Declined(f"{told}. {figure}: {there}, and the form takes {takes}.")
+        raise Declined(f"{told}. {figure}: {written(value)} is written there, and the form takes {takes}.")
 
 
 def listed(rows: list, told: str) -> None:
@@ -337,10 +336,12 @@ def files(folder: File) -> list[str]:
 
 
 def read(path: File) -> dict:
-    """The table a file holds. Declined, naming the file, if there is none in it."""
+    """The table a file holds. Declined, naming the file, if there is none in it that can be written out in words: a
+    number may be too long for that."""
     file = path.name
     try:
-        return tomllib.loads(path.read_bytes().decode("utf-8"))
+        repr(doc := tomllib.loads(path.read_bytes().decode("utf-8")))
+        return doc
     except OSError as said:
         raise Declined(f"{file} cannot be opened: {said.strerror}.") from said
     except UnicodeDecodeError as said:
@@ -386,10 +387,14 @@ def recalled(file: str, folder: File | None = None) -> Casualties:
     if why := design.misnamed(name, run.cases(), "list"):
         raise Declined(f"{file} cannot be opened. {why}")
     note, was = noted(doc, "casualty", list)
-    asked, drawn = note.get("asked"), note.get("drawn")
-    known = isinstance(drawn, str) and stream.sound(asked) and not [
-        *roster.gaps([row for kind in asked["kind"] for row in stream.ends(kind)], catalogue())]
-    return Casualties(name, rows, was, asked=asked if known else None, drawn=drawn if known else "")
+    if "asked" not in note:
+        return Casualties(name, rows, was)
+    for what, value, takes in roster.unshown(note, catalogue()):
+        there = "a list" if isinstance(value, list) and value else written(value)
+        there = f'the text "{there}"' if isinstance(value, str) and value.strip() else there
+        return Casualties(name, rows, was, left="What the file said it was drawn from was left out, because this app could "
+                          f"not show it as it stood. {what}: {there} was written there, and {takes} is asked for.")
+    return Casualties(name, rows, was, asked=note["asked"], drawn=note["drawn"])
 
 
 def lost(one: Kept) -> str:

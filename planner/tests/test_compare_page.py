@@ -144,18 +144,19 @@ def test_a_wait_is_said_to_be_flow_and_held_to_no_standard_right_under_the_lanes
 
 
 def test_a_design_whose_capacity_was_exceeded_is_labelled_by_name_and_the_one_beside_it_is_not():
-    """Twelve casualties over three days: with one bay the queue grows, and with two it does not."""
-    at = go(ask(go(two_bays(), "casualties"), "Three days", seed=3, per_day=4, days=3), "compare")
+    """Twelve casualties over three days: one bay does not keep up with them, and two do."""
+    at = go(ask(go(two_bays(), "casualties"), "Three days", seed=18, per_day=4, days=3), "compare")
     exceeded, = (one.value.replace("\\", "") for one in at.warning)
-    assert "01_110. Capacity exceeded from minute 1,245. The run went on to minute 5,593." in exceeded
+    assert ("01_110. Capacity exceeded from minute 2,305: arrivals outran the facility. The run went on to minute 5,752."
+            in exceeded)
     assert [one.value.replace("\\", "").partition(" at ")[0] for one in at.info] == ["**two. Run complete"]
-    label = f"**{plain('Figures of 01_110 after minute 1,245 are those of a queue that only grows.')}**"
+    label = f"**{plain('01_110: arrivals outran the facility from minute 2,305.')}**"
     shown = [*at.main]
     at_the_label = [n for n, one in enumerate(shown) if one.type == "caption" and one.value == label]
     assert [shown[n - 1].type for n in at_the_label] == ["markdown", "caption", "caption", "caption"]
-    assert [shown[n - 2].type for n in at_the_label[1:]] == ["table"] * 3 and "of two after minute" not in said(at)
+    assert [shown[n - 2].type for n in at_the_label[1:]] == ["table"] * 3 and "two: arrivals outran" not in said(at)
     notes = json.loads(at.main.get("plotly_chart")[0].proto.spec)["layout"]["annotations"]
-    assert "Upright dashed line: capacity exceeded from minute 1,245." in " ".join(
+    assert "Upright dashed line: capacity exceeded from minute 2,305." in " ".join(
         note["text"].removeprefix("<b>").removesuffix("</b>") for note in notes)
 
 
@@ -188,12 +189,12 @@ def test_what_tells_whether_capacity_was_exceeded_stands_under_the_status_of_eac
     at = go(two_bays(), "compare")
     assert ["A list of fewer than 10 casualties is too short to judge capacity by." in one.value.replace("\\", "")
             for one in at.info] == [True, True]
-    go(ask(go(at, "casualties"), "Three days", seed=3, per_day=4, days=3), "compare")
+    go(ask(go(at, "casualties"), "Three days", seed=18, per_day=4, days=3), "compare")
     one, = (box.value.replace("\\", "") for box in at.warning)
     two, = (box.value.replace("\\", "") for box in at.info)
-    for box, counts in ((one, "Casualties waiting: 3 at minute 4,132, when the last one arrived, and 2 at minute 2,132"),
-                        (two, "Casualties waiting: 0 at minute 4,132, when the last one arrived, and 2 at minute 2,132")):
-        assert f"- {counts}, halfway from the first arrival to the last." in box
+    for box, then, before in ((one, 3, 1), (two, 0, 0)):
+        assert (f"- Casualties waiting: {then} just before minute 3,775, when the last one arrived, and {before} at minute "
+                "2,023, halfway from the first arrival to the last.") in box
 
 
 def test_every_figure_of_free_but_wanted_is_said_to_be_for_every_waiting_casualty_and_no_row_repeats_it():

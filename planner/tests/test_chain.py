@@ -301,6 +301,26 @@ def test_every_idle_or_blocked_block_drawn_leads_to_a_stretch_of_its_own(case):
             assert (s.kind, s.of, s.who) == (b.state, b.resource, b.who) and s.start <= b.start and b.end <= s.end
 
 
+@pytest.mark.parametrize("case, until", [*((case, None) for case in PINNED), ("01_110", 30), ("01_110", 60), ("r_w02", 400)])
+def test_a_mark_that_leads_to_no_stretch_held_nobody_up(case, until):
+    """Which is what the page says of it. In no minute of it, nor in the last one read if it lasts to that, was anybody
+    short of what it was holding; and a unit that stood free holds nobody up, whoever else was short of its like."""
+    r = reading(case) if until is None else read(*cut(case, until))
+    found, seen = Teller(r, teller(case).names).found, 0
+    for b in blocks(r, [q for q in r.have if not teller(case).names.staff(q)]):
+        if not picked(r, found, [b.state, b.resource, b.who, b.start, b.end]):
+            seen += 1
+            assert b.state == "free" or not any(b.resource in i.lacks(who) for i in r.intervals for who in i.asks if (
+                i.start < b.end and b.start < i.end or i.start == i.end == b.end)), b
+    assert seen
+
+
+def test_a_mark_that_lasts_to_the_minute_a_run_is_cut_at_leads_to_the_wait_that_begins_in_that_minute():
+    """B comes at 30 and is short of the one table, which A holds. Read to 30, the wait has no length, and stands."""
+    r = read(*cut("01_110", 30))
+    assert picked(r, Teller(r, teller("01_110").names).found, ["working", "table", "A", 0, 30]).id == "waiting/B//30"
+
+
 def test_a_day_s_stream_is_told_in_a_few_names_and_a_few_lines_and_how_many_more_there_are():
     """A hundred and more wait behind a lock: the first in the order they go by, and the rest counted and not lost."""
     t = facing(*drawn(1, 100, 2), case="l1_two_bays_one_nurse")

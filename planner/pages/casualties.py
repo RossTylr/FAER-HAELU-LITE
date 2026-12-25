@@ -10,7 +10,7 @@ if "asked for" not in st.session_state:  # opened at its own address, and app.py
 import pandas as pd
 
 from planner import charts, design, roster, store, stream, words
-from planner.catalogue import typed
+from planner.catalogue import read, typed
 from planner.design import Casualties
 from planner.pages import shared
 from planner.pages.shared import Shelf
@@ -27,7 +27,7 @@ def source(one: Casualties) -> str:
     said = [f"A copy of {one.copied[0]}."] if one.copied else []
     if one.asked:
         said.append(f"Drawn with seed {one.asked['seed']}{', and changed by hand since' if one.changed else ''}.")
-    return " ".join(said) or "Opened from a file."
+    return " ".join([*(said or ["Opened from a file."]), one.left]).strip()
 
 
 def columns(frame: pd.DataFrame) -> dict:
@@ -49,10 +49,11 @@ def columns(frame: pd.DataFrame) -> dict:
 
 def framed(cells: list[dict], fields: list[str], numbers: tuple[str, ...] = ()) -> pd.DataFrame:
     """Cells as a table with a column to each field, whether or not there is a row. A blank stays a blank. All of it is
-    text, which a browser hands over as it was typed: what a column of numbers does not take it drops, and says nothing.
-    Numbers are for a grid that nobody writes in, and are sorted as numbers there."""
-    cells = [{f: v if v is None or f in numbers else str(v) for f, v in cell.items()} for cell in cells]
-    return pd.DataFrame(cells, columns=fields, dtype=object).astype(dict.fromkeys(numbers, "Float64"))
+    text, which a browser hands over as it was typed, but for the columns of numbers. A browser sorts those as numbers,
+    and shows in them the number it hands over: what is none it does not take, and what stood there stands."""
+    cells = [{f: read(v) if f in numbers else v if v is None else str(v) for f, v in cell.items()} for cell in cells]
+    frame = pd.DataFrame(cells, columns=fields, dtype=object)
+    return frame.assign(**{f: pd.to_numeric(frame[f], errors="coerce").astype("Float64") for f in numbers})
 
 
 # ---- the list, in a grid
@@ -152,23 +153,21 @@ def compared(one: Casualties) -> None:
 
 def kinds(one: Casualties, given: list[dict], key: str, filled: dict) -> None:
     """The kinds of a draw in a grid, a row to each. What is written stands beside the kind it was written for, so the
-    grid is begun again if the kinds change."""
+    grid is begun again if the kinds change, and never while they stand: that would lose the cell being written in."""
     place = roster.place(given)
     now, shown = f"{key}/{place}", roster.standing(given, filled)
 
     def keep() -> None:
         filled[place] = given, [cell | st.session_state[now]["edited_rows"].get(n, {}) for n, cell in enumerate(shown)]
 
-    frame = framed(shown, [*shown[0]] if shown else ["weight"])
-    # each as wide as the widest, because a browser sorts text from its first letter on, and would put 10 before 9
-    frame["weight"] = frame["weight"].str.rjust(max((len(str(cell["weight"])) for cell in shown), default=0))
+    frame = framed(shown, [*shown[0]] if shown else ["weight"], ("weight",))
     frame.index = range(1, len(frame) + 1)
     st.markdown(plain(f"In each figure write {stream.WAYS}. " + (
         "The kinds are those this list was drawn from, which a change made to it by hand does not touch." if one.asked
         else "The kinds are those of the list in hand, but for a casualty with no type yet; if they change, this grid is "
              "begun again from them.")))
     config = {f: st.column_config.TextColumn(roster.called(f).capitalize()) for f in frame.columns}
-    config |= {"weight": st.column_config.TextColumn("Weight", alignment="right"),
+    config |= {"weight": st.column_config.NumberColumn("Weight"),
                "_index": st.column_config.Column("Kind")}
     st.data_editor(frame, key=now, disabled=roster.fixed(shown), column_config=config, on_change=keep,
                    alt="The kinds of casualty", placeholder="")

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
 from copy import deepcopy
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from itertools import zip_longest
 import json
@@ -41,6 +41,7 @@ class Casualties:
     own: bool = False  # a hand case's own: the owner's specification, shown and never changed
     asked: dict | None = None  # the specification it was drawn from, with its seed; None for a list that was not drawn
     drawn: str = ""  # the digest of the rows as they were drawn, so that a change made since is told
+    left: str = field(default="", compare=False)  # what of the file it was opened from was left out, and why; "" if nothing
 
     @property
     def changed(self) -> bool:
@@ -66,7 +67,7 @@ def copied(source: Laydown | Casualties, name: str) -> Laydown | Casualties:
     """A design begun from a laydown, or a list from a list: the same figures under a name of its own, and what they
     were kept beside them. A copy of a drawn list says still what was asked for."""
     if isinstance(source, Casualties):
-        return replace(source, name=name, own=False, copied=(source.name, deepcopy(source.casualty)))
+        return replace(source, name=name, own=False, copied=(source.name, deepcopy(source.casualty)), left="")
     return Laydown(name, put(source.facility, ("name",), name), (source.name, deepcopy(source.facility)),
                    assumed=source.assumed)
 
