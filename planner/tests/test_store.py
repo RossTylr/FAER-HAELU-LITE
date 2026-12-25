@@ -30,7 +30,7 @@ def held(folder: Path) -> dict[str, bytes]:
 def test_a_laydown_saved_and_opened_is_the_same_and_plays_to_an_equal_record(designs):
     assert store.kept(MINE) == store.There(designs / "two-bays.toml", "nothing") and not designs.exists()
     assert store.save(MINE) == designs / "two-bays.toml" and store.files(designs) == ["two-bays.toml"]
-    back = store.opened("two-bays.toml")
+    back = store.opened("two-bays.toml", Laydown)
     assert back == MINE and same(back.facility, MINE.facility) and store.kept(MINE).holds == "this"
     people = run.load("01_110")["casualty"]
     assert run.play(run.world("a", back.facility, "b", people)) == run.play(run.world("a", MINE.facility, "b", people))
@@ -47,12 +47,12 @@ def test_whatever_is_saved_is_opened_again_as_it_was(box, designs):
     for value in WRITTEN:
         one, before = edited(MINE, box.path, value), held(designs)
         try:
-            back = store.opened(store.save(one, over=store.kept(one).mark).name)
+            back = store.opened(store.save(one, over=store.kept(one).mark).name, Laydown)
         except Declined as said:
             assert str(said).startswith("two bays was not saved") and held(designs) == before, value
-            assert not box.holds(value) or value == "\ud800", value  # half a character, which no text file can hold
+            assert box.takes(value) or value == "\ud800", value  # half a character, which no text file can hold
         else:
-            assert back == one and same(back.facility, one.facility) and box.holds(value), value
+            assert back == one and same(back.facility, one.facility) and not box.takes(value), value
 
 
 def test_a_file_holds_the_name_what_it_was_copied_from_and_the_facility_exactly_as_in_hand(designs):
@@ -66,7 +66,7 @@ def test_a_file_holds_the_name_what_it_was_copied_from_and_the_facility_exactly_
 def test_a_name_that_would_leave_the_folder_makes_a_plain_file_in_it(name, designs, tmp_path):
     path = store.save(copied(OWN, name))
     assert path.parent == designs and set(path.stem) <= {*ascii_letters, *digits, "-", "_"}
-    assert [*held(tmp_path)] == [f"designs/{path.name}"] and store.opened(path.name).name == name
+    assert [*held(tmp_path)] == [f"designs/{path.name}"] and store.opened(path.name, Laydown).name == name
 
 
 @pytest.mark.parametrize("name", ["???", "...", "/", "--", "病院", "\U0001f691"])
@@ -135,14 +135,14 @@ def test_leave_to_write_over_a_file_is_for_what_it_held_when_it_was_given(own, w
 
 
 @SORTS
-def test_a_folder_is_never_written_over_and_is_said_to_be_one(own, what, tmp_path):
+def test_a_folder_is_never_written_over_and_is_said_to_be_one(own, what):
     one = copied(own, "mine")
-    (tmp_path / "mine.toml").mkdir()
-    there = store.kept(one, tmp_path)
+    store.kept(one).path.mkdir(parents=True)
+    there = store.kept(one)
     assert (there.holds, there.lost) == ("folder", "")
     with pytest.raises(store.Declined, match="mine.toml is a folder, and no file can be written in its place"):
-        store.save(one, there.mark, tmp_path)
-    assert [*tmp_path.iterdir()] == [tmp_path / "mine.toml"]
+        store.save(one, there.mark)
+    assert [*there.path.parent.iterdir()] == [there.path]
 
 
 @pytest.mark.parametrize("there", [b"", b"not toml =", b"\xff\xfe\x00", b"name = 'two bays'\n"])
@@ -176,12 +176,13 @@ def test_what_cannot_be_written_reaches_no_disk(designs):
 
 
 @pytest.mark.parametrize("folder", [run.CASES, run.CASES / "mine", run.CASES / ".." / "cases"])
-def test_nothing_is_ever_written_in_cases_and_no_hand_case_is_saved(folder, designs):
+def test_nothing_is_ever_written_in_cases_and_no_hand_case_is_saved(folder, designs, monkeypatch):
     before = held(run.CASES)
     with pytest.raises(Declined, match="writes nothing in cases/"):
-        store.save(MINE, over="any", folder=folder)
-    with pytest.raises(Declined, match="writes nothing in cases/"):
         store.save(OWN, over=store.kept(OWN).mark)
+    monkeypatch.setattr(store, "DESIGNS", folder)
+    with pytest.raises(Declined, match="writes nothing in cases/"):
+        store.save(MINE, over="any")
     assert held(run.CASES) == before and not designs.exists()
 
 
@@ -197,7 +198,7 @@ def test_a_file_that_holds_no_laydown_is_named_in_a_sentence(there, why, designs
     designs.mkdir()
     (designs / "x.toml").write_bytes(there)
     with pytest.raises(Declined, match=why) as said:
-        store.opened("x.toml")
+        store.opened("x.toml", Laydown)
     assert str(said.value).startswith("x.toml cannot be ") and "\n" not in str(said.value)
 
 
@@ -205,7 +206,7 @@ def test_a_file_that_is_not_there_or_is_a_folder_is_named_in_a_sentence(designs)
     (designs / "folder.toml").mkdir(parents=True)
     for file in ("folder.toml", "gone.toml"):
         with pytest.raises(Declined, match=f"{file} cannot be opened"):
-            store.opened(file)
+            store.opened(file, Laydown)
 
 
 @pytest.mark.parametrize("path, value, figure", [
@@ -224,7 +225,7 @@ def test_a_figure_no_box_can_hold_is_named_with_the_file_and_never_reaches_a_box
         {"facility": MINE.facility}).replace("places = 2", f"places = {value}", 1)
     (designs / "x.toml").write_text(text, encoding="utf-8")
     with pytest.raises(Declined) as said:
-        store.opened("x.toml")
+        store.opened("x.toml", Laydown)
     assert "x.toml" in str(said.value) and figure in str(said.value) and "the form takes" in str(said.value)
 
 
@@ -232,7 +233,7 @@ def test_a_figure_no_box_can_hold_is_named_with_the_file_and_never_reaches_a_box
 def test_a_file_whose_laydown_cannot_go_by_its_name_is_refused(name, designs):
     written(designs, MINE.facility | {"name": name})
     with pytest.raises(Declined, match="x.toml cannot be opened"):
-        store.opened("x.toml")
+        store.opened("x.toml", Laydown)
 
 
 @pytest.mark.parametrize("note", [3, {}, {"copied": 1}, {"copied": {"name": "x"}}, {"assumed": 7},
@@ -240,7 +241,7 @@ def test_a_file_whose_laydown_cannot_go_by_its_name_is_refused(name, designs):
 def test_a_note_that_is_not_as_the_app_writes_it_does_not_stop_a_laydown_being_opened(note, designs):
     designs.mkdir()
     (designs / "x.toml").write_text(dumps({"planner": note, "facility": MINE.facility}), encoding="utf-8")
-    one = store.opened("x.toml")
+    one = store.opened("x.toml", Laydown)
     assert same(one.facility, MINE.facility) and one.copied is None
 
 

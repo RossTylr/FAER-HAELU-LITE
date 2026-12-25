@@ -25,12 +25,9 @@ def chosen() -> None:
     def picked() -> None:
         now.beside = tuple(st.session_state[PICKED])
 
-    with laydowns:
-        st.multiselect("Laydowns, in the order you pick them", [*now.laydowns], key=PICKED, max_selections=MOST,
-                       on_change=picked, placeholder="two or three of those in hand")
-    with casualties:
-        in_hand("Casualties", [*now.lists], now.casualties, "compare/casualties",
-                lambda name: store.choose(casualties=name))
+    laydowns.multiselect("Laydowns, in the order you pick them", [*now.laydowns], key=PICKED, max_selections=MOST,
+                         on_change=picked, placeholder="two or three of those in hand")
+    in_hand(casualties, "Casualties", "compare/casualties", store.casualties)
     rows = store.casualties().casualty
     st.caption(plain(f"The casualties are the same for every laydown here: the list {now.casualties}, "
                      f"{count(len(rows), 'casualty')}, digest {design.digest(rows)}. Differences are the later laydown's "
@@ -40,18 +37,17 @@ def chosen() -> None:
 def runs() -> tuple[list[Side], bool]:
     """Each laydown's run; and, for one the engine refuses, why, in its place. None if fewer than two are played; and
     whether any was refused."""
-    found, refused, now = [], False, store.hand()
+    found, now = [], store.hand()
     for name in now.compared():
         raw, record, why = played(now.laydowns[name])
         if record:
             teller = store.teller(raw)
             found.append(Side(name, teller.reading, teller.names))
         else:
-            refused = True
             st.warning(f"**{plain(name)} is not compared: it is not played against these casualties.** "
                        f"{plain(why.sentence)}", icon=REFUSED)
             st.caption(own_words(why))
-    return compare.beside(found) if len(found) > 1 else [], refused
+    return compare.beside(found) if len(found) > 1 else [], len(found) < len(now.compared())
 
 
 def designs(sides: list[Side]) -> None:

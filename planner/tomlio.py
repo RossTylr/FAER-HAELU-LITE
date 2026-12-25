@@ -7,6 +7,7 @@ is read back before it is given out, and must be equal to what it was given, typ
 
 from __future__ import annotations
 
+from contextlib import suppress
 import re
 import tomllib
 
@@ -23,13 +24,10 @@ def dumps(doc: dict) -> str:
     if not isinstance(doc, dict):
         raise Unwritable(f"a {type(doc).__name__} is not a table")
     text = "\n".join(table(doc, ())).lstrip("\n") + "\n"
-    try:
-        back = tomllib.loads(text)
-    except (ValueError, RecursionError) as exc:
-        raise Unwritable(f"what was written does not read back: {exc}") from exc
-    if not same(back, doc):
-        raise Unwritable("what was written does not read back equal")
-    return text
+    with suppress(ValueError, RecursionError):
+        if same(tomllib.loads(text), doc):
+            return text
+    raise Unwritable("what was written does not read back equal")
 
 
 def same(one: object, other: object) -> bool:

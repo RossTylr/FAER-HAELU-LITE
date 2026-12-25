@@ -7,13 +7,15 @@ are read through it too, so the forms are made from what the engine reads.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
 import tomllib
 
 from engine import case, contract
+
+from planner.design import differs
 
 ROOT = Path(__file__).resolve().parent.parent
 CASES = ROOT / "cases"
@@ -47,20 +49,8 @@ def load(name: str) -> dict:
 def assumed(name: str) -> dict[tuple, object]:
     """Each setting the case does not state, by its path in the engine's input, and the value data/assumptions.toml
     gives it."""
-    return dict(added(tomllib.loads((CASES / f"{name}.toml").read_text(encoding="utf-8")), load(name)))
-
-
-def added(before: object, after: object, path: tuple = ()) -> Iterator[tuple[tuple, object]]:
-    """Each value that after has and before does not, and the path to it."""
-    if isinstance(before, dict) and isinstance(after, dict):
-        for key, value in after.items():
-            if key in before:
-                yield from added(before[key], value, (*path, key))
-            else:
-                yield (*path, key), value
-    elif isinstance(before, list) and isinstance(after, list):
-        for n, (one, other) in enumerate(zip(before, after)):
-            yield from added(one, other, (*path, n))
+    stated = tomllib.loads((CASES / f"{name}.toml").read_text(encoding="utf-8"))
+    return {path: now for path, was, now in differs(stated, load(name)) if was is None}
 
 
 def world(laydown: str, facility: dict, casualties: str, casualty: list[dict]) -> dict:

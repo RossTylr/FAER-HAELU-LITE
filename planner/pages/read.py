@@ -14,18 +14,13 @@ from planner.words import number, plain
 def chosen() -> None:
     """Which laydown is played against which casualties; and a hand case's two put in hand together. That box goes back
     to blank, so it never says that the case is what is shown."""
-    now = store.hand()
     laydown, casualties, case = st.columns(3)
-    with laydown:
-        in_hand("Laydown", [*now.laydowns], now.laydown, "read/laydown", lambda name: store.choose(laydown=name),
-                lambda name: called(now.laydowns[name]))
-    with casualties:
-        in_hand("Casualties", [*now.lists], now.casualties, "read/casualties",
-                lambda name: store.choose(casualties=name))
+    in_hand(laydown, "Laydown", "read/laydown", store.laydown)
+    in_hand(casualties, "Casualties", "read/casualties", store.casualties)
 
     def opened() -> None:
         name, st.session_state["read/case"] = st.session_state["read/case"], None
-        if name:
+        if name:  # and not if the box is cleared while the page is still being drawn
             tried("case", store.open_case, name)
 
     case.selectbox("Open a hand case", run.cases(), index=None, key="read/case", on_change=opened,

@@ -1,41 +1,17 @@
 """What the pages share: widgets and layout. What they show comes from the modules beside this folder."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
-from pathlib import Path as File
 
 import pandas as pd
 import streamlit as st
 
 from planner import account, charts, facts, messages, run, store, words
 from planner.chain import Teller
-from planner.design import Laydown
+from planner.design import Casualties, Laydown
 from planner.store import Kept
 from planner.words import number, plain
 
 REFUSED = ":material/error:"  # beside what the engine or the app refuses, on every page
-
-
-@dataclass(frozen=True)
-class Shelf:
-    """What a page puts in hand, keeps and opens: laydowns, or lists of casualties. Each has the same three boxes."""
-
-    page: str  # with which the keys of its boxes begin
-    what: str  # what one of them is called
-    folder: File  # where they are kept
-    now: Callable[[], Kept]  # the one in hand
-    named: Callable[[], dict]  # those in hand, by name
-    opened: Callable[[str], Kept]  # the one a file holds
-
-    @property
-    def name(self) -> str:
-        """The key of the box for a copy's name."""
-        return f"{self.page}/copy"
-
-    @property
-    def file(self) -> str:
-        """The key of the box for a file to open."""
-        return f"{self.page}/file"
 
 
 def bullets(lines: list[str]) -> str:
@@ -76,9 +52,9 @@ def key_to_states(stood: set[str], none: str = "none in this run") -> None:
             f'<div class="states">{items}</div>')
 
 
-def called(one: Laydown) -> str:
-    """A laydown's name; with a hand case's, the name the case gives its facility."""
-    return f"{one.name} ({one.facility['name']})" if one.own else one.name
+def called(one: Kept) -> str:
+    """The name of a laydown or a list; with a hand case's laydown, the name the case gives its facility."""
+    return f"{one.name} ({one.facility['name']})" if one.own and isinstance(one, Laydown) else one.name
 
 
 def figure(where, label: str, value: float, key: str, **given: object) -> None:
@@ -87,13 +63,19 @@ def figure(where, label: str, value: float, key: str, **given: object) -> None:
     where.number_input(label, value=max(-1e308, min(1e308, float(value))), step=1.0, format="%g", key=key, **given)
 
 
-def in_hand(label: str, options: list[str], now: str, key: str, choose: Callable[[str], None],
-            shown: Callable[[str], str] = str) -> None:
-    """A box of what is in hand, showing the one spoken of now. The store says which that is, so one that is copied or
-    opened anywhere is shown here at once."""
-    if st.session_state.get(key) != now:
-        st.session_state[key] = now
-    st.selectbox(label, options, key=key, format_func=shown, on_change=lambda: choose(st.session_state[key]))
+def in_hand(where, label: str, key: str, now: Callable[[], Kept]) -> None:
+    """A box of the laydowns or the lists in hand, showing the one spoken of, which now gives. The store says which that
+    is, so one that is copied or opened anywhere is shown here at once."""
+    one = now()
+    there = store.hand().named(one)
+    if st.session_state.get(key) != one.name:
+        st.session_state[key] = one.name
+
+    def choose() -> None:
+        now()  # which writes in it what was written a moment before, so that it is not lost when it is left
+        store.hand().choose(there[st.session_state[key]])
+
+    where.selectbox(label, [*there], key=key, format_func=lambda name: called(there[name]), on_change=choose)
 
 
 def tried(where: str, act: Callable, *given: object) -> bool:
@@ -115,84 +97,101 @@ def declined(where: str) -> None:
         st.caption(f"The engine's own words: {plain(words)}")
 
 
-def begun(shelf: Shelf, choose: Callable[[str], None], source: str, shown: Callable[[str], str] = str) -> None:
+# ---- the three boxes that a laydown and a list both have. Their keys begin with the name of the page, and now gives
+# the one in hand, with whatever was written in it a moment before
+
+
+def shelf(columns: list, page: str, now: Callable[[], Kept]) -> None:
+    """Each box in its column. If the store declines what a box is to show, it says why there, and shows no more."""
+    for column, box in zip(columns, (begun, kept, opened)):
+        with column:
+            try:
+                box(page, now)
+            except store.Declined as said:
+                st.warning(plain(said))
+
+
+def source(one: Kept) -> str:
+    """Where a laydown or a list came from, and what of its file is left out."""
+    said = [f"A copy of {one.copied[0]}."] if one.copied else []
+    if isinstance(one, Casualties) and one.asked:
+        said.append(f"Drawn with seed {one.asked['seed']}{', and changed by hand since' if one.changed else ''}.")
+    return " ".join([*(said or ["Opened from a file."]), getattr(one, "left", "")]).strip()  # only a list has any left
+
+
+def begun(page: str, now: Callable[[], Kept]) -> None:
     """Which one is in hand, where it came from, and a copy of it."""
-    one = shelf.now()
-    in_hand(f"{shelf.what.capitalize()} in hand", [*shelf.named()], one.name, f"{shelf.page}/in hand", choose, shown)
-    st.caption((f"A hand case's own {shelf.what}: the owner's specification, shown and not changed here. **Copy it to "
-                "change it.**" if one.own else plain(source))
+    one, box = now(), f"{page}/copy"
+    what = store.WHAT[type(one)]
+    in_hand(st, f"{what.capitalize()} in hand", f"{page}/in hand", now)
+    st.caption((f"A hand case's own {what}: the owner's specification, shown and not changed here. **Copy it to "
+                "change it.**" if one.own else plain(source(one)))
                + " It is in hand until this page is closed or loaded again; save it to keep it.")
 
     def copy() -> None:
-        if tried(shelf.name, store.copy, shelf.now(), st.session_state[shelf.name]):
-            st.session_state[shelf.name] = ""
+        if tried(box, store.copy, now(), st.session_state[box]):
+            st.session_state[box] = ""
 
-    st.text_input("Name for a copy", key=shelf.name, placeholder="a name of your own")
-    st.button("Copy it", key=f"{shelf.page}/copy it", on_click=copy)
-    declined(shelf.name)
+    st.text_input("Name for a copy", key=box, placeholder="a name of your own")
+    st.button("Copy it", key=f"{page}/copy it", on_click=copy)
+    declined(box)
 
 
-def kept(shelf: Shelf) -> None:
+def kept(page: str, now: Callable[[], Kept]) -> None:
     """Whether the one in hand is kept in a file, what stands there if it is not, and saving it. A tick to write over is
     for what the file held when it was given: if the file comes to hold anything else, it is asked for again."""
-    one = shelf.now()
+    one = now()
     st.markdown("**Save**")
     if one.own:
         st.caption("It stands in cases/, where this app writes nothing. A copy can be saved.")
         return
-    try:
-        there = store.kept(one)
-    except store.Declined as said:
-        st.warning(plain(said))
-        return
-    file = f"{shelf.folder.name}/{there.path.name}"
+    there = store.kept(one)
+    file = f"{there.path.parent.name}/{there.path.name}"
     st.caption(plain({"this": f"Saved: {file} holds it as it is now.",
                       "nothing": f"Not saved. It would be kept in {file}.",
                       "folder": f"Not saved, and it cannot be under this name: {file} is a folder, and no file can be "
                                 "written in its place. A copy under another name can be saved."}.get(
         there.holds, f"{file} is there already, and holds {there.lost}. Saving this one replaces it.")))
-    over = f"{shelf.page}/over/{one.name}/{there.mark}"
+    over = f"{page}/over/{one.name}/{there.mark}"
     if there.lost:
         st.checkbox(f"Write over {plain(there.lost)}", key=over)
 
     def save() -> None:  # what is in hand is then as the file gives it: nothing is said still of what it held before
-        tried(f"{shelf.page}/save", lambda: shelf.named().update({one.name: shelf.opened(
-            store.save(shelf.now(), there.mark if st.session_state.get(over) else "").name)}))
+        tried(f"{page}/save", lambda: store.hand().named(one).update({one.name: store.opened(
+            store.save(now(), there.mark if st.session_state.get(over) else "").name, type(one))}))
 
-    st.button("Save it", key=f"{shelf.page}/save it", on_click=save,
-              disabled=there.holds in ("this", "folder"))
-    declined(f"{shelf.page}/save")
+    st.button("Save it", key=f"{page}/save it", on_click=save, disabled=there.holds in ("this", "folder"))
+    declined(f"{page}/save")
 
 
-def opened(shelf: Shelf) -> None:
-    """The files of the folder, and putting one in hand."""
+def opened(page: str, now: Callable[[], Kept]) -> None:
+    """The files of the folder that keeps what this page is of, and putting one in hand."""
     st.markdown("**Open**")
-    file = st.selectbox(f"A {shelf.what} saved in {shelf.folder.name}/", store.files(shelf.folder), index=None,
-                        key=shelf.file, placeholder="choose a file")
+    sort, box = type(now()), f"{page}/file"
+    folder = store.place(sort)
+    file = st.selectbox(f"A {store.WHAT[sort]} saved in {folder.name}/", store.files(folder), index=None, key=box,
+                        placeholder="choose a file")
     if file:
-        try:
-            one = shelf.opened(file)
-        except store.Declined as said:
-            st.warning(plain(said))
-            return
-        over = f"{shelf.page}/lose/{one.name}"
+        one = store.opened(file, sort)
+        over = f"{page}/lose/{one.name}"
         if loss := store.lost(one):
             st.warning(plain(loss))
             st.checkbox("Throw away what is in hand under that name", key=over)
 
         def take() -> None:
-            shelf.now()  # which writes in it what was written a moment before, so that it is not lost with its place
-            if tried(f"{shelf.page}/open", lambda: store.take(shelf.opened(file), st.session_state.get(over, False))):
-                st.session_state[shelf.file] = None
+            now()  # which writes in it what was written a moment before, so that it is not lost with its place
+            if tried(f"{page}/open", lambda: store.take(store.opened(file, sort), st.session_state.get(over, False))):
+                st.session_state[box] = None
 
-        st.button("Open it", key=f"{shelf.page}/open it", on_click=take)
-    declined(f"{shelf.page}/open")
+        st.button("Open it", key=f"{page}/open it", on_click=take)
+    declined(f"{page}/open")
 
 
 def played(one: Laydown | None = None) -> tuple[dict, dict | None, messages.Told | None]:
     """A laydown, the one in hand if none is given, against the casualties in hand: the engine's input, and the record
     of its run; or, if it is not played, why. The engine is not asked to play a figure over its last minute."""
-    raw = store.world(one)
+    one, people = one or store.laydown(), store.casualties()
+    raw = run.world(one.name, one.facility, people.name, people.casualty)
     if told := messages.large(raw, store.catalogue()):
         return raw, None, told
     try:
@@ -217,3 +216,14 @@ def refused(told: messages.Told) -> None:
     who = f" Whether casualty {plain(told.casualty)} can be played depends on both the laydown and the casualties." \
         if told.casualty else ""
     st.caption(f"{own} names one thing at a time, so there may be another behind this one.{who}")
+
+
+def answered(pair: str) -> messages.Told | None:
+    """Whether the engine plays the laydown and the list in hand, said in a box at the head of a page; and, if it does
+    not, why."""
+    _, record, told = played()
+    if record:
+        st.info(plain(f"The engine plays {pair}. Read shows the run."))
+    else:
+        refused(told)
+    return told

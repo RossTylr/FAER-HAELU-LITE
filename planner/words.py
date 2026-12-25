@@ -12,8 +12,16 @@ from dataclasses import dataclass
 from numbers import Integral
 import re
 
-RESOURCES = {"team": "surgical team", "vent": "ventilator"}
-REQUESTS = {"operate": "surgery", "admit": "admission after surgery", "package": "packaging to leave"}
+
+class Known(dict):
+    """What the app calls things. Whatever is not in it goes by what it is written as."""
+
+    def __missing__(self, name: str) -> str:
+        return name
+
+
+RESOURCES = Known(team="surgical team", vent="ventilator")
+REQUESTS = Known(operate="surgery", admit="admission after surgery", package="packaging to leave")
 # each state a unit can be in, and what it means. Free but wanted is part of free, not a seventh state (ruling R23).
 STATES = {
     "working": "care or work in progress",
@@ -48,8 +56,8 @@ UNWAITED = {
 ASKED = {"admission": "admission after surgery asks for"}
 # The kinds of place, and the level of care each kind gives. A level of care says which place a casualty needs after
 # surgery; its priority says who goes first and is another thing.
-KINDS = {"theatre": "theatre", "critical_care": "critical care place"}
-LEVELS = {"critical_care": "critical care", "ward": "ward care"}
+KINDS = Known(theatre="theatre", critical_care="critical care place")
+LEVELS = Known(critical_care="critical care", ward="ward care")
 # The figures of a laydown, by the field that holds each, or for a count by what data/pools.toml says it counts. {scale}
 # is the points of one member of staff.
 FIGURES = {
@@ -73,14 +81,14 @@ FIGURES = {
 # The tables of figures within a part of a laydown, by the field that holds each.
 GROUPS = {"staff": "staff", "patients_per": "patients to each member of staff", "places": "places on each trip"}
 # What a casualty list writes of each casualty.
-CASUALTY = {
+CASUALTY = Known({
     "id": "id", "type": "type", "arrives_min": "arrives (minute)", "arrives_resuscitated": "arrives resuscitated",
     "priority": "priority", "surgery_min": "surgery (minutes)", "ventilated_after_surgery": "ventilated after surgery",
     "critical_care_need_min": "critical care needed after surgery (minutes)",
     "ward_need_min": "ward care needed after surgery (minutes)",
     "return_to_theatre_due_min": "due back in theatre (after minutes of care)", "packaging_min": "packaging (minutes)",
     "handover_min": "handover (minutes)",
-}
+})
 WANTED = "free but wanted"
 TOGETHER = "counted for every waiting casualty together, each free unit once"  # said beside any figure of it (R28)
 WANTED_MEANS = f"a waiting casualty asks for it and is short of something else; {TOGETHER}"
@@ -153,11 +161,6 @@ def figure(field: str, scale: int = 1, measured: Collection[str] = ()) -> str:
     return known.format(scale=scale) if known else field.rpartition(".")[2]
 
 
-def care(kinds: Iterable[str]) -> str:
-    """The levels of care that kinds of place give: critical care and ward care."""
-    return listed(LEVELS.get(kind, kind) for kind in kinds)
-
-
 def written(value: object) -> str:
     """A figure as the planner wrote it, and as a box shows it: 1440, T4, true, ward and stretcher."""
     if isinstance(value, bool):
@@ -206,11 +209,9 @@ class Names:
 def names(pools: list[dict], facility: dict) -> Names:
     """The names of a facility's resources, from the rows of data/pools.toml and the facility file."""
     parts = {m["kind"]: m for m in facility["module"]} | {"platform": facility["platform"][0]}
-    found = {}
-    for row in pools:
-        itself = row["field"] in (["places"], ["count"])  # the resource is the place or the platform, not what is in it
-        own = parts[row["module"]].get("name") if itself else None
-        found[row["name"]] = own or RESOURCES.get(row["name"], row["name"])
+    # a resource that is the place or the platform itself, and not something in it, goes by the planner's name for it
+    own = {row["name"]: parts[row["module"]].get("name") for row in pools if row["field"] in (["places"], ["count"])}
+    found = {row["name"]: own.get(row["name"]) or RESOURCES[row["name"]] for row in pools}
     return Names(told_apart(found, RESOURCES), {row["name"]: row["scale"] for row in pools})
 
 
@@ -234,8 +235,7 @@ def together(names: dict[str, list[str]], known: dict[str, str]) -> dict[str, st
 
 def request(line: str) -> str:
     """What a casualty waits for, from the line of its request."""
-    name = line.partition("/")[0]
-    return REQUESTS.get(name, name)
+    return REQUESTS[line.partition("/")[0]]
 
 
 def still(cut: bool) -> str:

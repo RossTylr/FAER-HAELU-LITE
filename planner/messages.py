@@ -9,12 +9,13 @@ know is told by its own words alone.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
-from functools import cached_property
+from itertools import pairwise
 from pathlib import Path as File
 import re
 import tomllib
+from types import SimpleNamespace
 
 from planner import words
 from planner.catalogue import BIGGEST, Box, Catalogue, Part
@@ -22,8 +23,6 @@ from planner.design import Path, at
 from planner.words import count, listed, number, written
 
 TABLE = tomllib.loads(File(__file__).with_name("messages.toml").read_text(encoding="utf-8"))
-SLOT = re.compile(r"{(\w+):?(\w*)}")  # what follows the colon names another figure, or a field: {wrote:settle}
-FILE = {"world": "the case", "facility": "the laydown"}  # the engine's labels for what is no part of a laydown
 
 
 @dataclass(frozen=True)
@@ -36,27 +35,14 @@ class Told:
     casualty: str = ""  # the casualty it names, if it names one: the laydown and the casualties decide it together
 
 
-class Unfilled(LookupError):
-    """There is nothing in this input that a slot speaks of, so the row it is in does not fit."""
-
-
-def sure(found: object, slot: str) -> object:
-    """What was found for a slot, if anything was."""
-    if not found:
-        raise Unfilled(slot)
-    return found
-
-
 def explain(said: str, raw: dict, catalogue: Catalogue) -> Told:
     """What the engine said of an input, for a planner to read."""
     for row in TABLE["refusal"]:
         if found := re.fullmatch(row["says"], said, re.DOTALL):
-            slots = Slots(found.groupdict(), raw, catalogue, row.get("figure", ""))
-            try:
-                return Told(said, SLOT.sub(slots.fill, row["sentence"]), slots.about(row.get("about")),
-                            found.groupdict().get("id") or "")
-            except Unfilled:
-                continue
+            with suppress(KeyError):  # this input has nothing that a slot speaks of, so the row does not fit
+                fill = slots(found.groupdict(), raw, catalogue, row.get("figure", "{figure}"))
+                return Told(said, row["sentence"].format_map(fill), fill[row.get("about", "paths")],
+                            fill.get("id", ""))
     return Told(said, casualty=next((str(c.get("id")) for c in people(raw) if said.startswith(f"{c.get('id')} ")), ""))
 
 
@@ -64,19 +50,14 @@ def large(raw: dict, catalogue: Catalogue) -> Told | None:
     """The first figure of an input that is over the engine's last minute, told as a refusal is; None if there is none.
     The engine refuses none: it plays to that minute and stops there, with the run still going."""
     found = [(f"{part.name}, {box.name}", at(raw["facility"], box.path), (box.path,))
-             for part, box in boxes(raw["facility"], catalogue)]
-    found += [(f"Casualty {who}, {words.CASUALTY.get(field, field)}", value, ())
+             for part in catalogue.parts(raw["facility"]) for box in part.boxes]
+    found += [(f"Casualty {who}, {words.CASUALTY[field]}", value, ())
               for who, c in zip(called(raw), people(raw)) for field, value in c.items()]
     for figure, value, about in found:
         if type(value) is int and value > BIGGEST:
             return Told("", f"{figure}: the model takes no figure over {number(BIGGEST)}. You wrote {number(value)}.",
                         about)
     return None
-
-
-def boxes(facility: dict, catalogue: Catalogue) -> list[tuple[Part, Box]]:
-    """Every box of a laydown, each with the part it is of."""
-    return [(part, box) for part in catalogue.parts(facility) for box in part.boxes]
 
 
 def people(raw: dict) -> list[dict]:
@@ -90,181 +71,120 @@ def called(raw: dict) -> list[str]:
     return [written(c["id"]) if "id" in c else f"number {n} in the list" for n, c in enumerate(people(raw), 1)]
 
 
-class Slots:
-    """What fills the slots of one row's sentence: a part of the engine's words, or what fills() has by the slot's name.
-    planner/messages.toml says what each is."""
-
-    def __init__(self, said: dict[str, str | None], raw: dict, catalogue: Catalogue, figure: str) -> None:
-        self.said, self.raw, self.catalogue, self.figure = said, raw, catalogue, figure
-        self.facility = raw["facility"] if isinstance(raw.get("facility"), dict) else {}
-        self.boxes, self.people = boxes(self.facility, catalogue), people(raw)
-
-    def fill(self, slot: re.Match) -> str:
-        """What fills one slot."""
-        name, of = slot.groups()
-        return sure(self.said[name] if name in self.said else self.fills()[name](of), name)
-
-    def fills(self) -> dict[str, Callable[[str], str]]:
-        """What fills each slot that is no part of the engine's words, from what follows the colon in it."""
-        facility, forms = self.facility, self.catalogue.forms
-        return {
-            # a figure of the laydown
-            "place": lambda of: self.box(of)[0].name,
-            "name": lambda of: self.box(of)[1].name,
-            "wrote": lambda of: self.wrote(self.box(of)[1]),
-            "scale": lambda of: str(self.box(of)[1].scale),
-            "fits": lambda of: listed(str(n) for n in range(1, 1 + self.box(of)[1].scale) if self.box(of)[1].scale % n == 0),
-            "choices": lambda of: "; ".join(self.box(of)[1].choices),
-            "setting": lambda of: written(at(facility, ("policy", of))),
-            "called": lambda _: written(facility.get("name")),
-            # its places
-            "kinds": lambda _: listed(count(row["count"], kind(row["kind"])) for row in forms["module"]),
-            "here": lambda _: listed(count(n, kind(k)) for k, n in self.places.items()),
-            "strange": lambda _: listed(k for k in self.places if not self.catalogue.form(k)["fields"]),
-            "twice": lambda _: listed(kind(k) for k, n in self.places.items() if n > 1),
-            "platforms": lambda _: count(len(facility["platform"]), "platform") if isinstance(
-                facility.get("platform"), list) else written(facility.get("platform")),
-            # the file
-            "part": lambda _: self.table()[0],
-            "there": lambda _: written(self.table()[1]),
-            "lacks": lambda _: self.lacks(),
-            # the casualties
-            "casualty": lambda of: written(self.person().get(of)),
-            "minutes": self.minutes,
-            "level": lambda _: words.care([self.care()["kind"]]),
-            "needed": lambda _: self.minutes(self.care()["field"]),
-            "seat": lambda _: f"platform.places.{self.care()['place']}",
-            "needs": lambda _: listed(f"{self.minutes(n['field'])} of {words.care([n['kind']])}" for n in forms["need"]),
-            "gives": lambda _: listed(f"{part.name}, {box.name}: {self.wrote(box)}" for part, box in self.carers),
-            "equipment": lambda _: listed(box.name for box in self.ventilators),
-            "has": lambda _: listed(map(self.has, self.ventilators)),
-            "field": lambda _: words.CASUALTY.get(self.column(), self.column()),
-            "each": lambda _: self.each(self.column()),
-            "rows": lambda _: self.rows(),
-            "same": lambda _: listed(who for who, n in Counter(
-                written(c.get("id")) for c in self.people).items() if n > 1),
-        }
-
-    def about(self, which: str | None) -> tuple[Path, ...]:
-        """Where the figures that a refusal is about stand in the laydown."""
-        if which == "unfit":
-            return tuple(dict.fromkeys(self.catalogue.unfit(self.facility)))
-        if which == "care":
-            return tuple(box.path for _, box in self.carers)
-        if which == "ventilation":
-            return tuple(box.path for box in self.ventilators if not at(self.facility, box.path))
-        try:
-            return (self.box("")[1].path,)
-        except Unfilled:
-            return ()
-
-    # ---- a figure of the laydown
-
-    def dotted(self, of: str) -> str:
-        """The catalogue's name for what the engine calls a figure, if the table has one, or the engine's own."""
-        name = sure(of or SLOT.sub(self.fill, self.figure) or self.said.get("figure"), "figure")
-        found = (m.expand(row["field"]) for row in TABLE["called"] if (m := re.fullmatch(row["says"], name)))
-        return next(found, name)
-
-    def box(self, of: str) -> tuple[Part, Box]:
-        name = self.dotted(of)
-        return sure([(part, box) for part, box in self.boxes if name in (box.called, box.field)], name)[0]
-
-    def wrote(self, box: Box) -> str:
-        return box.written(at(self.facility, box.path))
-
-    # ---- the places, and the file
-
-    @cached_property
-    def places(self) -> Counter:
-        """How many places of each kind the laydown writes."""
-        rows = self.facility.get("module")
-        return Counter(written(row.get("kind")) if isinstance(row, dict) else written(row)
-                       for row in (rows if isinstance(rows, list) else [rows]))
-
-    def table(self) -> tuple[str, object]:
-        """What the table of the file that the engine names is called, and what is written there."""
-        label = self.said["label"]
-        rows = {part.kind: (part.name, at(self.facility, box.path[:2])) for part, box in self.boxes}
-        for of, (name, row) in rows.items():
-            for field, check in self.catalogue.form(of).get("check", {}).items():
-                if check.get("label") == label:
-                    return f"{name}, {words.GROUPS.get(field, field)}", row.get(field)
-        there = {"world": self.raw, "facility": self.raw.get("facility"), "policy": self.facility.get("policy")}
-        return rows.get(label) or (FILE.get(label, label), there.get(label))
-
-    def gaps(self) -> tuple[list[str], list[str]]:
-        """The fields the engine says are left out, and those it does not read."""
-        return tuple(re.findall(r"'([^']+)'", self.said[k] or "") for k in ("missing", "extra"))
-
-    def lacks(self) -> str:
-        missing, extra = (listed(map(self.plainly, found)) if found else "" for found in self.gaps())
-        bare = "the file leaves out" if self.said.get("label") else "nothing is written for"  # which a blank cell is
-        return " and ".join(filter(None, [f"{bare} {missing}" if missing else "",
-                                          f"the engine does not read {extra}" if extra else ""]))
-
-    def plainly(self, field: str) -> str:
-        """A field as the forms or the casualty list call it, or as it is written."""
-        label = self.said.get("label")
-        found = (box.name for _, box in self.boxes if box.field == f"{label}.{field}")
-        return next(found, field) if label else words.CASUALTY.get(field, field)
-
-    # ---- the casualties
-
-    def person(self) -> dict:
-        return sure([c for c in self.people if c.get("id") == self.said.get("id")], "id")[0]
-
-    def care(self) -> dict:
-        """The level of care the casualty the refusal names is placed for."""
-        return sure(self.catalogue.level(self.person()), "level")
-
-    def minutes(self, field: str) -> str:
-        n = self.person().get(field)
-        return f"{written(n)} minute{'' if n == 1 else 's'}"
-
-    @cached_property
-    def carers(self) -> list[tuple[Part, Box]]:
-        """The places that give a level of care, each with the box that says which."""
-        return [(part, box) for part, box in self.boxes
-                if box.field == f"{part.kind}.{self.catalogue.form(part.kind).get('also')}"]
-
-    @cached_property
-    def ventilators(self) -> list[Box]:
-        """The counts of what a ventilated casualty needs the facility to have."""
-        needed = {row["name"] for row in self.catalogue.pools if row.get("ventilated")}
-        return [box for _, box in self.boxes if box.counts in needed]
-
-    def has(self, box: Box) -> str:
-        n, name = at(self.facility, box.path), words.RESOURCES.get(box.counts, box.counts)
-        return count(n, name) if type(n) is int else f"{name} {written(n)}"
-
-    def column(self) -> str:
-        """The field of a casualty that the refusal is about."""
-        of, _, field = self.dotted("").partition(".")
-        return sure(of == "casualty" and field, field)
-
-    def each(self, field: str) -> str:
-        """What is written in a field for each casualty that the engine refuses it of."""
-        least = self.said.get("least")
-
-        def fits(v: object) -> bool:
-            if least is not None:
-                return type(v) is int and v >= int(least)
-            named = isinstance(v, str) and bool(v.strip()) and v.isprintable()
-            return named and (field != "id" or bool(re.fullmatch("[A-Za-z0-9_.-]{1,64}", v)))
-
-        wrong = [f"{written(c[field])} for casualty {written(c.get('id')) if field != 'id' else n}"
-                 for n, c in enumerate(self.people, 1) if field in c and not fits(c[field])]
-        return listed(wrong) if wrong else ""
-
-    def rows(self) -> str:
-        """The casualties that leave out, or write beside, the very fields the engine names of the first of them."""
-        missing, extra = self.gaps()
-        who = [name for name, c in zip(called(self.raw), self.people)
-               if not {*missing} & c.keys() and {*extra} <= c.keys()]
-        return f"{'Casualty' if len(who) == 1 else 'Casualties'} {listed(who)}"
+# ---- what fills the slots of a sentence: planner/messages.toml says what each is
 
 
-def kind(name: str) -> str:
-    """What a kind of place is called."""
-    return words.KINDS.get(name, name)
+def slots(said: dict[str, str], raw: dict, catalogue: Catalogue, about: str) -> dict[str, object]:
+    """What there is to fill a sentence with, by slot: the named parts of the engine's words, and what follows from them
+    and from the input it refused. What this input has nothing for is not there. about names the figure the sentence is
+    about, which the slots without a name of their own speak of."""
+    figures = [figure(part, box, raw) for part in catalogue.parts(raw.get("facility")) for box in part.boxes]
+    named = {name: one for one in reversed(figures) for name in (one.called, one.field)}
+    fill = {"figure": "", "unfit": unfit(named, catalogue)} | said | named | laid_out(raw, catalogue)
+    if "label" in said:
+        fill |= tabled(said["label"], raw, figures, catalogue)
+    if "missing" in said:
+        fill |= left_out(said, raw, figures)
+    if who := next((c for c in people(raw) if "id" in said and c.get("id") == said["id"]), None):
+        fill |= placed(who, figures, catalogue)
+    name = about.format_map(fill)
+    name = next((m.expand(row["field"]) for row in TABLE["called"] if (m := re.fullmatch(row["says"], name))), name)
+    if name.startswith("casualty."):
+        fill |= amiss(name.removeprefix("casualty."), said.get("least"), people(raw))
+    return fill | (vars(named[name]) if name in named else {"paths": ()})
+
+
+def figure(part: Part, box: Box, raw: dict) -> SimpleNamespace:
+    """One figure of the laydown: all that its box says of it, and what else a sentence may."""
+    value = at(raw, ("facility", *box.path))
+    return SimpleNamespace(**vars(box) | dict(
+        paths=(box.path,), place=part.name, kind=part.kind, value=value, wrote=box.written(value),
+        fits=listed(str(n) for n in range(1, 1 + box.scale) if box.scale % n == 0), choices="; ".join(box.choices)))
+
+
+def unfit(named: dict[str, SimpleNamespace], catalogue: Catalogue) -> tuple[Path, ...]:
+    """The figures of staff time that do not fit together by data/facility.toml's [[figure]] rows: one worth more
+    points than a person gives, or two of a figure that has to rise, the second worth less than the first."""
+    out, ratios = [], {row.get("ratios") for row in catalogue.forms["module"]}
+    for row in catalogue.forms["figure"]:
+        items = [named[k] for k in row["items"] if k in named and type(named[k].value) is int]
+        worth = [(one, one.scale / one.value if one.group in ratios and one.value else one.value) for one in items]
+        out += [one.path for one, points in worth if points > one.scale]
+        if row.get("rising"):
+            out += [one.path for was, now in pairwise(worth) if now[1] < was[1] for one in (was[0], now[0])]
+    return tuple(dict.fromkeys(out))
+
+
+def laid_out(raw: dict, catalogue: Catalogue) -> dict[str, object]:
+    """Of the input as a whole: the laydown's name, its policy, places and platforms, and the ids of the casualties."""
+    name, rows, platforms, policy = (at(raw, ("facility", k)) for k in ("name", "module", "platform", "policy"))
+    places = Counter(written(row.get("kind") if isinstance(row, dict) else row)
+                     for row in (rows if isinstance(rows, list) else [rows]))
+    ids = Counter(written(c.get("id")) for c in people(raw))
+    return {"laydown": written(name), "same": listed(one for one, n in ids.items() if n > 1),
+            "setting": {k: written(v) for k, v in policy.items()} if isinstance(policy, dict) else {},
+            "kinds": listed(count(row["count"], words.KINDS[row["kind"]]) for row in catalogue.forms["module"]),
+            "here": listed(count(n, words.KINDS[k]) for k, n in places.items()),
+            "strange": listed(k for k in places if not catalogue.form(k)["fields"]),
+            "twice": listed(words.KINDS[k] for k, n in places.items() if n > 1),
+            "platforms": count(len(platforms), "platform") if isinstance(platforms, list) else written(platforms)}
+
+
+def tabled(label: str, raw: dict, figures: list[SimpleNamespace], catalogue: Catalogue) -> dict[str, str]:
+    """Of the table of the file that the engine names by a label: what it is called, and what is written there."""
+    found = {"world": ("the case", raw), "facility": ("the laydown", raw.get("facility")),
+             "policy": ("policy", at(raw, ("facility", "policy")))}
+    for one in figures:
+        found[one.kind] = one.place, None  # which is a table, or it would have no figures
+        if one.group:
+            found[catalogue.form(one.kind)["check"][one.group]["label"]] = (
+                f"{one.place}, {words.GROUPS.get(one.group, one.group)}", at(raw["facility"], one.path[:-1]))
+    part, there = found.get(label, (label, None))
+    return {"part": part, "there": written(there)}
+
+
+def left_out(said: dict[str, str], raw: dict, figures: list[SimpleNamespace]) -> dict[str, str]:
+    """Of the fields the engine says are missing, and those it does not read: of the first casualty to have the fault,
+    unless a label says of which table."""
+    missing, extra = (re.findall(r"'([^']+)'", said[k]) for k in ("missing", "extra"))
+    label = said.get("label", "casualty")
+    names = {one.field: one.name for one in figures} | {f"casualty.{f}": name for f, name in words.CASUALTY.items()}
+    bare = "the file leaves out" if label != "casualty" else "nothing is written for"  # which a blank cell is
+    who = [name for name, c in zip(called(raw), people(raw)) if not {*missing} & c.keys() and {*extra} <= c.keys()]
+    return {"rows": f"{'Casualty' if len(who) == 1 else 'Casualties'} {listed(who)}",
+            "lacks": " and ".join(f"{how} {listed(names.get(f'{label}.{f}', f) for f in fields)}" for how, fields in (
+                (bare, missing), ("the engine does not read", extra)) if fields)}
+
+
+def placed(who: dict, figures: list[SimpleNamespace], catalogue: Catalogue) -> dict[str, object]:
+    """Of the casualty the refusal names, and what of the laydown is for one like it. The engine has read the laydown by
+    then, so every count in that is a whole number."""
+    minutes = {field: f"{written(n)} minute{'' if n == 1 else 's'}" for field, n in who.items()}
+    carers = [one for one in figures if one.field == f"{one.kind}.{catalogue.form(one.kind).get('also')}"]
+    ventilated = {row["name"] for row in catalogue.pools if row.get("ventilated")}
+    needed = [one for one in figures if one.counts in ventilated]
+    fill = {"casualty": {field: written(value) for field, value in who.items()}, "minutes": minutes,
+            "needs": listed(f"{minutes[n['field']]} of {words.LEVELS[n['kind']]}" for n in catalogue.forms["need"]),
+            "gives": listed(f"{one.place}, {one.name}: {one.wrote}" for one in carers),
+            "care": tuple(one.path for one in carers),
+            "equipment": listed(one.name for one in needed),
+            "has": listed(count(one.value, words.RESOURCES[one.counts]) for one in needed),
+            "ventilation": tuple(one.path for one in needed if not one.value)}
+    if care := catalogue.level(who):
+        fill |= {"level": words.LEVELS[care["kind"]], "needed": minutes[care["field"]],
+                 "seat": f"platform.places.{care['place']}"}
+    return fill
+
+
+def amiss(field: str, least: str | None, listing: list[dict]) -> dict[str, str]:
+    """Of a figure of the casualties that the engine refuses: what is written there for each it would refuse it of."""
+
+    def fits(v: object) -> bool:
+        if least is not None:
+            return type(v) is int and v >= int(least)
+        named = isinstance(v, str) and bool(v.strip()) and v.isprintable()
+        return named and (field != "id" or bool(re.fullmatch("[A-Za-z0-9_.-]{1,64}", v)))
+
+    wrong = [f"{written(c[field])} for casualty {written(c.get('id')) if field != 'id' else n}"
+             for n, c in enumerate(listing, 1) if field in c and not fits(c[field])]
+    return {"field": words.CASUALTY[field]} | ({"each": listed(wrong)} if wrong else {})

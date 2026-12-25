@@ -1,6 +1,8 @@
 """Casualties: the list a laydown is played against, written row by row or drawn from what the planner asks for. Widgets
 and layout only: a list is the store's, its cells are roster's, and a draw is stream's."""
 
+from dataclasses import replace
+
 import streamlit as st
 
 if "asked for" not in st.session_state:  # opened at its own address, and app.py has not run: Streamlit runs it alone
@@ -13,38 +15,24 @@ from planner import charts, design, roster, store, stream, words
 from planner.catalogue import read, typed
 from planner.design import Casualties
 from planner.pages import shared
-from planner.pages.shared import Shelf
 from planner.words import count, number, plain
 
 BASE = "casualties/base"  # the grid's key, and what it was last begun from
-AGAIN = "casualties/again"  # how many times it has been begun again since the session began
 SHAPES = (("circle", "●"), ("diamond", "◆"), ("square", "■"), ("triangle-up", "▲"))  # one to each level of care
 NONE, UNKNOWN = ("cross", "✚"), ("x", "✕")  # for needs that fit no level, and for needs that are not all written
 
 
-def source(one: Casualties) -> str:
-    """Where the list in hand came from."""
-    said = [f"A copy of {one.copied[0]}."] if one.copied else []
-    if one.asked:
-        said.append(f"Drawn with seed {one.asked['seed']}{', and changed by hand since' if one.changed else ''}.")
-    return " ".join([*(said or ["Opened from a file."]), one.left]).strip()
-
-
-def columns(frame: pd.DataFrame) -> dict:
-    """How the grid writes each column: its name in plain words, and what may be written in it. What the engine takes one
-    value of is given to a new row, and shown."""
-    out = {}
-    for field in frame.columns:
-        name = words.CASUALTY.get(field, field).capitalize()
-        if field in roster.CHOICES:
-            out[field] = st.column_config.SelectboxColumn(name, options=roster.CHOICES[field],
-                                                          default=roster.NO.get(roster.GIVEN.get(field)))
-        elif field in roster.TEXT or field == roster.LEVEL:
-            out[field] = st.column_config.TextColumn(name, pinned=field == "id")
-        else:
-            column = st.column_config.NumberColumn if frame[field].dtype == "Float64" else st.column_config.TextColumn
-            out[field] = column(name, alignment="right")
-    return out
+def column(field: str, numbers: bool) -> dict:
+    """How the grid writes a column: its name in plain words, and what may be written in it, or numbers, if nobody
+    writes in it. What the engine takes one value of is given to a new row, and shown."""
+    name = words.CASUALTY[field].capitalize()
+    if field in roster.CHOICES:
+        given = roster.NO.get(roster.GIVEN.get(field))
+        return st.column_config.SelectboxColumn(name, options=roster.CHOICES[field], default=given)
+    if field in roster.TEXT or field == roster.LEVEL:
+        return st.column_config.TextColumn(name, pinned=field == "id")
+    figure = st.column_config.NumberColumn if numbers else st.column_config.TextColumn
+    return figure(name, alignment="right")
 
 
 def framed(cells: list[dict], fields: list[str], numbers: tuple[str, ...] = ()) -> pd.DataFrame:
@@ -60,13 +48,9 @@ def framed(cells: list[dict], fields: list[str], numbers: tuple[str, ...] = ()) 
 
 
 def grid_key() -> str:
-    """The key of the grid: another for each list put in hand, and each time the grid is begun again."""
-    return f"casualties/{store.hand().casualties}/{store.hand().taken}/{st.session_state.get(AGAIN, 0)}"
-
-
-def begun() -> bool:
-    """Whether a grid begun from the list in hand is on the page, with whatever is written over it."""
-    return grid_key() in st.session_state and st.session_state.get(BASE, ("",))[0] == grid_key()
+    """The key of the grid: another each time one is begun. So if it is in the session, a grid begun from the list in
+    hand is on the page, with whatever is written over it."""
+    return f"casualties/{store.hand().casualties}/{store.hand().taken}"
 
 
 def standing() -> list[dict]:
@@ -81,8 +65,9 @@ def listed() -> Casualties:
     """The list in hand, with whatever stands in the grid written in it. The grid calls this when it is written in, and
     a button when it asks for the list, so that neither acts before what was written in the same step is in hand."""
     one = store.casualties()
-    if not one.own and begun() and not design.same(rows := roster.rows(standing()), one.casualty):
-        store.rewrite(rows)
+    if not one.own and grid_key() in st.session_state:
+        if not design.same(rows := roster.rows(standing()), one.casualty):
+            store.change(replace(one, casualty=rows))
     return store.casualties()
 
 
@@ -91,34 +76,26 @@ def grid() -> None:
     is written over it until the page is left. It is begun again when that changes a level of care, which it cannot show
     otherwise, because that column is worked out and not written."""
     one, catalogue = listed(), store.catalogue()
-    if begun() and [cell[roster.LEVEL] or "" for cell in standing()] != [
+    if grid_key() not in st.session_state or [cell[roster.LEVEL] or "" for cell in standing()] != [
             roster.level(row, catalogue) for row in one.casualty]:
-        st.session_state[AGAIN] = st.session_state.get(AGAIN, 0) + 1
-    if not begun():
+        store.hand().taken += 1
         st.session_state[BASE] = (grid_key(), roster.cells(one.casualty, catalogue),
                                   roster.fields(one.casualty, catalogue))
     key, base, fields = st.session_state[BASE]
     figures = tuple(f for f in fields if f not in (*roster.TEXT, *roster.CHOICES, roster.LEVEL))
-    frame = framed(base, fields, figures if one.own else ())
-    st.data_editor(frame, key=key, column_config=columns(frame), hide_index=True, alt="The list of casualties",
-                   num_rows="fixed" if one.own else "dynamic", disabled=one.own or [roster.LEVEL], placeholder="",
-                   on_change=listed)
+    st.data_editor(framed(base, fields, figures if one.own else ()), key=key, hide_index=True, placeholder="",
+                   column_config={f: column(f, one.own) for f in fields}, alt="The list of casualties",
+                   num_rows="fixed" if one.own else "dynamic", disabled=one.own or [roster.LEVEL], on_change=listed)
     st.caption("The engine plays casualties who arrive resuscitated, and no resuscitation; a row added here is given as "
                "one who does. A type's name is a label on a row of durations and needs, and carries no clinical meaning "
                "here. A blank cell is left out of the list, and the engine says what a row still needs.")
-
-
-def choose(name: str) -> None:
-    """Speak of another list, once what stands in the grid is written in this one."""
-    listed()
-    store.choose(casualties=name)
 
 
 def arriving(one: Casualties) -> None:
     """The arrival strip, with the key to its marks, and how many have none. What is counted is what is drawn."""
     catalogue, there = store.catalogue(), charts.placed(one.casualty)
     cared, bare = roster.cared(there, catalogue), len(one.casualty) - len(there)
-    known = dict(zip((words.care([need["kind"]]) for need in catalogue.forms["need"]), SHAPES)) | {roster.NONE: NONE}
+    known = dict(zip((words.LEVELS[need["kind"]] for need in catalogue.forms["need"]), SHAPES)) | {roster.NONE: NONE}
     marks = {name: known.get(name, UNKNOWN) for name in sorted(cared, key=lambda name: [*known, name].index(name))}
     st.plotly_chart(charts.arrivals(one.casualty, lambda row: roster.level(row, catalogue) or roster.UNSAID,
                                     {name: shape for name, (shape, _) in marks.items()}, f"casualties {one.name}"),
@@ -166,7 +143,7 @@ def kinds(one: Casualties, given: list[dict], key: str, filled: dict) -> None:
         "The kinds are those this list was drawn from, which a change made to it by hand does not touch." if one.asked
         else "The kinds are those of the list in hand, but for a casualty with no type yet; if they change, this grid is "
              "begun again from them.")))
-    config = {f: st.column_config.TextColumn(roster.called(f).capitalize()) for f in frame.columns}
+    config = {f: st.column_config.TextColumn(words.CASUALTY[f].capitalize()) for f in frame.columns}
     config |= {"weight": st.column_config.NumberColumn("Weight"),
                "_index": st.column_config.Column("Kind")}
     st.data_editor(frame, key=now, disabled=roster.fixed(shown), column_config=config, on_change=keep,
@@ -209,20 +186,9 @@ def page() -> None:
     st.subheader("The list")
     grid()
     one = store.casualties()  # as the grid has just left it: everything else on the page is drawn from this
-    shelf = Shelf("casualties", "list", store.STREAMS, listed, lambda: store.hand().lists, store.recalled)
-    with boxes[0]:
-        shared.begun(shelf, choose, source(one))
-    with boxes[1]:
-        shared.kept(shelf)
-    with boxes[2]:
-        shared.opened(shelf)
+    shared.shelf(boxes, "casualties", listed)
     with head:
-        _, record, told = shared.played()
-        if record:
-            st.info(plain(f"The engine plays {one.name} against the laydown in hand, {store.laydown().name}. Read "
-                          "shows the run."))
-        else:
-            shared.refused(told)
+        shared.answered(f"{one.name} against the laydown in hand, {store.laydown().name}")
     with strip:
         arriving(one)
     compared(one)

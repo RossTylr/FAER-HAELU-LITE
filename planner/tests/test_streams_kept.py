@@ -26,7 +26,7 @@ DRAWN = Casualties("drawn", rows := stream.draw(ASKED), asked=ASKED, drawn=diges
 def test_a_list_saved_and_opened_is_the_same(one, streams, designs):
     path = store.save(one)
     assert path.parent == streams and store.files(streams) == [path.name] and not designs.exists()
-    assert store.recalled(path.name) == one and store.kept(one) == store.There(path, "this")
+    assert store.opened(path.name, Casualties) == one and store.kept(one) == store.There(path, "this")
 
 
 WRITTEN = ["ICU\u00a02", "\u200b", "a\tb", "a\nb", "\u2028", "\x00\x1b", "", "  ", "\ud800", "yes", "T4", 0, BIGGEST, BIGGEST + 1, -1,
@@ -43,7 +43,8 @@ def test_whatever_is_saved_is_opened_again_as_it_was(field, streams):
         except Declined as said:
             assert str(said).startswith(f"{MINE.name} was not saved"), value
         else:
-            assert store.recalled(name) == one and same(store.recalled(name).casualty, one.casualty), value
+            back = store.opened(name, Casualties)
+            assert back == one and same(back.casualty, one.casualty), value
 
 
 def test_a_drawn_list_s_file_holds_its_seed_all_that_was_asked_for_and_its_rows(streams):
@@ -56,25 +57,27 @@ def test_a_saved_list_is_opened_and_played_with_no_generator(streams, monkeypatc
     name = store.save(DRAWN).name
     before = run.play(run.world("x", OPENING["facility"], "y", DRAWN.casualty))
     monkeypatch.setattr(stream, "draw", lambda spec: pytest.fail("the generator was called"))
-    assert run.play(run.world("x", OPENING["facility"], "y", store.recalled(name).casualty)) == before
+    assert run.play(run.world("x", OPENING["facility"], "y", store.opened(name, Casualties).casualty)) == before
 
 
 def test_a_list_changed_since_it_was_drawn_is_known_by_its_digest(streams):
     rows = deepcopy(DRAWN.casualty)
     rows[0]["surgery_min"] += 1
     path = store.save(changed := replace(DRAWN, casualty=rows))
-    back = store.recalled(path.name)
+    back = store.opened(path.name, Casualties)
     assert digest(back.casualty) != back.drawn == digest(DRAWN.casualty) and back.changed and not DRAWN.changed
     assert tomllib.loads(path.read_text(encoding="utf-8"))["planner"]["changed_since_drawn"] is True
     assert digest([dict(reversed(row.items())) for row in DRAWN.casualty]) == DRAWN.drawn and not MINE.changed
     path.write_text(path.read_text(encoding="utf-8").replace("changed_since_drawn = true", ""), encoding="utf-8")
-    assert store.recalled(path.name).changed and store.kept(changed).holds == "this"  # the digest is what tells it
+    assert store.opened(path.name, Casualties).changed  # the digest is what tells it
+    assert store.kept(changed).holds == "this"
 
 
-def test_no_hand_case_s_list_is_saved_and_none_is_written_in_cases(streams):
-    for one, folder in ((OWN, None), (MINE, run.CASES)):
+def test_no_hand_case_s_list_is_saved_and_none_is_written_in_cases(streams, monkeypatch):
+    for one, folder in ((OWN, streams), (MINE, run.CASES)):
+        monkeypatch.setattr(store, "STREAMS", folder)
         with pytest.raises(Declined, match="nothing in cases/"):
-            store.save(one, folder=folder)
+            store.save(one)
     assert not streams.exists()
 
 
@@ -89,7 +92,7 @@ def test_a_file_that_holds_no_list_the_grid_can_show_is_named_in_a_sentence(doc,
     streams.mkdir()
     (streams / "x.toml").write_text(dumps(doc), encoding="utf-8")
     with pytest.raises(Declined) as said:
-        store.recalled("x.toml")
+        store.opened("x.toml", Casualties)
     assert "x.toml cannot be" in str(said.value) and why in str(said.value)
 
 
@@ -104,7 +107,7 @@ def test_a_file_that_holds_no_list_the_grid_can_show_is_named_in_a_sentence(doc,
 def test_a_note_that_is_not_as_the_app_writes_it_does_not_stop_a_list_being_opened(note, streams):
     streams.mkdir()
     (streams / "x.toml").write_text(dumps({"name": "x", "planner": note, "casualty": OPENING["casualty"]}))
-    one = store.recalled("x.toml")
+    one = store.opened("x.toml", Casualties)
     assert one == Casualties("x", OPENING["casualty"])
     assert bool(one.left) == ("asked" in note) and bool(one.left) == bool(
         re.search(" was written there, and .+ is asked for[.]$", one.left))
@@ -118,7 +121,7 @@ def test_a_list_whose_draw_the_form_can_show_is_opened_with_it_though_no_draw_go
     """And is played from its rows as any other; what is wrong with the figures is said when a draw is asked for."""
     one = replace(DRAWN, asked=ASKED | bad)
     assert stream.faults(one.asked)
-    there = store.recalled(store.save(one).name)
+    there = store.opened(store.save(one).name, Casualties)
     assert there == one and same(there.asked, one.asked) and not there.left and not there.changed
 
 
@@ -129,4 +132,4 @@ def test_a_file_with_a_number_too_long_to_be_written_out_is_declined_as_one_in_t
         for field in ("seed = 3", "arrives_min = "):
             (streams / "x.toml").write_text(text.replace(field, f"{field.split(' = ')[0]} = {number} #", 1), encoding="utf-8")
             with pytest.raises(Declined, match="x.toml cannot be opened: .*4300"):
-                store.recalled("x.toml")
+                store.opened("x.toml", Casualties)

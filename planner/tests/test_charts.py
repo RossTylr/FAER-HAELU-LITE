@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from copy import deepcopy
 from itertools import combinations, pairwise
 
+import plotly.graph_objects as go
 import pytest
 
 from planner import chain, charts, run, words
@@ -50,7 +51,7 @@ def test_the_lanes_draw_the_account_and_no_two_holders_overlap(case):
 @pytest.mark.parametrize("case", PINNED)
 def test_a_holder_stays_on_its_row_while_it_holds(case):
     at = defaultdict(list)
-    for b in charts.blocks(reading(case), ["table", "team", "bay", "vehicle"]):
+    for b in (b for q in ("table", "team", "bay", "vehicle") for b in charts.blocks(reading(case), q)):
         if b.who:
             at[b.resource, b.who].append((b.start, b.end, b.row))
     for found in at.values():
@@ -73,7 +74,7 @@ def test_every_state_is_told_by_its_pattern_and_the_two_plain_ones_by_dark_and_l
     for (a, one), (b, other) in combinations(charts.LOOKS.items(), 2):
         assert one.shape != other.shape or contrast(one.fill, other.fill) > 4.5, (a, b)
     for state, look in charts.LOOKS.items():
-        trace = charts.bars(state, [(0, 0, 1, ["", "", "", 0, 1], "")], [""], 1)
+        trace = charts.bars(state, [(0, 0, 1, ["", "", "", 0, 1], "", "", 1)])
         drawn_as = trace.marker.color, trace.marker.pattern.shape, trace.marker.pattern.fgcolor
         assert drawn_as == (look.fill, look.shape, look.ink)
         assert contrast(trace.textfont.color, look.fill) > 4.5, state  # the letters in a block can be read
@@ -129,9 +130,8 @@ def test_a_pool_of_many_units_is_drawn_on_the_rows_ever_used_and_one_row_for_the
     """Eight units or fewer are each on a row. Of more, those that no casualty ever held or wanted share one, which
     says how many they are. Every unit is somewhere at every minute either way."""
     t = pooled(table=units, vehicle=units)
-    found = charts.blocks(t.reading, ["table", "vehicle"])
     for r in ("table", "vehicle"):
-        mine = [b for b in found if b.resource == r]
+        mine = charts.blocks(t.reading, r)
         used = {b.row for b in mine if b.who or b.state == "wanted"}
         rows = max(b.row for b in mine) + 1
         assert rows == (units if units <= 8 else max(used) + 2) and used
@@ -148,7 +148,7 @@ def test_a_pool_of_many_units_is_drawn_on_the_rows_ever_used_and_one_row_for_the
 
 def test_a_large_platform_that_opens_late_is_drawn_not_open_and_then_free():
     t = pooled(vehicle=50, ready=600)
-    rest = [b for b in charts.blocks(t.reading, ["vehicle"]) if b.units > 1]
+    rest = [b for b in charts.blocks(t.reading, "vehicle") if b.units > 1]
     assert [(b.state, b.start, b.end) for b in rest] == [("off", 0, 600), ("free", 600, t.reading.end)]
     assert {b.units for b in rest} == {50 - max(b.row for b in rest)}
     assert charts.marked(rest[0], t.names, t.reading.end) == f"{rest[0].units} more, not open"
@@ -231,7 +231,8 @@ def test_names_from_a_case_file_are_text_in_a_figure_and_not_markup():
 
 def test_the_marks_on_the_time_axis_are_whole_hours_and_few():
     for until in (1, 30, 630, 990, 1440, 6533, 53551):
-        assert charts.ticks(until) % 30 == 0 and until / charts.ticks(until) <= 6
+        every = charts.framed(go.Figure(), (0, until), 0, 1, {}, "").layout.xaxis.dtick
+        assert every % 30 == 0 and until / every <= 6
 
 
 def test_the_arrivals_are_a_mark_to_each_casualty_by_its_priority_its_minute_and_its_level_of_care():
@@ -307,7 +308,7 @@ def test_a_run_of_more_than_fifteen_waits_or_of_more_blocks_on_a_row_than_sixty_
     ends = []
     for people in range(10, 40):  # each alone: nobody waits, and the rows of the lanes fill with blocks
         t = arriving(*range(0, 1500 * people, 1500))
-        rows = Counter((b.resource, b.row) for b in charts.blocks(t.reading, charts.lanes_of(t.reading, t.names)))
+        rows = Counter((q, b.row) for q in charts.lanes_of(t.reading, t.names) for b in charts.blocks(t.reading, q))
         assert not t.reading.waits and bool(viewed(t).step) == (max(rows.values()) > 60)
         ends.append(bool(viewed(t).step))
     assert {*ends} == {True, False}

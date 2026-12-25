@@ -321,7 +321,7 @@ def test_a_mark_on_the_chart_leads_to_its_own_stretch_or_to_what_it_held_up():
 @pytest.mark.parametrize("case", PINNED)
 def test_every_idle_or_blocked_block_drawn_leads_to_a_stretch_of_its_own(case):
     r, found = reading(case), [*stretches(case).values()]
-    for b in blocks(r, [q for q in r.have if not teller(case).names.staff(q)]):
+    for b in (b for q in r.have if not teller(case).names.staff(q) for b in blocks(r, q)):
         s = picked(r, found, [b.state, b.resource, b.who, b.start, b.end])
         if b.state in ("wanted", "blocked"):
             assert (s.kind, s.of, s.who) == (b.state, b.resource, b.who) and s.start <= b.start and b.end <= s.end
@@ -333,7 +333,7 @@ def test_a_mark_that_leads_to_no_stretch_held_nobody_up(case, until):
     short of what it was holding; and a unit that stood free holds nobody up, whoever else was short of its like."""
     r = reading(case) if until is None else read(*cut(case, until), run.measured())
     found, seen = Teller(r, teller(case).names).found, 0
-    for b in blocks(r, [q for q in r.have if not teller(case).names.staff(q)]):
+    for b in (b for q in r.have if not teller(case).names.staff(q) for b in blocks(r, q)):
         if not picked(r, found, [b.state, b.resource, b.who, b.start, b.end]):
             seen += 1
             assert b.state == "free" or not any(b.resource in i.lacks(who) for i in r.intervals for who in i.asks if (

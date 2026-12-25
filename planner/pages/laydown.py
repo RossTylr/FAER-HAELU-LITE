@@ -12,7 +12,6 @@ from planner.catalogue import Box, Part, typed
 from planner.design import Laydown
 from planner.messages import Told
 from planner.pages import shared
-from planner.pages.shared import Shelf
 from planner.words import plain
 
 LONG = 34  # a label of more letters than this takes half the width of the page, and not a quarter
@@ -30,7 +29,9 @@ def box(one: Laydown, b: Box, told: Told | None) -> None:
 
     def write() -> None:
         now = st.session_state[key]
-        shared.tried("edit", store.edit, one.name, b.path, b.choices[now] if b.kind == "choice" else typed(now))
+        # in the laydown as it is by now, whichever is spoken of: a browser can send more than one change at once
+        shared.tried("edit", store.change, design.edited(
+            store.hand().laydowns[one.name], b.path, b.choices[now] if b.kind == "choice" else typed(now)))
 
     given = dict(key=key, disabled=one.own, on_change=write)
     if b.kind == "number":
@@ -84,7 +85,7 @@ def changed(one: Laydown) -> None:
         source, was = one.copied
         st.subheader("What has changed since it was copied")
         found = store.catalogue().changes(was, one.facility | {"name": was.get("name")})
-        st.markdown(shared.bullets([f"{figure}: was {before}, now {now}" for figure, before, now in found] or [
+        st.markdown(shared.bullets([f"{figure}: was {before}, now {now}" for figure, (before, now) in found] or [
             f"nothing but its name: every figure is as it was in {source}"]))
 
 
@@ -92,22 +93,9 @@ def page() -> None:
     st.title("Laydown")
     st.markdown("Set out a facility here: the planner sets every figure of it, and this app neither chooses the "
                 "facility nor improves it.")
-    one, now = store.laydown(), store.hand().laydowns
-    shelf = Shelf("laydown", "laydown", store.DESIGNS, store.laydown, lambda: now, store.opened)
-    first, second, third = st.columns(3, border=True)
-    with first:
-        shared.begun(shelf, lambda name: store.choose(laydown=name), f"A copy of {one.copied[0]}." if one.copied else
-                     "Opened from a file.", lambda name: shared.called(now[name]))
-    with second:
-        shared.kept(shelf)
-    with third:
-        shared.opened(shelf)
-    _, record, told = shared.played()
-    if record:
-        st.info(plain(f"The engine plays {one.name} against the casualties in hand, {store.casualties().name}. Read "
-                      "shows the run."))
-    else:
-        shared.refused(told)
+    one = store.laydown()
+    shared.shelf(st.columns(3, border=True), "laydown", store.laydown)
+    told = shared.answered(f"{one.name} against the casualties in hand, {store.casualties().name}")
     shared.declined("edit")
     for p in store.catalogue().parts(one.facility):
         part(one, p, told)

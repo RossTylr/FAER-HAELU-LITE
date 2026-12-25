@@ -74,7 +74,7 @@ def test_the_store_changes_no_hand_case_whatever_asks_it_to(monkeypatch):
     now.put(store.Laydown("01_110", run.load("01_110")["facility"], own=True))
     monkeypatch.setattr(store, "hand", lambda: now)
     with pytest.raises(store.Declined, match="Copy it to change it"):
-        store.edit("01_110", ("module", 1, "places"), 2)
+        store.change(edited(now.laydowns["01_110"], ("module", 1, "places"), 2))
     assert now.laydowns["01_110"].facility == run.load("01_110")["facility"]
 
 
@@ -181,7 +181,7 @@ def test_a_design_is_saved_opened_and_never_written_over_without_a_tick(designs)
     assert same in at.warning[0].value and f"{same} Saving this one replaces it" in text(at)
     tick(at).check().run()
     quiet(at.button(key="laydown/save it").click().run())
-    assert store.opened("Pod-3.toml").facility == in_hand(at).laydowns["Pod 3"].facility
+    assert store.opened("Pod-3.toml", store.Laydown).facility == in_hand(at).laydowns["Pod 3"].facility
     fresh = app("laydown")
     assert fresh.selectbox(key="laydown/file").options == ["Pod-3.toml"]
     fresh.selectbox(key="laydown/file").set_value("Pod-3.toml").run()

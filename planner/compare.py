@@ -8,12 +8,13 @@ sentence here prefers a design, and none says what a difference is worth.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 
-from planner import account, charts
-from planner.account import STATES, Reading, Row
+from planner import charts
+from planner.account import Reading, Row
 from planner.design import digest
+from planner.facts import most
 from planner.words import RESOURCES, TOGETHER, WANTED, Names, capital, count, listed, number, together
 
 
@@ -74,33 +75,29 @@ def resources(sides: list[Side], staff: bool) -> list[str]:
     return [r for r in sides[0].reading.rows if sides[0].names.staff(r) is staff]
 
 
-def line(sides: list[Side], r: str, what: str, figure: Callable[[Row], int | float]) -> Line:
-    return Line(r, what, tuple(figure(side.reading.rows[r]) for side in sides))
+def taken(sides: list[Side], of: Iterable[str], figures: Callable[[str, Row], dict[str, int | float]]) -> list[Line]:
+    """For each of these resources, the figures taken from its row, each as every design has it."""
+    found = {r: [figures(r, side.reading.rows[r]) for side in sides] for r in of}
+    return [Line(r, what, tuple(one[what] for one in each)) for r, each in found.items() for what in each[0]]
 
 
 def things(sides: list[Side]) -> list[Line]:
     """How long each run is read for, which is its length only if it stopped; then each place and thing: how many there
     are, and its unit-minutes in each state, free but wanted beside free."""
-    out = [Line("", "minutes the run is read for", tuple(side.reading.end for side in sides))]
-    for r in resources(sides, staff=False):
-        out.append(line(sides, r, "how many", lambda row: row.have))
-        out += [line(sides, r, state, lambda row, state=state: row.states[state]) for state in STATES]
-        out.append(line(sides, r, WANTED, lambda row: row.wanted))
-    return out
+    return [Line("", "minutes the run is read for", tuple(side.reading.end for side in sides)),
+            *taken(sides, resources(sides, staff=False),
+                   lambda r, row: {"how many": row.have, **row.states, WANTED: row.wanted})]
 
 
 def waited(sides: list[Side]) -> list[Line]:
     """The casualty-minutes waited in all, and short of each resource."""
     whole = Line("", "waited in all", tuple(sum(w.end - w.start for w in side.reading.waits) for side in sides))
-    return [whole, *(line(sides, r, "short of it", lambda row: row.waited) for r in sides[0].reading.rows)]
+    return [whole, *taken(sides, sides[0].reading.rows, lambda r, row: {"short of it": row.waited})]
 
 
 def still(sides: list[Side]) -> list[Side]:
-    """The designs as each stands in the last minute its run is read to, counted as if for one minute: unit-minutes are
-    units then, and casualty-minutes casualties. What begins in that minute has no minutes of its own to be told by, and
-    a run may lock in the minute its first waits begin."""
-    ends = [account.account([replace(side.reading.intervals[-1], start=0, end=1)], side.reading.have) for side in sides]
-    return [replace(side, reading=replace(side.reading, rows=rows)) for side, rows in zip(sides, ends)]
+    """The designs as each stands in the last minute its run is read to, counted as if for one minute."""
+    return [replace(side, reading=replace(side.reading, rows=side.reading.last)) for side in sides]
 
 
 def lacking(sides: list[Side]) -> list[Line]:
@@ -111,13 +108,10 @@ def lacking(sides: list[Side]) -> list[Line]:
 
 def staffed(sides: list[Side]) -> list[Line]:
     """The staff: those present, the person-minutes drawn, and the most drawn at once."""
-    out = []
-    for r in resources(sides, staff=True):
-        scale = sides[0].names.scale[r]
-        out += [line(sides, r, "present", lambda row: row.have / scale),
-                line(sides, r, "person-minutes drawn", lambda row: row.held / scale),
-                line(sides, r, "most drawn at once", lambda row: row.peak / scale)]
-    return out
+    scale = sides[0].names.scale
+    return taken(sides, resources(sides, staff=True), lambda r, row: {
+        "present": row.have / scale[r], "person-minutes drawn": row.held / scale[r],
+        "most drawn at once": row.peak / scale[r]})
 
 
 def less(names: list[str]) -> list[str]:
@@ -145,7 +139,7 @@ def alike(sides: list[Side]) -> list[str]:
     def did(side: Side, r: str) -> tuple:
         last = side.reading.intervals[-1]
         return (side.reading.have[r], last.held[r], last.wanted.get(r),
-                [b for b in charts.blocks(side.reading, [r]) if b.state != "free"])
+                [b for b in charts.blocks(side.reading, r) if b.state != "free"])
 
     return [r for r in resources(sides, staff=False)
             if sides[0].reading.have[r] and all(did(side, r) == did(sides[0], r) for side in sides[1:])]
@@ -180,16 +174,10 @@ def facts(sides: list[Side]) -> list[str]:
     return [stood(sides), short(sides), stopped(sides)]
 
 
-def furthest(lines: list[Line]) -> list[Line]:
-    """The lines whose figures lie furthest apart: more than one if they tie, and none if no line differs."""
-    most = max((x.spread for x in lines), default=0)
-    return [x for x in lines if most and x.spread == most]
-
-
 def stood(sides: list[Side]) -> str:
     for read, so, unit in ((sides, "{}", " unit-minutes"),
                            (still(sides), "units still {} in the last minute each run is read to", "")):
-        if found := furthest([x for x in things(read) if x.what in ("blocked", WANTED)]):
+        if found := most({x: x.spread for x in things(read) if x.what in ("blocked", WANTED)}):
             told = [f"{capital(called(sides, x.of))}, {so.format(x.what)}: {each(sides, x.figures, unit)}." for x in found]
             return " ".join(told + [f"{capital(WANTED)} is {TOGETHER}."] * any(x.what == WANTED for x in found))
     return "No place or thing differs between the designs in the unit-minutes it stood blocked or free but wanted."
@@ -197,14 +185,12 @@ def stood(sides: list[Side]) -> str:
 
 def short(sides: list[Side]) -> str:
     lines = [x for x in waited(sides)[1:] if any(x.figures)]
-    found = furthest(lines)
+    found = most({x: x.spread for x in lines})
     told = [f"Casualty-minutes waited short of {called(sides, x.of)}: {each(sides, x.figures)}." for x in found]
     if lines and not found:
         told = ["The casualty-minutes waited short of each resource are the same in every design."]
-    rest = [x for x in lines if x not in found]
-    most = max((max(x.figures) for x in rest), default=0)
     told += [f"{'Largest of the others, s' if found else 'S'}hort of {called(sides, x.of)}: {each(sides, x.figures)}."
-             for x in rest if max(x.figures) == most]
+             for x in most({x: max(x.figures) for x in lines if x not in found})]
     if late := "; ".join(f"short of {called(sides, x.of)}, {each(sides, x.figures)}" for x in lacking(sides)):
         told.append(f"Casualties still waiting in the last minute each run is read to: {late}.")
     return " ".join(told) or f"Nobody waited in {'either' if len(sides) == 2 else 'any'} of the designs."

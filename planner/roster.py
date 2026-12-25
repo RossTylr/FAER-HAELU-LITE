@@ -11,8 +11,9 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 from planner import design, stream, words
-from planner.catalogue import BIGGEST, Catalogue, read
+from planner.catalogue import BIGGEST, WHOLE, Catalogue, read
 from planner.stream import PRIORITIES
+from planner.tomlio import tables
 
 YES = {"yes": True, "no": False}
 NO = {value: word for word, value in YES.items()}
@@ -24,11 +25,6 @@ GIVEN = {"arrives_resuscitated": True}
 LEVEL = "level of care"  # the one column that is worked out and not written
 UNSAID = "not known yet"  # of a casualty whose needs are not all written
 NONE = "none"  # of one whose needs fit no level
-WHOLE = f"a whole number from {{}} to {words.number(BIGGEST)}"
-
-
-def called(field: str) -> str:
-    return words.CASUALTY.get(field, field)
 
 
 def fields(rows: list[dict], catalogue: Catalogue) -> list[str]:
@@ -46,7 +42,7 @@ def level(row: dict, catalogue: Catalogue) -> str:
     if any(need["field"] not in row for need in catalogue.forms["need"]):
         return ""
     found = catalogue.level(row)
-    return words.care([found["kind"]]) if found else NONE
+    return words.LEVELS[found["kind"]] if found else NONE
 
 
 def cells(rows: list[dict], catalogue: Catalogue) -> list[dict]:
@@ -83,7 +79,7 @@ def gaps(rows: list[dict], catalogue: Catalogue) -> Iterator[tuple[str, str, obj
     for n, row in enumerate(rows, 1):
         for field, value in row.items():
             if needs := takes(field, value, catalogue):
-                yield f"casualty {n}", called(field), value, needs
+                yield f"casualty {n}", words.CASUALTY[field], value, needs
 
 
 def cared(rows: list[dict], catalogue: Catalogue) -> dict[str, list[str]]:
@@ -100,8 +96,7 @@ def cared(rows: list[dict], catalogue: Catalogue) -> dict[str, list[str]]:
 def kinds(given: list[dict]) -> list[dict]:
     """The kinds of a specification as a grid shows them, a row to each: a weight, and every figure as it is asked for,
     in the words that stream.asked reads back."""
-    fields = [f for f in words.CASUALTY if any(
-        f in kind if f not in GIVEN else kind.get(f) is not GIVEN[f] for kind in given)]
+    fields = [f for f in words.CASUALTY if any(kind.get(f) is not GIVEN.get(f) for kind in given)]
     return [{"weight": kind["weight"]} | {
         f: None if f not in kind else NO[kind[f]] if isinstance(kind[f], bool) else stream.written(kind[f])
         for f in fields} for kind in given]
@@ -111,15 +106,15 @@ def unshown(note: dict, catalogue: Catalogue) -> Iterator[tuple[str, object, str
     """What a file says its list was drawn from that the form for a draw cannot show as it is: which figure, what is
     written there, and what is asked for. A figure that it can show and no draw goes by is not among them, such as a
     seed over the most that is taken: the form says so when a draw is asked for."""
-    spec, drawn = note["asked"], note.get("drawn")
-    mix, kinds = (spec.get("priority"), spec.get("kind")) if isinstance(spec, dict) else (None, None)
+    spec = note["asked"]
+    mix, kinds = (design.at(spec, (part,)) for part in ("priority", "kind"))
     if not isinstance(spec, dict):
         yield "The whole of it", spec, "a table"
-    elif not isinstance(drawn, str):
-        yield "The digest of the rows as they were drawn", drawn, "text"
+    elif not isinstance(note.get("drawn"), str):
+        yield "The digest of the rows as they were drawn", note.get("drawn"), "text"
     elif not isinstance(mix, dict):
         yield "The mix by priority", mix, f"a weight for each of {words.listed(PRIORITIES)}"
-    elif not isinstance(kinds, list) or not kinds or not all(isinstance(kind, dict) for kind in kinds):
+    elif not tables(kinds):
         yield "The kinds of casualty", kinds, "a table for each"
     else:
         yield from ((f"Weight of {p}", n, "no such figure") for p, n in mix.items() if p not in PRIORITIES)
@@ -140,9 +135,9 @@ def figures(kind: dict, catalogue: Catalogue) -> Iterator[tuple[str, object, str
         if isinstance(v, dict) and needs == WHOLE.format(0):
             for end, n in ({"least": None, "greatest": None} | v).items():
                 known = end in ("least", "likeliest", "greatest")
-                yield f"{called(f)}, {end}", n, takes(f, n, catalogue) if known else "no such figure"
+                yield f"{words.CASUALTY[f]}, {end}", n, takes(f, n, catalogue) if known else "no such figure"
         elif f != "weight":
-            yield called(f), v, needs.replace("yes or no", "true or false")  # as a file writes them
+            yield words.CASUALTY[f], v, needs.replace("yes or no", "true or false")  # as a file writes them
 
 
 def fixed(cells: list[dict]) -> list[str]:
@@ -179,17 +174,14 @@ def asked(cells: list[dict], given: list[dict]) -> tuple[list[dict], list[str]]:
     grid does not show of a kind stays as it was given."""
     out, faults = [], []
     for n, (cell, kind) in enumerate(zip(cells, given), 1):
-        cell = cell | {"weight": read(cell["weight"])}
-        hidden = {f: v for f, v in kind.items() if f not in cell}
-        found = {f: kind[f] for f in fixed(cells) if f in kind}
+        found = {f: v for f, v in kind.items() if f not in cell} | {f: kind[f] for f in fixed(cells) if f in kind}
+        found["weight"] = read(cell["weight"])
+        if found["weight"] is None:
+            faults.append(f"Kind {n}, weight: nothing is written there.")
         for f, text in cell.items():
-            if f == "weight":
-                found[f] = text
-                if text is None:
-                    faults.append(f"Kind {n}, weight: nothing is written there.")
-            elif f not in fixed(cells) and text is not None and text.strip():
+            if f not in ("weight", *fixed(cells)) and (text or "").strip():
                 found[f] = stream.asked(text)
                 if found[f] is None:
-                    faults.append(f"Kind {n}, {called(f)}: write {stream.WAYS}. You wrote {text}.")
-        out.append(hidden | found)
+                    faults.append(f"Kind {n}, {words.CASUALTY[f]}: write {stream.WAYS}. You wrote {text}.")
+        out.append(found)
     return out, faults

@@ -8,11 +8,10 @@ one it was made from stays as it was.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
-from itertools import zip_longest
 import json
 
 from planner.tomlio import same
@@ -78,9 +77,8 @@ def edited(laydown: Laydown, path: Path, value: object) -> Laydown:
                    assumed=tuple(p for p in laydown.assumed if p != path))
 
 
-def at(facility: dict, path: Path) -> object:
-    """The figure at a path; None, which no case file can hold, if nothing is written there."""
-    found = facility
+def at(found: object, path: Path) -> object:
+    """The figure at a path in a facility; None, which no case file can hold, if nothing is written there."""
     for step in path:
         if not (step in found if isinstance(found, dict) else isinstance(found, list) and step in range(len(found))):
             return None
@@ -95,18 +93,10 @@ def put(facility: dict, path: Path, value: object) -> dict:
     return out
 
 
-@dataclass(frozen=True)
-class Difference:
-    """One figure that two facilities do not share."""
-
-    path: Path  # where it stands in the later facility; in the earlier, if it is not in the later
-    was: object  # None if it was not there
-    now: object  # None if it is no longer there
-
-
-def differs(before: object, after: object, path: Path = ()) -> list[Difference]:
-    """The figures that differ between two facilities, in the order the earlier writes them, then what is new. A table
-    that one of them lacks gives each of its figures."""
+def differs(before: object, after: object, path: Path = ()) -> list[tuple[Path, object, object]]:
+    """The figures that differ between two facilities, in the order the earlier writes them, then what is new. Of each:
+    where it stands in the later, or in the earlier if it is not in the later; what it was; and what it is now, None if
+    it is not there. A table that one of them lacks gives each of its figures."""
     given = [x for x in (before, after) if x is not None]
     if any(given) and all(isinstance(x, dict) for x in given):
         before, after = before or {}, after or {}
@@ -114,16 +104,15 @@ def differs(before: object, after: object, path: Path = ()) -> list[Difference]:
                 for d in differs(before.get(key), after.get(key), (*path, key))]
     if any(given) and all(isinstance(x, list) and all(isinstance(row, dict) for row in x) for x in given):
         return [d for n, one, other in paired(before or [], after or []) for d in differs(one, other, (*path, n))]
-    return [] if same(before, after) else [Difference(path, before, after)]
+    return [] if same(before, after) else [(path, before, after)]
 
 
-def paired(before: list[dict], after: list[dict]) -> Iterator[tuple[int, dict | None, dict | None]]:
+def paired(before: list[dict], after: list[dict]) -> list[tuple[int, dict | None, dict | None]]:
     """The tables of two lists side by side, each pair with its position: by kind, where every table of both lists names
     a kind that its list holds once, whatever the order they are written in; otherwise by position."""
     kinds = [[row.get("kind") for row in rows] for rows in (before, after)]
     if not all(all(isinstance(k, str) for k in found) and len(set(found)) == len(found) for found in kinds):
-        yield from ((n, *pair) for n, pair in enumerate(zip_longest(before, after)))
-        return
+        kinds = [range(len(before)), range(len(after))]
     was = dict(zip(kinds[0], before))
-    yield from ((n, was.get(kind), row) for n, (kind, row) in enumerate(zip(kinds[1], after)))
-    yield from ((n, row, None) for n, (kind, row) in enumerate(zip(kinds[0], before)) if kind not in kinds[1])
+    return [(n, was.get(kind), row) for n, (kind, row) in enumerate(zip(kinds[1], after))] + [
+        (n, row, None) for n, (kind, row) in enumerate(zip(kinds[0], before)) if kind not in kinds[1]]

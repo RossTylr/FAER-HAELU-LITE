@@ -11,7 +11,7 @@ from bisect import bisect_left
 from collections import Counter, defaultdict
 from collections.abc import Collection
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cache, cached_property
 
 from planner.account import Holding, Interval, Reading, Wait, bill, runs
 from planner.words import Names, brief, count, listed, number, request, still
@@ -37,10 +37,8 @@ class Stretch:
 
 def stretches(reading: Reading, names: Names) -> list[Stretch]:
     """Every stretch that can be chosen, in order of time: a place or thing free but wanted, one blocked, a wait."""
-    last = reading.intervals[-1]
     wanted = runs((i.start, i.end, dict.fromkeys(i.wanted, True)) for i in reading.intervals)
-    out = [Stretch("wanted", r, "", a, b, b == last.end and r in last.wanted)
-           for r, _, a, b in wanted if not names.staff(r)]
+    out = [Stretch("wanted", r, "", *span) for r, _, *span in wanted if not names.staff(r)]
     out += [Stretch("blocked", h.resource, h.who, h.start, h.end, h.open)
             for h in reading.holdings if h.state == "blocked" and not names.staff(h.resource)]
     out += [Stretch("waiting", w.who, "", w.start, w.end, w.open) for w in reading.waits]
@@ -127,7 +125,7 @@ class Teller:
     """Puts one run's chains into words, with what this facility's resources are called."""
 
     def __init__(self, reading: Reading, names: Names) -> None:
-        self.reading, self.names, self.told = reading, names, {}  # and each chain, once it has been asked for
+        self.reading, self.names, self.chain = reading, names, cache(self.chain)  # each chain is told once and kept
 
     @cached_property
     def found(self) -> list[Stretch]:
@@ -141,12 +139,13 @@ class Teller:
         """A stretch, as the list of them names it."""
         minutes = f"minutes {number(s.start)} to {number(s.end)}" + (f", {still(self.reading.cut)}" if s.open else "")
         if s.kind == "waiting":
-            return f"{self.person(s.of)} waiting for {request(self.wait(s).line)}, {minutes}"
+            return f"{self.person(s.of)} waiting for {request(self.wait(s.of, s.start).line)}, {minutes}"
         what = f"blocked, held by {s.who}" if s.kind == "blocked" else "free but wanted"
         return f"{self.names.of(s.of)} {what}, {minutes}"
 
-    def wait(self, s: Stretch) -> Wait:
-        return next(w for w in self.reading.waits if (w.who, w.start) == (s.of, s.start))
+    def wait(self, who: str, minute: int) -> Wait:
+        """The wait a casualty was in at a minute."""
+        return next(w for w in self.reading.waits if w.who == who and w.start <= minute and (minute < w.end or w.open))
 
     def spell(self, h: Holding) -> str:
         """One holding: the state, or for staff how much was drawn, and until when."""
@@ -195,21 +194,21 @@ class Teller:
     def stood(self, group: Group) -> Link:
         """What stood blocked in the hands of a group, and what stood free that they asked for and could not use: the
         units each of them asked for, no more than were free, and nobody else's (ruling R28)."""
-        blocked, unusable = stuck(group), Counter()
+        blocked, unusable, askers = stuck(group), Counter(), Counter()
         for i, them in group.items():
             wanted = Counter()
             for line, many in Counter(them.values()).items():
                 wanted.update({r: many * bill(line)[r] for r in i.spare[line]})
             unusable.update({r: min(units, i.free[r]) * i.length for r, units in wanted.items()})
+            askers.update({who: i.length for who, line in them.items() if i.spare[line]})
         free = self.names.sort(unusable)
         heads = [f"{self.names.all(blocked)}: blocked"] if blocked else []
         heads += [f"{self.names.all(free)}: free, unusable"] if free else []
         lines = [f"{self.names.of(r)}: held by {listed(blocked[r])}, who could not move on"
                  for r in self.names.sort(blocked)]
         lines += [f"{self.names.of(r)}: free and unusable for {self.names.minutes(r, unusable[r])}" for r in free]
-        if free:  # not one who began to ask in the last minute, if others did before: none of the minutes are its own
-            askers = [(who, i.length) for i, them in group.items() for who, line in them.items() if i.spare[line]]
-            whose = dict.fromkeys(who for who, minutes in askers if minutes) or dict.fromkeys(who for who, _ in askers)
+        # not one who began to ask in the last minute, if others did before: none of the minutes are its own
+        if whose := +askers or askers:
             lines.append(f"free and unusable: counted for {several(whose)} "
                          + ("alone" if len(whose) == 1 else "together, each free unit once"))
         asked = {}
@@ -231,15 +230,12 @@ class Teller:
     def waited(self, s: Stretch, group: Group) -> Link:
         """Who waited, most needed first: the group, and whoever was short of what it held blocked. When each asked, and
         whether it had been given what it asked for by the stretch's end."""
-        blocked, asked = stuck(group).keys(), {}
-        for i in self.reading.over(s.start, s.end, s.open):
-            short = {line for line in i.lines if i.missing[line].keys() & blocked}
-            them = [who for who, line in i.asks.items() if line in short or who in group.get(i, ())]
-            asked = dict.fromkeys(them, i) | asked  # of what is asked twice, the first
-        lines = []
+        blocked, lines = stuck(group).keys(), []
+        # from the last interval to the first, so that of what is asked twice the first stands
+        asked = {who: i.start for i, them in reversed(group.items()) for who, line in i.asks.items()
+                 if who in them or i.missing[line].keys() & blocked}
         for who in sorted(asked, key=lambda w: (self.reading.priority[w], w)):
-            w = next(w for w in self.reading.waits if w.who == who and w.start <= asked[who].start
-                     and (asked[who].start < w.end or w.open))
+            w = self.wait(who, asked[who])
             never = f"not given it by minute {number(w.end)}" if self.reading.cut else "never given it"
             given = never if w.open else (
                 f"given it at {number(w.end)}" if w.end <= s.end else f"waited on, to {number(w.end)}")
@@ -248,8 +244,6 @@ class Teller:
 
     def chain(self, s: Stretch) -> tuple[list[Link], str]:
         """The chain behind one stretch, and, if it is part of a lock, how the chain closes on itself."""
-        if s in self.told:
-            return self.told[s]
         first = held_up(self.reading, s)
         links = [self.full(first, {}), self.stood(first), self.waited(s, first)]
         nearer, seen, shown = first, those(first), lacking(first).keys()
@@ -257,8 +251,7 @@ class Teller:
             if not lacking(further).keys() <= shown:
                 links.insert(0, self.full(further, nearer))
             nearer, seen, shown = further, seen | those(further), shown | lacking(further).keys()
-        self.told[s] = links, self.loop({*those(first)}) if s.open else ""
-        return self.told[s]
+        return links, self.loop({*those(first)}) if s.open else ""
 
     def loop(self, who: set[str]) -> str:
         """Where the holders of what these casualties are short of lead, at the end of a locked run: round to casualties

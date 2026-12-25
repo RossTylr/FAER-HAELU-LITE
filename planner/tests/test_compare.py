@@ -184,7 +184,7 @@ def test_what_two_designs_held_alike_and_had_free_but_wanted_for_other_minutes_h
     bays = {("module", 1, "places"): 3, ("module", 1, "staff", "nurse"): 2, ("platform", 0, "count"): 1}
     sides = compare.beside([variant(name, run.load(ONE)["casualty"], bays | more)
                             for name, more in (("one", {}), ("two", THEATRES))])
-    held = [[b for b in charts.blocks(s.reading, ["vehicle"]) if b.state not in ("free", "wanted")] for s in sides]
+    held = [[b for b in charts.blocks(s.reading, "vehicle") if b.state not in ("free", "wanted")] for s in sides]
     assert held[0] == held[1] and [s.reading.rows["vehicle"].wanted for s in sides] == [0, 60]
     assert "vehicle" not in compare.alike(sides)
 
@@ -276,18 +276,16 @@ def pairs() -> list[tuple[str, str]]:
     return [*combinations(distinct.values(), 2)]
 
 
-def test_there_are_pairs_enough_to_try():
-    assert len(pairs()) > 20
-
-
-@pytest.mark.parametrize("cases", pairs())
-def test_no_sentence_prefers_a_design_and_every_figure_in_one_is_in_the_account(cases):
-    sides = beside(*cases)
-    said = " ".join([*compare.facts(sides), compare.window(sides)])
-    assert not never(said) and not NEVER_HERE.search(said)
-    counted = {n for x in [*compare.things(sides), *compare.waited(sides)] for n in x.figures}
-    first = compare.facts(sides)[0]
-    assert {int(n.replace(",", "")) for n in re.findall(r"(?<=[:d] )[\d,]+(?= (?:unit-minutes )?in )", first)} <= counted
+def test_no_sentence_prefers_a_design_and_every_figure_in_one_is_in_the_account():
+    assert len(pairs()) > 20  # or there is little to hold the sentences to
+    for cases in pairs():
+        sides = beside(*cases)
+        first, *rest = compare.facts(sides)
+        said = " ".join([first, *rest, compare.window(sides)])
+        assert not never(said) and not NEVER_HERE.search(said), (cases, said)
+        counted = {n for x in [*compare.things(sides), *compare.waited(sides)] for n in x.figures}
+        told_ = re.findall(r"(?<=[:d] )[\d,]+(?= (?:unit-minutes )?in )", first)
+        assert {int(n.replace(",", "")) for n in told_} <= counted, (cases, first)
 
 
 def test_facilities_side_by_side_are_matched_by_kind_whatever_the_order_they_are_written_in():

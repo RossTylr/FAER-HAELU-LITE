@@ -16,14 +16,16 @@ care. A T2 may need critical care and a T1 only the ward.
 
 from __future__ import annotations
 
+from bisect import bisect
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
+from itertools import accumulate
 from math import log, sqrt
 from random import Random
 import re
 
 from planner.catalogue import BIGGEST
-from planner.words import count, number, written as wrote
+from planner.words import CASUALTY, count, number, written as wrote
 
 DAY = 24 * 60
 MOST = 300  # the most casualties a draw may ask for: the pages are read, and quick, for so many and no more tried
@@ -59,13 +61,8 @@ def arrivals(spec: dict) -> Iterator[int]:
 
 
 def pick(chance: float, weights: list[int]) -> int:
-    """Which of several, each as likely as its weight."""
-    left = chance * sum(weights)
-    for n, weight in enumerate(weights):
-        left -= weight
-        if left < 0:
-            return n
-    return max(n for n, weight in enumerate(weights) if weight)
+    """Which of several, each as likely as its weight. A chance is under 1, so there is one, and it has some weight."""
+    return bisect([*accumulate(weights)], chance * sum(weights))
 
 
 def figure(spec: object, chance: float) -> object:
@@ -90,12 +87,8 @@ WAYS = "45 for one figure, 30 to 60 for each whole number between as likely, or 
 def asked(text: str) -> object:
     """A figure as a planner writes it: 45, or 30 to 60, or 30 to 60, likeliest 45. None if it is none of these."""
     found = ASKED.fullmatch(" ".join(text.split()))
-    if not found:
-        return None
-    least, greatest, likeliest = (int(n) if n else None for n in found.groups())
-    if greatest is None:
-        return least
-    return {"least": least, "greatest": greatest} | ({} if likeliest is None else {"likeliest": likeliest})
+    figures = {k: int(n) for k, n in zip(("least", "greatest", "likeliest"), found.groups()) if n} if found else {}
+    return figures if len(figures) > 1 else figures.get("least")
 
 
 def written(figure: object) -> str:
@@ -109,39 +102,26 @@ def written(figure: object) -> str:
 def begun(rows: list[dict]) -> dict:
     """A specification to begin from, made of a list: its kinds and its mix, and as many casualties in one day."""
     rows = [row for row in rows if "type" in row]
-    return {"seed": 1, "per_day": len(rows), "days": 1, "priority": mix(rows), "kind": kinds(rows)}
+    mix = {p: sum(row.get("priority") == p for row in rows) for p in PRIORITIES}
+    return {"seed": 1, "per_day": len(rows), "days": 1, "priority": mix, "kind": kinds(rows)}
 
 
 def kinds(rows: list[dict]) -> list[dict]:
     """The different casualties of a list as kinds to draw: every figure fixed as it is, weighted by how often it
     occurs. Who a casualty is, when it arrives and its priority are not part of its kind."""
-    found = []
-    for row in rows:
-        kind = {k: v for k, v in row.items() if k not in SELF}
-        same = next((k for k in found if {f: v for f, v in k.items() if f != "weight"} == kind), None)
-        if same:
-            same["weight"] += 1
-        else:
-            found.append({"weight": 1, **kind})
-    return found
+    each = [{f: v for f, v in row.items() if f not in SELF} for row in rows]
+    return [{"weight": each.count(kind), **kind} for n, kind in enumerate(each) if kind not in each[:n]]
 
 
-def mix(rows: list[dict]) -> dict[str, int]:
-    """How many of a list there are of each priority."""
-    counted = Counter(row.get("priority") for row in rows)
-    return {p: counted[p] for p in PRIORITIES}
-
-
-def faults(spec: dict, called: Callable[[str], str] = str) -> list[str]:
-    """Why a specification cannot be drawn from, a sentence to each reason. called gives a field its name."""
+def faults(spec: dict) -> list[str]:
+    """Why a specification cannot be drawn from, a sentence to each reason."""
     asked = [(*NUMBERS[f], v) for f, v in (spec | spec["priority"]).items() if f in NUMBERS]
-    for n, kind in enumerate(spec["kind"], 1):
-        asked += [(f"Kind {n}, {called(f)}", 0, v) for f, figure in kind.items()
-                  for v in (figure.values() if isinstance(figure, dict) else [figure])
-                  if f == "weight" or type(v) is int]
+    kinds = [(f, f"Kind {n}, {CASUALTY[f]}", v) for n, kind in enumerate(spec["kind"], 1) for f, v in kind.items()]
+    asked += [(what, 0, v) for f, what, figure in kinds
+              for v in (figure.values() if isinstance(figure, dict) else [figure]) if f == "weight" or type(v) is int]
     out = [f"{what}: {why}" for what, least, n in asked if (why := amiss(n, least))]
     if not out and spec["per_day"] * spec["days"] > MOST:
-        out.append(f"You wrote {wrote(spec['per_day'])} casualties a day and {wrote(spec['days'])} for the days. That is "
+        out.append(f"You wrote {spec['per_day']} casualties a day and {spec['days']} for the days. That is "
                    f"{number(spec['per_day'] * spec['days'])} casualties, and a draw asks for {MOST} at the most: "
                    "for more than that the pages have not been tried.")
     if not any(spec["priority"].values()):
@@ -150,10 +130,8 @@ def faults(spec: dict, called: Callable[[str], str] = str) -> list[str]:
         out.append("The kinds of casualty are those of the list in hand, and there is none in it to draw.")
     elif not any(kind["weight"] for kind in spec["kind"]):
         out.append("The kinds of casualty: every weight is 0, so no kind can be drawn.")
-    for n, kind in enumerate(spec["kind"], 1):
-        out += [f"Kind {n}, {called(field)}: {why}" for field, figure in kind.items()
-                if isinstance(figure, dict) and (why := unordered(figure))]
-    return out
+    return out + [f"{what}: {why}" for _, what, figure in kinds
+                  if isinstance(figure, dict) and (why := unordered(figure))]
 
 
 def amiss(n: object, least: int) -> str:
@@ -167,12 +145,11 @@ def amiss(n: object, least: int) -> str:
 
 def unordered(figure: dict) -> str:
     """Why a drawn figure cannot be drawn, in a sentence; "" if it can."""
-    least, peak, greatest = figure["least"], figure.get("likeliest"), figure["greatest"]
+    least, peak, greatest = figure["least"], figure.get("likeliest", figure["least"]), figure["greatest"]
     if least > greatest:
-        return f"the least, {wrote(least)}, is more than the greatest, {wrote(greatest)}."
-    if peak is not None and not least <= peak <= greatest:
-        return f"the likeliest, {wrote(peak)}, is not between the least, {wrote(least)}, and the greatest, " \
-               f"{wrote(greatest)}."
+        return f"the least, {least}, is more than the greatest, {greatest}."
+    if not least <= peak <= greatest:
+        return f"the likeliest, {peak}, is not between the least, {least}, and the greatest, {greatest}."
     return ""
 
 
@@ -183,9 +160,8 @@ def against(spec: dict, rows: list[dict], cared: dict[str, int]) -> list[tuple[s
     """What was asked for beside the list as it is, whatever was asked: the casualties, then each priority and each type
     with its share. Two kinds may share a type, and a row does not say which kind it is of, so their weights are told
     together. Last, how many need each level of care, which is asked for by nothing but the needs of the kinds."""
-    days, wanted = spec["days"], spec["per_day"] * spec["days"]
-    out = [("casualties", f"{number(wanted)} ({number(spec['per_day'])} a day for {count(days, 'day')})",
-            number(len(rows)))]
+    each, days = spec["per_day"], spec["days"]
+    out = [("casualties", f"{number(each * days)} ({number(each)} a day for {count(days, 'day')})", number(len(rows)))]
     types = Counter()
     for kind in spec["kind"]:
         types[kind["type"]] += kind["weight"]

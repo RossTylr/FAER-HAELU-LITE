@@ -13,6 +13,10 @@ from planner.chain import Teller
 from planner.words import TOGETHER, WANTED, Names, capital, count, listed, number, setting
 
 
+# How long a resource stood so, from its row: the unit-minutes, and those of them for want of each other resource.
+STOOD = {"blocked": lambda row: (row.states["blocked"], row.blocks), WANTED: lambda row: (row.wanted, row.wants)}
+
+
 def status(reading: Reading, teller: Teller) -> tuple[str, list[str]]:
     """How the run ended: the first that fits of locked, cut short, capacity exceeded (ruling R26) and complete. For a
     locked one also who still waits, on what, held by whom, and how the lock closes; and for one that drained what tells
@@ -63,10 +67,10 @@ def last_minute(reading: Reading) -> str:
     return "the last minute read" if reading.cut else "the run's last minute"
 
 
-def most(figures: dict[str, float]) -> list[str]:
-    """Every resource that has the largest of these figures; none if they are all nought."""
+def most(figures: dict) -> list:
+    """Whatever has the largest of these figures, more than one if they tie; none if they are all nought."""
     top = max(figures.values(), default=0)
-    return [r for r, n in figures.items() if top and n == top]
+    return [one for one, n in figures.items() if top and n == top]
 
 
 def because(names: Names, r: str, parts: dict[str, int]) -> str:
@@ -77,15 +81,13 @@ def because(names: Names, r: str, parts: dict[str, int]) -> str:
 
 def extent(reading: Reading, names: Names) -> str:
     """How many casualties the run played, and what its last minute was."""
-    played, at = f"The run played {count(len(reading.priority), 'casualty')}", number(reading.end)
-    if reading.status == "locked":
-        left, waiting = len(reading.left), len(reading.intervals[-1].asks)
-        return (f"{played} and stopped at minute {at}, when {number(left) if left else 'none'} had left and "
-                f"{number(waiting)} waited.")
-    if reading.status == "pending":
-        return f"{played}, and is read to minute {at} with the run still going."
+    at, waiting = number(reading.end), number(len(reading.intervals[-1].asks))
+    left = number(len(reading.left)) if reading.left else "none"
     ends = names.all({h.resource for h in reading.holdings if h.end == reading.end and not h.open})
-    return f"{played} and ended at minute {at}, when the last of what was in use came free: {ends}."
+    return f"The run played {count(len(reading.priority), 'casualty')}" + {
+        "locked": f" and stopped at minute {at}, when {left} had left and {waiting} waited.",
+        "pending": f", and is read to minute {at} with the run still going.",
+        "drained": f" and ended at minute {at}, when the last of what was in use came free: {ends}."}[reading.status]
 
 
 def fullest(reading: Reading, names: Names, things: dict[str, Row]) -> str:
@@ -111,14 +113,9 @@ def stood(reading: Reading, names: Names, how: str) -> dict[str, tuple[float, st
     """Every resource that stood blocked, or free but wanted, staff among them: its unit-minutes, one person's counting
     as one unit's, and in words these and what was lacking. One that came to stand so in the run's last minute, and
     stands so still, has none, and is told so."""
-    last, found = reading.intervals[-1], {}
+    found, stood_so = {}, STOOD[how]
     for r, row in reading.rows.items():
-        if how == WANTED:
-            minutes, lacked, late = row.wanted, row.wants, set().union(*last.wanted.get(r, ()))
-        else:
-            minutes, lacked, late = row.states[how], row.blocks, {
-                q for who, (state, _) in last.held[r].items() if state == how and who in last.asks
-                for q in last.lacks(who)}
+        (minutes, lacked), (_, late) = stood_so(row), stood_so(reading.last[r])
         told = names.minutes(r, minutes) if minutes else f"from {last_minute(reading)}"
         lacking = because(names, r, lacked) if minutes else names.all(late)
         if minutes or late:
@@ -181,15 +178,11 @@ def facts(reading: Reading, names: Names) -> list[str]:
 
 def assumptions(reading: Reading, names: Names, filled: dict[str, object], engine: str) -> list[str]:
     """What the run was played by: the facility's own settings, those nobody stated, and which engine and plan."""
-    facility = reading.record["input"]["facility"]
-    told = [setting(k, v, reading.measured) for k, v in facility["policy"].items()]
-    if filled:
-        given = listed(f"{name} = {value}" for name, value in filled.items())
-        told.append(f"the hand case this laydown is from does not state {given}: taken from data/assumptions.toml, "
-                    "working assumptions and not the owner's rulings")
-    told.append("care times, shares and staff ratios are planner placeholders, except where the case file marks a "
-                "source")
-    told.append(f"engine {engine[:12]} (the start of the SHA-256 of its source); plan "
-                f"{reading.record['state']['world'][:12]}; {number(len(reading.record['events']))} events in the "
-                "record")
-    return told
+    policy = reading.record["input"]["facility"]["policy"]
+    given = listed(f"{name} = {value}" for name, value in filled.items())
+    unstated = [f"the hand case this laydown is from does not state {given}: taken from data/assumptions.toml, working "
+                "assumptions and not the owner's rulings"] if filled else []
+    return [*(setting(k, v, reading.measured) for k, v in policy.items()), *unstated,
+            "care times, shares and staff ratios are planner placeholders, except where the case file marks a source",
+            f"engine {engine[:12]} (the start of the SHA-256 of its source); plan "
+            f"{reading.record['state']['world'][:12]}; {number(len(reading.record['events']))} events in the record"]

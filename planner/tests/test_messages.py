@@ -183,4 +183,3 @@ def test_no_sentence_gives_advice_a_verdict_or_an_outcome_and_every_slot_is_fill
     for said, (_, _, raw) in refused().items():
         sentence = explain(said, raw, CATALOGUE).sentence
         assert not NEVER.search(sentence) and not re.search(r"[{}]|\bNone\b", sentence), sentence
-    assert messages.TABLE is TABLE

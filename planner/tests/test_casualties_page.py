@@ -114,7 +114,7 @@ def test_a_cell_written_in_the_step_in_which_a_button_is_pressed_is_in_the_list_
     assert at.session_state[store.HAND].lists["mine"].casualty == written
     assert press != "copy" or in_hand(at).name == "another" and in_hand(at).casualty == written
     assert press != "choose" or in_hand(at).name == "01_110" and in_hand(at).casualty == OPENING
-    assert press != "save" or store.recalled("mine.toml").casualty == written
+    assert press != "save" or store.opened("mine.toml", design.Casualties).casualty == written
 
 
 @pytest.mark.parametrize("then", ["leave", "open", "draw"])
@@ -209,7 +209,7 @@ def test_an_unfinished_row_is_named_with_what_it_still_needs_and_read_shows_no_r
 def test_the_page_says_whether_what_is_in_the_grid_is_what_is_saved(streams):
     at = begun()
     quiet(at.button(key="casualties/save it").click().run())
-    assert "Saved" in text(at) and store.recalled("mine.toml") == in_hand(at)
+    assert "Saved" in text(at) and store.opened("mine.toml", design.Casualties) == in_hand(at)
     grid(at, edited_rows={0: {"surgery_min": 90}})
     assert "holds a list of the same name, mine, that is not the same as this one. Saving this one replaces it." in said(at)
 
@@ -220,7 +220,7 @@ def test_a_list_drawn_under_the_name_of_one_in_a_file_is_not_taken_for_a_later_s
     at = ask(app("casualties"), "day", seed=2, per_day=9, days=3)
     assert "a list of the same name, day, that is not the same as this one" in said(at) and "saved before" not in said(at)
     quiet(at.button(key="casualties/save it").click().run())
-    assert store.recalled("day.toml") == in_hand(first)
+    assert store.opened("day.toml", design.Casualties) == in_hand(first)
 
 
 def test_what_is_filled_in_for_a_draw_is_there_still_when_the_page_is_come_back_to():
@@ -569,7 +569,7 @@ def test_what_was_left_out_of_a_file_is_said_until_the_file_is_saved_again_and_n
     quiet(next(box for box in at.checkbox if "/over/" in box.key).check().run())
     quiet(at.button(key="casualties/save it").click().run())
     assert "Saved: streams/x.toml holds it as it is now." in said(at) and "the file said" not in said(at)
-    assert in_hand(at) == store.recalled("x.toml") and in_hand(at).casualty[0]["surgery_min"] == 151
+    assert in_hand(at) == store.opened("x.toml", design.Casualties) and in_hand(at).casualty[0]["surgery_min"] == 151
 
 
 def test_a_list_drawn_twice_from_one_seed_is_one_list_and_read_plays_it():
@@ -689,7 +689,8 @@ def test_a_figure_turned_into_a_draw_is_drawn_and_one_that_cannot_be_read_is_nam
 def test_whatever_is_written_in_the_grid_and_saved_is_opened_again_as_it_was(streams):
     at = grid(begun(), edited_rows={0: {"type": "two\u00a0words\u200b", "id": "a b"}}, added_rows=[{"type": " "}])
     quiet(at.button(key="casualties/save it").click().run())
-    assert store.recalled("mine.toml") == in_hand(at) and in_hand(at).casualty[0]["type"] == "two\u00a0words\u200b"
+    assert store.opened("mine.toml", design.Casualties) == in_hand(at)
+    assert in_hand(at).casualty[0]["type"] == "two\u00a0words\u200b"
 
 
 def test_a_list_with_every_row_taken_away_is_refused_and_there_is_no_kind_to_draw():

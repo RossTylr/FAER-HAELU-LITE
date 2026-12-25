@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache, cached_property
-from itertools import groupby
+from itertools import chain, groupby
 
 STATES = ("working", "blocked", "reserved", "turnaround", "off", "free")
 JUDGED = 10  # a list of fewer casualties than this is too short to judge capacity by (ruling R26)
@@ -47,6 +47,10 @@ class Interval:
     @property
     def length(self) -> int:
         return self.end - self.start
+
+    def within(self, start: int, end: int) -> int:
+        """How many of its minutes fall from start to end."""
+        return min(self.end, end) - max(self.start, start)
 
     def lacks(self, who: str) -> dict[str, tuple[int, int]]:
         """What a waiting casualty's request is short of now. Never empty: a sweep refuses a wait for nothing."""
@@ -143,15 +147,13 @@ def sweep(record: dict, have: dict[str, int], measured: frozenset[str]) -> list[
     interval is how the run ends, and has no length."""
     until = record["until"]
     now, out, standing = 0, [], Standing({r: {} for r in have}, {}, {}, ranks(record))
-    for t, events in groupby(record["events"], key=lambda e: e["t"]):
+    for t, events in chain(groupby(record["events"], key=lambda e: e["t"]), [(until, ())]):
         require(now <= t <= until, f"minute {t} is written out of order, or after the run's end")
         if t > now:
             out.append(standing.until(now, t, have, measured))
             now = t
         for e in events:
             standing.write(e)
-    if now < until:
-        out.append(standing.until(now, until, have, measured))
     out.append(standing.until(until, until, have, measured))
     ending = {r: {who: (state, units) for who, (state, units) in v.items()} for r, v in record["state"]["held"].items()}
     require(ending == out[-1].held, "the events do not leave the holdings the record says it ends with")
@@ -179,47 +181,49 @@ class Row:
         return sum(n for state, n in self.states.items() if state not in ("off", "free"))
 
 
-def account(intervals: list[Interval], have: dict[str, int]) -> dict[str, Row]:
-    """Every resource's unit-minutes by state. Refused unless each resource's states, less what was drawn of it beyond
-    what the facility has, sum to what the facility has of it times the length of the run."""
+def account(intervals: list[Interval], have: dict[str, int], start: int = 0, end: int | None = None) -> dict[str, Row]:
+    """Every resource's unit-minutes by state, over a run or the minutes of it from start to end. Refused unless each
+    resource's states, less what was drawn of it beyond what the facility has, sum to what the facility has of it times
+    the length of those minutes."""
+    end = intervals[-1].end if end is None else end
     minutes = {r: dict.fromkeys(STATES, 0) for r in have}
     short, wanted, waited = Counter(), Counter(), Counter()
     wants, blocks = {r: Counter() for r in have}, {r: Counter() for r in have}
     for i in intervals:
+        length = i.within(start, end)
         for r in have:
-            minutes[r]["free"] += i.free[r] * i.length
-            short[r] += i.short[r] * i.length
+            minutes[r]["free"] += i.free[r] * length
+            short[r] += i.short[r] * length
             for who, (state, units) in i.held[r].items():
-                minutes[r][state] += units * i.length
+                minutes[r][state] += units * length
                 if state == "blocked" and who in i.asks:
-                    blocks[r].update(dict.fromkeys(i.lacks(who), units * i.length))
+                    blocks[r].update(dict.fromkeys(i.lacks(who), units * length))
         for r, shares in i.wanted.items():
             for lacks, units in shares.items():
-                wanted[r] += units * i.length
-                wants[r].update(dict.fromkeys(lacks, units * i.length))
+                wanted[r] += units * length
+                wants[r].update(dict.fromkeys(lacks, units * length))
         for line, many in i.lines.items():
-            waited.update(dict.fromkeys(i.missing[line], many * i.length))
-    end = intervals[-1].end
+            waited.update(dict.fromkeys(i.missing[line], many * length))
     for r, n in have.items():
         total = sum(minutes[r].values()) - short[r]
-        require(total == n * end, f"{r}: its states sum to {total} unit-minutes, not {n} x {end}")
+        require(total == n * (end - start), f"{r}: its states sum to {total} unit-minutes, not {n} x {end - start}")
     peak = {r: max(sum(n for state, n in i.held[r].values() if state != "off") for i in intervals) for r in have}
     return {r: Row(n, minutes[r], short[r], wanted[r], dict(+wants[r]), dict(+blocks[r]), peak[r], waited[r])
             for r, n in have.items()}
 
 
-def runs(steps: Iterable[tuple[int, int, dict]]) -> list[tuple[object, object, int, int]]:
-    """(key, value, start, end) for each unbroken stretch over which a key keeps one value, from (start, end, values by
-    key) in order of time. One of no length is kept only if it still stands at the end."""
+def runs(steps: Iterable[tuple[int, int, dict]]) -> list[tuple[object, object, int, int, bool]]:
+    """(key, value, start, end, open) for each unbroken stretch over which a key keeps one value, from (start, end,
+    values by key) in order of time; open if it still stands at the end. One of no length is kept only then."""
     live, out, end = {}, [], 0
     for start, end, values in steps:
         for key in [k for k in live if values.get(k) != live[k][0]]:
             value, since = live.pop(key)
             if since < start:
-                out.append((key, value, since, start))
+                out.append((key, value, since, start, False))
         for key, value in values.items():
             live.setdefault(key, (value, start))
-    return sorted(out + [(key, *kept, end) for key, kept in live.items()], key=lambda r: r[2:])
+    return sorted(out + [(key, *kept, end, True) for key, kept in live.items()], key=lambda r: r[2:4])
 
 
 @dataclass(frozen=True)
@@ -233,16 +237,10 @@ class Wait:
     open: bool
 
 
-def waits(record: dict) -> list[Wait]:
+def waits(intervals: list[Interval]) -> list[Wait]:
     """Every wait of any length, and every casualty still waiting at the end, in the order they asked."""
-    since, out = {}, []
-    for e in record["events"]:
-        if e.get("take"):
-            out.append(Wait(e["who"], e["take"], since.pop(e["who"])[1], e["t"], False))
-        if e.get("join"):
-            since[e["who"]] = e["join"], e["t"]
-    out += [Wait(who, line, t, record["until"], True) for who, (line, t) in since.items()]
-    return sorted((w for w in out if w.open or w.end > w.start), key=lambda w: (w.start, w.end, w.who))
+    found = [Wait(who, line, *span) for who, line, *span in runs((i.start, i.end, i.asks) for i in intervals)]
+    return sorted(found, key=lambda w: (w.start, w.end, w.who))
 
 
 @dataclass(frozen=True)
@@ -262,8 +260,7 @@ def holdings(intervals: list[Interval]) -> list[Holding]:
     """Every holding of the run, in order of time."""
     found = runs((i.start, i.end, {(r, who): v for r, by in i.held.items() for who, v in by.items()})
                  for i in intervals)
-    last = intervals[-1]
-    return [Holding(r, who, *v, a, b, b == last.end and last.held[r].get(who) == v) for (r, who), v, a, b in found]
+    return [Holding(r, who, *v, *span) for (r, who), v, *span in found]
 
 
 @dataclass(frozen=True, eq=False)
@@ -328,12 +325,18 @@ class Reading:
         return found
 
     @cached_property
+    def last(self) -> dict[str, Row]:
+        """The account of how the run ends, as if it stood so for one minute: unit-minutes are units then, and
+        casualty-minutes casualties. What begins in the run's last minute has no minutes of its own to be told by, and a
+        run may lock in the minute its first waits begin."""
+        return account([replace(self.intervals[-1], start=0, end=1)], self.have)
+
+    @cached_property
     def stood(self) -> set[str]:
         """Each state that any unit stood in at any time, how the run ends among it, and "wanted" if one stood free but
         wanted. What begins in the run's last minute has no unit-minutes, and stood so all the same."""
-        held = {state for i in self.intervals for by in i.held.values() for state, _ in by.values()}
-        return (held | ({"free"} if any(any(i.free.values()) for i in self.intervals) else set())
-                | ({"wanted"} if any(i.wanted for i in self.intervals) else set()))
+        rows = [*self.rows.values(), *self.last.values()]
+        return {how for row in rows for how, n in row.states.items() if n} | {"wanted" for row in rows if row.wanted}
 
     @cached_property
     def priority(self) -> dict[str, str]:
@@ -353,7 +356,7 @@ def read(record: dict, have: dict[str, int], measured: frozenset[str] = frozense
     """Read a record against what the facility has, and which of it is measured and never limits. Raises Unbalanced, and
     gives no figure, if it does not add up."""
     intervals = sweep(record, have, measured)
-    return Reading(record, have, intervals, account(intervals, have), waits(record), holdings(intervals), measured)
+    return Reading(record, have, intervals, account(intervals, have), waits(intervals), holdings(intervals), measured)
 
 
 @dataclass(frozen=True)
@@ -362,29 +365,22 @@ class Share:
 
     start: int
     end: int
-    minutes: dict[str, Counter]  # by resource: its unit-minutes in each state; and "wanted", the part of free that was
+    rows: dict[str, Row]  # the account of these minutes alone
     waited: Counter  # by priority: the casualty-minutes waited
     most: Counter  # by priority: the most casualties waiting at once
 
 
 def shares(reading: Reading, length: int, start: int = 0, end: int | None = None) -> list[Share]:
-    """A run, or some minutes of it, cut into stretches of one length, the last as long as what is left. In each, the
-    states of a resource that limits sum to what the facility has of it times the minutes. How the run ends is part of
-    the last."""
+    """A run, or some minutes of it, cut into stretches of one length, the last as long as what is left. Each has an
+    account of its own, as if it were a run. How the run ends is part of the last."""
+    out = []
     end = reading.end if end is None else end
-    out = [Share(a, min(a + length, end), {r: Counter() for r in reading.have}, Counter(), Counter())
-           for a in range(start, end, length)]
-    for i in reading.over(start, end, end == reading.end):
-        queue = Counter(reading.priority[who] for who in i.asks)
-        now = {r: Counter(free=n, wanted=sum(i.wanted.get(r, {}).values())) for r, n in i.free.items()}
-        for r, by in i.held.items():
-            for state, units in by.values():
-                now[r][state] += units
-        first = min((max(i.start, start) - start) // length, len(out) - 1)
-        for one in out[first:-(-(min(i.end, end) - start) // length)]:
-            minutes = min(i.end, one.end) - max(i.start, one.start)
-            one.waited.update({p: n * minutes for p, n in queue.items()})
-            one.most.update(queue - one.most)
-            for r, stood in now.items():
-                one.minutes[r].update({state: units * minutes for state, units in stood.items()})
+    for a in range(start, end, length):
+        b = min(a + length, end)
+        during, waited, most = reading.over(a, b, b == reading.end), Counter(), Counter()
+        for i in during:
+            queue = Counter(reading.priority[who] for who in i.asks)
+            waited.update({p: n * i.within(a, b) for p, n in queue.items()})
+            most |= queue
+        out.append(Share(a, b, account(during, reading.have, a, b), waited, most))
     return out

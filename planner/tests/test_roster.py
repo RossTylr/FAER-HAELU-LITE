@@ -5,7 +5,7 @@ from copy import deepcopy
 
 import pytest
 
-from planner import design, roster, run, store, stream
+from planner import design, roster, run, store, stream, words
 from planner.tests.support import PLAYED
 
 CATALOGUE = store.catalogue()
@@ -62,7 +62,7 @@ def test_arriving_resuscitated_is_a_column_only_when_a_row_says_otherwise():
     ("type", 7, "text"), ("blood_units", 4, "no such figure")])
 def test_what_no_grid_can_show_is_named(field, value, takes):
     who, name, wrote, said = next(roster.gaps([OPENING[0], OPENING[1] | {field: value}], CATALOGUE))
-    assert who == "casualty 2" and wrote is value and takes in said and name == roster.called(field)
+    assert who == "casualty 2" and wrote is value and takes in said and name == words.CASUALTY[field]
 
 
 KIND, SPEC, DRAWN = {"weight": 1, "type": "x"}, stream.begun(OPENING), {"least": 1, "greatest": 2}
@@ -97,7 +97,7 @@ def test_what_a_file_says_a_list_was_drawn_from_that_no_form_can_show_is_named(b
 def test_what_a_file_says_of_a_kind_that_no_form_can_show_is_named_by_the_kind_and_the_figure(bad, what, wrote, takes):
     kind = {f: v for f, v in ({"weight": 1, "type": "x"} | bad).items() if v is not None}
     found = next(roster.unshown({"asked": SPEC | {"kind": [KIND, kind]}, "drawn": "x"}, CATALOGUE))
-    assert found == (f"Kind 2, {roster.called(what)}", wrote, takes)
+    assert found == (f"Kind 2, {words.CASUALTY[what]}", wrote, takes)
 
 
 @pytest.mark.parametrize("figure, part, wrote, takes", [

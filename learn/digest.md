@@ -3,6 +3,25 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## A10
+
+Round 1, fresh skeptic: **VERDICT: PASS**. No findings; none stand.
+- U1: SIZE — Unknown — whether 2,711 working lines is accepted against "2,600 or fewer" in the turn's entry: 111 short of it.
+  The reviewer can name no cuts that keep every page, guard and test, and so does not count it as a finding. It needs the
+  owner's decision. Those who built it name what about 84 more lines would cost: the key drawn by hand beside the charts
+  (20), choosing a stretch by clicking the chart (15), the protection when a second session changes a file between the tick
+  and the save (15), the separate `pages/` folder (13), headings that stay distinct when a laydown's name matches one (8),
+  matching lanes drawn once in Compare (7), naming the settings a hand case leaves unstated (6).
+- U2: MUTATE — For the owner: no test holds what is said of a saved file that cannot be read at all (`planner/store.py`,
+  `kept`: with `except (OSError, Declined)` cut to `except Declined`, `test_store.py` and `test_streams_kept.py` pass).
+  Two files would have to differ: one under the design's name that cannot be read, and one that can but holds no laydown.
+  Older than this turn.
+- Not reached: `scripts/gates.py`; pages on E1's engine, the full planner tests and HEAD's tests against this code, for which
+  the reviewer rests on the runs made before; a file that changes between two sessions.
+- Found clean: 303 steps of the reviewer's own through all four pages against HEAD's, 0 differ (41 laydown files and 21 lists
+  edited by hand, a crowd on four laydowns, two and three designs compared); six rules broken in copies, a test failed for
+  five, and the sixth is U2; the count, and that no line was packed.
+
 ## A9
 
 Round 1, fresh skeptic: **VERDICT: PASS**. No findings; none stand. "E1's engine" is a scratch copy with turn E1 as tried: the

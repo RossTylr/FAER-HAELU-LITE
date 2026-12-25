@@ -2,8 +2,7 @@
 
 In hand are the laydowns and the casualty lists the planner has opened or begun, each by its name, and which one of each
 the pages speak of. Every page reads them here. A laydown is kept as a TOML file in designs/ and a list in streams/, and
-neither anywhere else, by the same functions; those that read and write a file take the folder, so that a test can give
-another.
+neither anywhere else, by the same functions.
 """
 
 from __future__ import annotations
@@ -22,7 +21,7 @@ import streamlit as st
 
 from planner import account, chain, design, roster, run, stream, tomlio, words
 from planner.catalogue import Catalogue
-from planner.design import Casualties, Laydown, Path
+from planner.design import Casualties, Laydown
 from planner.words import count, written
 
 OPENS_ON = "01_110"
@@ -31,6 +30,7 @@ DESIGNS, STREAMS = run.ROOT / "designs", run.ROOT / "streams"
 HAND = "in hand"  # where the session keeps it
 Kept = Laydown | Casualties  # what is kept in files, each sort in a folder of its own
 WHAT = {Laydown: "laydown", Casualties: "list"}  # what each sort is called
+FIGURES = {Laydown: "facility", Casualties: "casualty"}  # the field that holds its figures, and the table in its file
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,7 @@ class Hand:
     laydown: str = ""
     casualties: str = ""
     beside: tuple[str, ...] | None = None  # the laydowns Compare puts side by side, as picked; None until any is
-    taken: int = 0  # how many of either have been put in hand: it tells the boxes of one from those of the next
+    taken: int = 0  # it rises when either is put in hand or a grid is begun, and tells the boxes of one from the next's
     # by list, its form for a draw: what taken was when the form was begun, and what has been filled in on it since
     forms: dict[str, tuple[int, dict]] = field(default_factory=dict)
 
@@ -73,15 +73,19 @@ class Hand:
         """Those of its sort that are in hand, by name."""
         return self.laydowns if isinstance(one, Laydown) else self.lists
 
+    def choose(self, one: Kept) -> None:
+        """Speak of this one, of those in hand."""
+        if isinstance(one, Laydown):
+            self.laydown = one.name
+        else:
+            self.casualties = one.name
+
     def put(self, one: Kept, afresh: bool = False) -> None:
         """Put a laydown or a list in hand, in the place of any of its name, and speak of it. A list new to the hand, or
         put in it afresh, begins a form of its own for a draw; any other keeps the form as it is."""
         self.named(one)[one.name], self.taken = one, self.taken + 1
-        if isinstance(one, Laydown):
-            self.laydown = one.name
-            return
-        self.casualties = one.name
-        if afresh or one.name not in self.forms:
+        self.choose(one)
+        if isinstance(one, Casualties) and (afresh or one.name not in self.forms):
             self.forms[one.name] = self.taken, {}
 
 
@@ -94,13 +98,12 @@ def hand() -> Hand:
     if HAND not in st.session_state:
         st.session_state[HAND] = Hand()
         try:
-            found = [*map(opened, EXAMPLES[0]), recalled(EXAMPLES[1])]
+            # all of them opened before any is put
+            for one in [*(opened(file, Laydown) for file in EXAMPLES[0]), opened(EXAMPLES[1], Casualties)]:
+                hand().put(one)
+            hand().choose(next(iter(hand().laydowns.values())))
         except Declined:
             open_case(OPENS_ON)
-        else:
-            for one in found:
-                hand().put(one)
-            choose(laydown=found[0].name)
     return st.session_state[HAND]
 
 
@@ -110,12 +113,6 @@ def laydown() -> Laydown:
 
 def casualties() -> Casualties:
     return hand().lists[hand().casualties]
-
-
-def world(one: Laydown | None = None) -> dict:
-    """The engine's input: a laydown, the one in hand if none is given, against the casualties in hand."""
-    one, other = one or laydown(), casualties()
-    return run.world(one.name, one.facility, other.name, other.casualty)
 
 
 def assumed() -> dict[str, object]:
@@ -151,13 +148,6 @@ def teller(raw: dict) -> chain.Teller:
     return worked_out(run.key(raw), run.ENGINE, raw)
 
 
-def choose(laydown: str = "", casualties: str = "") -> None:
-    """Speak of another laydown, or another list, of those in hand."""
-    now = hand()
-    now.laydown = laydown if laydown in now.laydowns else now.laydown
-    now.casualties = casualties if casualties in now.lists else now.casualties
-
-
 def open_case(name: str) -> None:
     """Put a hand case's laydown and its casualties in hand together. Declined if the case does not write both, or
     writes a figure no box can show; what was in hand is then in hand still."""
@@ -171,8 +161,8 @@ def open_case(name: str) -> None:
         lacks = f"no laydown: it names a file for it, {facility}, and the engine reads a laydown from the case itself" \
             if isinstance(facility, str) else "no laydown" if not isinstance(facility, dict) else "no casualties"
         raise Declined(f"The hand case {name} writes {lacks}. {still}", run.refusal(raw))
-    whole(facility, f"The hand case {name} cannot be put in hand")
-    listed(people, f"The hand case {name} cannot be put in hand")
+    for held in (facility, people):
+        whole(held, f"The hand case {name} cannot be put in hand")
     hand().put(Casualties(name, people, own=True))
     hand().put(Laydown(name, facility, own=True, assumed=tuple(
         path[1:] for path in run.assumed(name) if path[0] == "facility")))
@@ -195,7 +185,7 @@ def draw(name: str, spec: dict, faults: Iterable[str] = ()) -> None:
     """Draw a list from a specification and put it in hand under a name of its own, unless there are faults in it. The
     one place that calls the generator: a list that is kept is played from its rows."""
     name = free(name, casualties())
-    if why := [*faults] or stream.faults(spec, roster.called):
+    if why := [*faults] or stream.faults(spec):
         raise Declined(" ".join(why))
     rows = stream.draw(spec)
     if not rows:
@@ -204,41 +194,29 @@ def draw(name: str, spec: dict, faults: Iterable[str] = ()) -> None:
     hand().put(Casualties(name, rows, asked=spec, drawn=design.digest(rows)))
 
 
-def rewrite(rows: list[dict]) -> None:
-    """Change the list in hand to the rows the planner wrote."""
-    one = casualties()
+def change(one: Kept) -> None:
+    """Put a laydown or a list as the planner has just changed it in the place of what it was."""
     if one.own:
-        raise Declined(f"{one.name} is a hand case's own list, the owner's specification. Copy it to change it.")
-    hand().lists[one.name] = replace(one, casualty=rows)
+        raise Declined(f"{one.name} is a hand case's own {WHAT[type(one)]}, the owner's specification. "
+                       "Copy it to change it.")
+    hand().named(one)[one.name] = one
 
 
-def edit(name: str, path: Path, value: object) -> None:
-    """Change one figure of a laydown to what the planner wrote. It is named, and not taken to be the one spoken of,
-    because a figure can be written and another laydown chosen in one step."""
-    one = hand().laydowns[name]
-    if one.own:
-        raise Declined(f"{one.name} is a hand case's own laydown, the owner's specification. Copy it to change it.")
-    hand().laydowns[one.name] = design.edited(one, path, value)
-
-
-def whole(facility: object, told: str) -> None:
-    """Declined, and told so, unless every figure the forms show is there and is one its box can hold."""
-    for figure, value, takes in catalogue().gaps(facility):
-        raise Declined(f"{told}. {figure}: {written(value)} is written there, and the form takes {takes}.")
-
-
-def listed(rows: list, told: str) -> None:
-    """Declined, and told so, unless every row of a list is one the grid can show as it is."""
-    for who, field, value, takes in roster.gaps(rows, catalogue()):
-        raise Declined(f"{told}. {who}, {field}: {written(value)} is written there, and the grid takes {takes}.")
+def whole(held: dict | list, told: str) -> None:
+    """Declined, and told so, unless every figure of a facility is there and is one its box can hold, or every row of a
+    list is one the grid can show as it is."""
+    gaps, shown = (roster.gaps(held, catalogue()), "grid") if isinstance(held, list) else (
+        catalogue().gaps(held), "form")
+    for *which, value, takes in gaps:
+        raise Declined(f"{told}. {', '.join(which)}: {written(value)} is written there, and the {shown} takes {takes}.")
 
 
 # ---- the files
 
 
-def place(one: Kept) -> File:
-    """The folder that keeps its sort."""
-    return DESIGNS if isinstance(one, Laydown) else STREAMS
+def place(sort: type[Kept]) -> File:
+    """The folder that keeps a sort."""
+    return DESIGNS if sort is Laydown else STREAMS
 
 
 def filed(name: str) -> str:
@@ -255,32 +233,29 @@ def filed(name: str) -> str:
 def document(one: Kept) -> dict:
     """What a file holds of a laydown or a list: its name; for this app, where it came from and, of a laydown, which
     settings nobody has stated; and its facility or its casualties, exactly as they are in hand."""
-    laydown = isinstance(one, Laydown)
-    key, own = ("facility", one.facility) if laydown else ("casualty", one.casualty)
+    key = FIGURES[type(one)]
     source = {"copied": {"name": one.copied[0], key: one.copied[1]}} if one.copied else {}
-    if laydown:
+    if isinstance(one, Laydown):
         source = {"assumed": [".".join(map(str, path)) for path in one.assumed]} | source
     elif one.asked:
         source |= {"drawn": one.drawn, "changed_since_drawn": one.changed, "asked": one.asked}
-    return {"name": one.name, "planner": source, key: own}
+    return {"name": one.name, "planner": source, key: getattr(one, key)}
 
 
-def kept(one: Kept, folder: File | None = None) -> There:
+def kept(one: Kept) -> There:
     """The file one would be saved in, and what opening it would give now. Two names can make one file, Pod 3 and Pod-3,
     so what is there may be another's, and it is told by its own name. One of the same name may be an earlier save of
     this one or have nothing to do with it: the file does not say, and so neither does this."""
-    path, what = (folder or place(one)) / filed(one.name), WHAT[type(one)]
+    path, what = place(type(one)) / filed(one.name), WHAT[type(one)]
     if not (path.exists() or path.is_symlink()):
         return There(path, "nothing")
     if path.is_dir() and not path.is_symlink():
         return There(path, "folder")  # which no file can be written over
+    mark = "unread"
     try:
         mark = sha256(path.read_bytes()).hexdigest()  # taken first: a file changed after this is not the one marked
-    except OSError:
-        mark = "unread"
-    try:
-        there = (opened if isinstance(one, Laydown) else recalled)(path.name, path.parent)
-    except Declined:
+        there = opened(path.name, type(one))
+    except (OSError, Declined):
         return There(path, "another", f"something this app cannot open as a {what}", mark)
     if there.name != one.name:
         return There(path, "another", f"another {what}, {there.name}", mark)
@@ -289,18 +264,15 @@ def kept(one: Kept, folder: File | None = None) -> There:
     return There(path, "namesake", f"a {what} of the same name, {one.name}, that is not the same as this one", mark)
 
 
-def save(one: Kept, over: str = "", folder: File | None = None) -> File:
+def save(one: Kept, over: str = "") -> File:
     """Keep one as a file, if it is one that could be opened again. A file that holds anything but this one as it is now
     is written over only if over is the mark of what it holds, which the planner has said may be lost."""
-    folder = folder or place(one)
+    folder = place(type(one))
     if one.own or run.CASES.resolve() in (folder.resolve(), *folder.resolve().parents):
         raise Declined(f"{one.name} was not saved: the app writes nothing in cases/, where the hand cases stand, and "
                        "keeps no other copy of a hand case. A copy under a name of its own can be saved.")
-    if isinstance(one, Laydown):
-        whole(one.facility, f"{one.name} was not saved")
-    else:
-        listed(one.casualty, f"{one.name} was not saved")
-    there = kept(one, folder)
+    whole(getattr(one, FIGURES[type(one)]), f"{one.name} was not saved")
+    there = kept(one)
     if there.holds == "folder":
         raise Declined(f"{one.name} was not saved: {there.path.name} is a folder, and no file can be written in its "
                        "place. A copy under another name can be saved.")
@@ -350,60 +322,46 @@ def read(path: File) -> dict:
         raise Declined(f"{file} cannot be opened: it is not TOML ({said}).") from said
 
 
-def noted(doc: dict, key: str, sort: type) -> tuple[dict, tuple | None]:
-    """What a file says for this app, and what it says its own were copied from, if it says that whole."""
-    note = doc["planner"] if isinstance(doc.get("planner"), dict) else {}
-    was = note.get("copied")
-    whole = isinstance(was, dict) and isinstance(was.get("name"), str) and isinstance(was.get(key), sort)
-    return note, (was["name"], was[key]) if whole else None
-
-
-def opened(file: str, folder: File | None = None) -> Laydown:
-    """The laydown a file holds. Declined, naming the file, if it holds none that the forms can show."""
-    doc = read((folder or DESIGNS) / file)
-    if not isinstance(doc.get("facility"), dict):
+def opened(file: str, sort: type[Kept]) -> Kept:
+    """The laydown, or the list of casualties, that a file holds, with what the file says of it for this app where that
+    is whole. Declined, naming the file, if it holds none that the forms, or the grid, can show."""
+    doc, key = read(place(sort) / file), FIGURES[sort]
+    held = doc.get(key)
+    if sort is Laydown and not isinstance(held, dict):
         raise Declined(f"{file} cannot be opened: it has no laydown in it, which a file writes under [facility].")
-    whole(facility := doc["facility"], f"{file} cannot be put in hand")
-    if why := design.misnamed(facility["name"], run.cases()):
-        raise Declined(f"{file} cannot be opened. {why}")
-    note, was = noted(doc, "facility", dict)
-    assumed = note.get("assumed")
-    paths = [tuple(int(step) if step.isdecimal() else step for step in str(path).split("."))
-             for path in (assumed if isinstance(assumed, list) else [])]
-    return Laydown(facility["name"], facility, was,
-                   assumed=tuple(path for path in paths if design.at(facility, path) is not None))
-
-
-def recalled(file: str, folder: File | None = None) -> Casualties:
-    """The list of casualties a file holds. Declined, naming the file, if it holds none that the grid can show."""
-    doc = read((folder or STREAMS) / file)
-    rows, name = doc.get("casualty"), doc.get("name")
-    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+    if sort is Casualties and not (isinstance(held, list) and all(isinstance(row, dict) for row in held)):
         raise Declined(f"{file} cannot be opened: it has no list of casualties in it, which a file writes as "
                        "[[casualty]] rows.")
-    listed(rows, f"{file} cannot be put in hand")
+    whole(held, f"{file} cannot be put in hand")
+    name = held["name"] if sort is Laydown else doc.get("name")
     if not isinstance(name, str):
         raise Declined(f"{file} cannot be opened: it gives the list no name.")
-    if why := design.misnamed(name, run.cases(), "list"):
+    if why := design.misnamed(name, run.cases(), WHAT[sort]):
         raise Declined(f"{file} cannot be opened. {why}")
-    note, was = noted(doc, "casualty", list)
+    note = doc["planner"] if isinstance(doc.get("planner"), dict) else {}
+    was = design.at(note, ("copied", "name")), design.at(note, ("copied", key))
+    one = sort(name, held, was if isinstance(was[0], str) and isinstance(was[1], type(held)) else None)
+    if sort is Laydown:
+        assumed = note["assumed"] if isinstance(note.get("assumed"), list) else []
+        paths = [tuple(int(step) if step.isdecimal() else step for step in str(path).split(".")) for path in assumed]
+        return replace(one, assumed=tuple(path for path in paths if design.at(held, path) is not None))
     if "asked" not in note:
-        return Casualties(name, rows, was)
+        return one
     for what, value, takes in roster.unshown(note, catalogue()):
         there = "a list" if isinstance(value, list) and value else written(value)
         there = f'the text "{there}"' if isinstance(value, str) and value.strip() else there
-        return Casualties(name, rows, was, left="What the file said it was drawn from was left out, because this app could "
-                          f"not show it as it stood. {what}: {there} was written there, and {takes} is asked for.")
-    return Casualties(name, rows, was, asked=note["asked"], drawn=note["drawn"])
+        return replace(one, left="What the file said it was drawn from was left out, because this app could not show "
+                       f"it as it stood. {what}: {there} was written there, and {takes} is asked for.")
+    return replace(one, asked=note["asked"], drawn=note["drawn"])
 
 
 def lost(one: Kept) -> str:
     """What would be thrown away if this one were put in hand, in a sentence that says which; "" if nothing would: what
     is in hand and not in the file, and of a list also what it was drawn from and what is filled in to draw another."""
-    now, key = hand().named(one).get(one.name), "facility" if isinstance(one, Laydown) else "casualty"
+    now, key = hand().named(one).get(one.name), FIGURES[type(one)]
     if not now:
         return ""
-    changed = len(design.differs({key: getattr(now, key)}, {key: getattr(one, key)}))
+    changed = len(design.differs(getattr(now, key), getattr(one, key)))
     gone = [f"{count(changed, 'figure')} of it {'is' if changed == 1 else 'are'} not what the file holds"] * bool(changed)
     if key == "casualty" and not tomlio.same(now.asked, one.asked):
         gone.append("the figures a draw from it begins from are not those the file holds")

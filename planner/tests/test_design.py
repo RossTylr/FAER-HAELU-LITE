@@ -6,7 +6,7 @@ import pytest
 
 from planner import run
 from planner.catalogue import Catalogue
-from planner.design import Difference, Laydown, at, copied, differs, edited, misnamed
+from planner.design import Laydown, at, copied, differs, edited, misnamed
 from planner.tests.support import PLAYED
 
 
@@ -21,7 +21,7 @@ def test_an_edit_gives_a_new_laydown_and_leaves_the_one_it_was_made_from_as_it_w
         value = {"number": 9, "text": "pod"}.get(box.kind, [])
         changed = edited(design, box.path, value)
         assert at(changed.facility, box.path) == value != at(design.facility, box.path)
-        assert [d.path for d in differs(design.facility, changed.facility)] == [box.path]
+        assert [path for path, *_ in differs(design.facility, changed.facility)] == [box.path]
         assert source.facility == facility() and design.facility == facility() | {"name": "mine"}
         assert design.copied == ("01_110", facility()) == changed.copied
 
@@ -43,8 +43,8 @@ def test_a_facility_does_not_differ_from_itself(case):
 
 def test_what_differs_is_each_figure_by_where_it_stands_with_what_it_was_and_is():
     assert differs(facility("01_110"), facility("s0_110_two_bays")) == [
-        Difference(("name",), "1/1/0", facility("s0_110_two_bays")["name"]),
-        Difference(("module", 1, "places"), 1, 2), Difference(("module", 1, "staff", "nurse"), 1, 2)]
+        (("name",), "1/1/0", facility("s0_110_two_bays")["name"]), (("module", 1, "places"), 1, 2),
+        (("module", 1, "staff", "nurse"), 1, 2)]
 
 
 @pytest.mark.parametrize("before, after, found", [
@@ -57,7 +57,7 @@ def test_what_differs_is_each_figure_by_where_it_stands_with_what_it_was_and_is(
      [("m.1.kind", None, "z"), ("m.1.n", None, 4)]),
     ({"p": [{"n": 1}, {"n": 2}]}, {"p": [{"n": 1}]}, [("p.1.n", 2, None)])])
 def test_what_one_of_two_does_not_have_and_the_same_places_in_another_order(before, after, found):
-    told = [(".".join(map(str, d.path)), d.was, d.now) for d in differs(before, after)]
+    told = [(".".join(map(str, path)), was, now) for path, was, now in differs(before, after)]
     assert told == found and [type(x) for t in told for x in t] == [type(x) for t in found for x in t]
 
 

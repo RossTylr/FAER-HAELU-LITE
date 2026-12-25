@@ -18,8 +18,9 @@
 #   sentence   what the planner reads. Its slots:
 #              {place} {name} {wrote} {scale} {fits} {choices}: of the figure: whose it is, what it is called, what is
 #              written there, the points of one person, every ratio that divides them, every value a choice may take.
-#              After a colon another figure may be named: {wrote:settle}.
-#              {casualty:<field>} {minutes:<field>}: what is written of the casualty the refusal names, in that field.
+#              Of another figure, by what the engine or the catalogue calls it: {doctor_cover.wrote}.
+#              {setting[<name>]} {laydown}: what is written for a setting of the policy, and for the laydown's name.
+#              {casualty[<field>]} {minutes[<field>]}: what is written of the casualty the refusal names, in that field.
 #              {level} {needed} {needs}: the level of care that casualty needs and for how many minutes; every need.
 #              {gives}: the levels of care each place gives.  {equipment} {has}: what ventilation needs, and what of
 #              that the laydown has.  {seat}: the place on the platform that casualty leaves in, as the engine calls
@@ -48,7 +49,7 @@ sentence = "{place}, {name}: the model needs a number that divides {scale} exact
 [[refusal]]
 says = 'Unsupported staff ratio'
 about = "unfit"
-sentence = "The staff figures do not fit together, and the model needs both of these. {place:ward_nurse_points}, {name:ward_nurse_points}: no more than {scale:ward_nurse_points}, the points of one nurse; you wrote {wrote:ward_nurse_points}. {place:doctor_packaging}, {name:doctor_packaging}: no more than are written for {name:doctor_cover}; you wrote {wrote:doctor_packaging} and {wrote:doctor_cover}."
+sentence = "The staff figures do not fit together, and the model needs both of these. {ward_nurse_points.place}, {ward_nurse_points.name}: no more than {ward_nurse_points.scale}, the points of one nurse; you wrote {ward_nurse_points.wrote}. {doctor_packaging.place}, {doctor_packaging.name}: no more than are written for {doctor_cover.name}; you wrote {doctor_packaging.wrote} and {doctor_cover.wrote}."
 
 [[refusal]]
 says = 'Unsupported (?P<figure>nonvent_packaging_points)'
@@ -60,7 +61,7 @@ sentence = "{place}, {name}: the model needs a name, printable and on one line. 
 
 [[refusal]]
 says = 'Invalid (facility\.)?name'
-sentence = "The name of the laydown and of the run: the model needs a name, printable and on one line. You wrote {called}."
+sentence = "The name of the laydown and of the run: the model needs a name, printable and on one line. You wrote {laydown}."
 
 [[refusal]]
 says = 'Unsupported admission policy'
@@ -71,19 +72,19 @@ sentence = "{place}, {name}: the engine plays any of these: {choices}. You wrote
 
 [[refusal]]
 says = 'Unsupported policy send_on_when_fit'
-sentence = "policy, sending on: the model packages a casualty to leave once it is fit to move, and plays no other rule. The file says {setting:send_on_when_fit}."
+sentence = "policy, sending on: the model packages a casualty to leave once it is fit to move, and plays no other rule. The file says {setting[send_on_when_fit]}."
 
 [[refusal]]
 says = 'Unsupported policy surgery_reserves_itu_bay'
-sentence = "policy, reserving: in the model surgery does not start until a place to go to afterwards is reserved, and it plays no other rule. The file says {setting:surgery_reserves_itu_bay}."
+sentence = "policy, reserving: in the model surgery does not start until a place to go to afterwards is reserved, and it plays no other rule. The file says {setting[surgery_reserves_itu_bay]}."
 
 [[refusal]]
 says = 'Only single-patient missions supported'
-sentence = "policy, trips: in the model each platform takes one casualty on each trip, and it plays no other rule. The file says {setting:transfer}."
+sentence = "policy, trips: in the model each platform takes one casualty on each trip, and it plays no other rule. The file says {setting[transfer]}."
 
 [[refusal]]
 says = 'Unsupported queue'
-sentence = "policy, who goes first: the model needs the higher priority first, then the earlier to ask. The file says {setting:queue}."
+sentence = "policy, who goes first: the model needs the higher priority first, then the earlier to ask. The file says {setting[queue]}."
 
 # ---- which places and platforms there are, and how the file is written
 
@@ -134,7 +135,7 @@ sentence = "Casualty {id} needs {level} and leaves in a place on the platform fo
 [[refusal]]
 says = '(?P<id>\S+) unsupported ventilation'
 about = "ventilation"
-sentence = "Casualty {id} is ventilated after surgery. For that the model needs minutes of critical care for the casualty, and in the laydown one or more of each of these: {equipment}. You wrote {minutes:critical_care_need_min} of critical care, and the laydown has {has}."
+sentence = "Casualty {id} is ventilated after surgery. For that the model needs minutes of critical care for the casualty, and in the laydown one or more of each of these: {equipment}. You wrote {minutes[critical_care_need_min]} of critical care, and the laydown has {has}."
 
 [[refusal]]
 says = '(?P<id>\S+) next transition would occur before or at settling'
@@ -144,7 +145,7 @@ sentence = "Casualty {id} needs {needed} of {level} after surgery. The model nee
 [[refusal]]
 says = '(?P<id>\S+) local return unsupported'
 figure = "settle"
-sentence = "Casualty {id} is due back in theatre after {minutes:return_to_theatre_due_min} of care. The model needs that to be no more than the casualty's minutes of critical care, {casualty:critical_care_need_min}, and more than the minutes until a casualty is fit to move. {place}, {name}: you wrote {wrote}."
+sentence = "Casualty {id} is due back in theatre after {minutes[return_to_theatre_due_min]} of care. The model needs that to be no more than the casualty's minutes of critical care, {casualty[critical_care_need_min]}, and more than the minutes until a casualty is fit to move. {place}, {name}: you wrote {wrote}."
 
 # ---- the casualties
 
@@ -170,15 +171,15 @@ sentence = "Casualties, {field}: the model needs a name, printable and on one li
 
 [[refusal]]
 says = '(?P<id>\S+) needs upstream resuscitation'
-sentence = "Casualty {id}, arrives resuscitated: the engine plays no resuscitation, so the model needs true for every casualty. You wrote {casualty:arrives_resuscitated}."
+sentence = "Casualty {id}, arrives resuscitated: the engine plays no resuscitation, so the model needs true for every casualty. You wrote {casualty[arrives_resuscitated]}."
 
 [[refusal]]
 says = '(?P<id>\S+) priority'
-sentence = "Casualty {id}, priority: the model needs T1, T2 or T3. You wrote {casualty:priority}."
+sentence = "Casualty {id}, priority: the model needs T1, T2 or T3. You wrote {casualty[priority]}."
 
 [[refusal]]
 says = '(?P<id>\S+) ventilation flag'
-sentence = "Casualty {id}, ventilated after surgery: the model needs true or false. You wrote {casualty:ventilated_after_surgery}."
+sentence = "Casualty {id}, ventilated after surgery: the model needs true or false. You wrote {casualty[ventilated_after_surgery]}."
 
 # ---- any other choice that data/facility.toml lists, last because its pattern is the widest
 
