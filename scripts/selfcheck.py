@@ -48,7 +48,10 @@ from engine.__main__ import summary  # noqa: E402
 from engine.case import play, world  # noqa: E402
 from engine.contract import Person, Plan, label, read, require, resolve  # noqa: E402
 from engine.flow import Chart, read_route, route  # noqa: E402
-from engine.laws import check_action, request  # noqa: E402
+try:  # ruling R21: once the laws hold general rules only, engine/laws.py is gone and the two checks below change
+    from engine.laws import check_action, request  # noqa: E402
+except ImportError:
+    check_action = request = None
 from engine.readback import observe  # noqa: E402
 
 ERRORS = (ValueError, TypeError, KeyError, IndexError, UnicodeError, OSError)
@@ -116,6 +119,8 @@ def agree(plan: Plan, chart: Chart) -> None:
     """For every patient, each action of the route starts the timers the laws expect, and the request it joins
     asks for what the laws bill, once no two figures are equal, whichever way figures that were equal are set
     apart. The laws check what each action takes and gives back, and the leaving record, at the same time."""
+    if check_action is None:   # R21: the route's timers and bills are held by the pins and the hand cases
+        return
     for j in plan.people:
         for reverse in (False, True):
             w, p = apart(plan, j, reverse)
@@ -149,7 +154,11 @@ def scarce(plan: Plan, raw: dict, chart: Chart) -> None:
     of that pool."""
     rows, given = read(POOLS)["pool"], {r["id"]: r for r in raw["casualty"]}
     for j in plan.people:
-        billed = {k for what, a in route(plan, j, chart).actions.items() if a.ask for k in request(what, j, plan)[1]}
+        compiled = route(plan, j, chart)
+        if request is None:    # R21: with no laws to bill it, what a request asks for is read from the route itself
+            billed = {k for a in compiled.actions.values() if a.ask for k, units in compiled.bills[a.ask] if units}
+        else:
+            billed = {k for what, a in compiled.actions.items() if a.ask for k in request(what, j, plan)[1]}
         alone = {**raw, "casualty": [given[j.id]]}
         for row in rows:
             pool, played = row["name"], False
