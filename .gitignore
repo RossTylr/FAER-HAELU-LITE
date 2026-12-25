@@ -4,3 +4,8 @@ scratch/
 viewer/.uploaded.json
 .claude/settings.local.json
 .venv/
+.pytest_cache/
+.DS_Store
+*.zip
+/page.html
+/run.json

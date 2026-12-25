@@ -1,6 +1,6 @@
 # HAELU-lite planner application: UX design
 
-*Design document, 24 December 2026. Fresh-eyes review; product only. Wireframes: `wireframes.html` (same folder).*
+*Design document, 24 December 2026. Fresh-eyes review; product only. Wireframes: `planner-app-wireframes.html` (same folder).*
 
 **Grounding.** Every figure quoted here and in the wireframes was read from run records the engine wrote on a copy of
 the repository for `cases/01_110.toml` (1/1/0, drained at minute 1,440, 42 events) and `cases/s0_110_two_bays.toml`

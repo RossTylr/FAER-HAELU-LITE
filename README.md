@@ -1,63 +1,119 @@
-# HAELU-lite build kit
+# HAELU-lite
 
-22 December 2026.
+**In one line.** A planner describes one medical treatment facility; HAELU-lite plays it against a stream of
+casualties and shows how every table, bay, ventilator, vehicle and member of staff spent its time.
 
-This kit turns the HAELU-lite design into something a coding agent can build one turn at a time, with a fixed
-evaluator deciding what counts as built. It contains the plan, the hand cases, the evaluator and modularity gates, a
-builder and a reviewer for Claude Code, a Streamlit viewer, and the data produced by the design work.
+**In one paragraph.** HAELU-lite is a small discrete-event simulation of a single treatment facility of the
+planner's own design. The planner writes a short file: how many tables and critical care bays, how many staff, what
+evacuates patients and how long things take. The engine plays that facility against a list of casualties and writes
+a record of every event. Everything shown afterwards is computed from that record: for each resource, the minutes it
+spent working, blocked, reserved, in turnaround or free, and for each wait, what the casualty was short of. It deals
+in flow and capacity only. It never chooses or improves the facility, and it never says what happens to a patient.
+Every number in it is a planning placeholder and every figure it prints is synthetic model output.
 
-**It does not contain the engine.** The 982-line engine built on 18 December was not available when the kit was
-assembled. Step 1 of [BUILD.md](BUILD.md) brings it in. Until then the kit runs against a stand-in so that every
-part can be seen working. The stand-in plays one casualty alone and proves the kit, not the product.
+The rest of this file is the full account: what works today, how to run it, how the repository is laid out and how
+it is built.
 
-## What HAELU-lite is
+## What works today (24 December 2026)
 
-A planner writes a short file describing one treatment facility. HAELU-lite plays it against a stream of casualties
-and shows how each resource spent its time: working, blocked, reserved, in turnaround or free. It never chooses the
-facility and never says what happens to a patient.
+| Part | State |
+|---|---|
+| The engine (`engine/`, 1,234 lines of Python, standard library only) | Plays one facility of one theatre, one critical care module and one platform pool. Counts within those can be changed by data alone. Every queue is ordered by clinical priority, then by time of asking |
+| The planner app (`planner/`, Streamlit) | Four screens: read a run; design a facility by counts; write or draw a casualty stream; compare two or three designs against the same casualties |
+| The checks (`scripts/`, `tests/`) | 275 evaluator lines pass, none fail, 12 wait for cases I have not yet written. 41 inputs are pinned event by event |
+| Not yet built | A facility with a ward, with resuscitation in front, or with no table; staff measured rather than limiting; patient types; many runs; a second node. A facility with lean staff can lock, and the run says so |
 
-## See it work in two minutes
+## Run it
+
+Python 3.11 or later. The engine and the scripts need nothing beyond the standard library. The app and the tests need
+Streamlit, Plotly and pytest.
 
 ```sh
-python3 scripts/evaluate.py          # the evaluator, on the stand-in
-python3 scripts/next.py              # the next turn, and whether the loop may start it
-python3 scripts/gates.py --selftest  # the modularity gates passing, then each one failing on a planted break
-python3 -m pytest tests -q           # the kit's own tests (needs pytest)
-python3 viewer/page.py viewer/records/01_110_A_standin.json --out page.html   # a run record as one page, no server
+# the planner app
+pip install -r planner/requirements.txt
+streamlit run planner/app.py
 
-pip install -r viewer/requirements.txt
-streamlit run viewer/app.py          # the run record as a Gantt, with the hand case's plan beneath it
+# play one case from the command line and read it as a single page, no server
+python3 -m engine.case cases/01_110.toml --save run.json
+python3 viewer/page.py run.json --case cases/01_110.toml --out page.html
+
+# check everything
+python3 scripts/evaluate.py          # ends: 275 pass, 0 fail, 12 waiting for the owner
+python3 -m pytest tests -q           # the build kit's own tests (several minutes)
+python3 -m pytest planner/tests -q   # the app's tests
 ```
 
-Python 3.11 or later. The scripts and the page viewer use the standard library only; the Streamlit viewer needs
-Streamlit and Plotly.
+## How it works
 
-## How it is built
+1. **A case** (`cases/*.toml`) holds a facility, a policy and a list of casualties with every draw fixed. A hand case
+   also holds the rows I expect, written before any code.
+2. **The engine** (`engine/`) reads the case and the tables in `data/` (the route a casualty follows, the pools a
+   facility gives, the fields a facility file may carry) and writes a record: a list of events, each with its minute,
+   its casualty and what it took or released. The engine's code is meant to name no pool, place or step, those being data; `contract.py` and `laws.py` still carry some such names, which is a known debt.
+3. **The reader** (`engine/readback.py`, `scripts/journal.py`) turns the record into rows: resource, units, from, to,
+   state. Nothing a planner sees comes from inside the engine.
+4. **The app** (`planner/`) runs the engine in-process, draws the rows as lanes, sums them into an account in
+   unit-minutes that must balance for every resource, and names the chain of causes behind any block.
 
-Read [BUILD.md](BUILD.md). In short: the owner writes a hand case, the loop builds one turn against it, the evaluator
-decides, a fresh reviewer attacks, the ledger records, and the turn is committed. `turns.toml` is the plan.
+## What it will not do
 
-## What is in the box
+- Choose, rank or recommend a facility.
+- State a clinical outcome, a survival figure or a time standard. A wait is flow in a model, not a clinical result.
+- Ration care. There is no expectant category and no patient is moved out of a place for another. When the facility
+  is overwhelmed the model shows blocking and waiting and says capacity is exceeded; it does not model what would
+  then be done.
+
+## Layout
 
 | Path | What it is |
 |---|---|
-| `BUILD.md` | Build instructions: numbered requirements, each with a command that checks it |
-| `AGENTS.md`, `CLAUDE.md`, `HARNESS.md` | The rules the agents work under, and why the loop is shaped as it is |
-| `turns.toml` | The plan: ten ordered turns |
-| `cases/` | Hand cases 01 and 02, and two same-engine stubs for the owner to write |
-| `scripts/` | `evaluate.py`, `gates.py`, `journal.py`, `next.py`, `ledger.py`; `selfcheck.py`, the self-checks the evaluator runs as E8, and `refusals.toml`, what they require the engine to refuse; `long_functions.txt`, the functions over 40 lines E9 holds |
-| `.claude/` | `builder` and `skeptic` agents; `/build-next` and `/skeptic` |
-| `viewer/` | Streamlit viewer (`app.py`) and its two figures (`gantt.py`); the page viewer (`page.py`), which writes a run record as one self-contained page |
-| `seed/` | State model, seven deep patient types, the route tables extracted from the hard-coded route, three facility files |
-| `reference/` | The stand-in engine and extraction proof, the throwaway benches, and the concept documents. Not product |
+| `engine/` | The engine. Standard library only |
+| `data/` | What the engine reads besides the case: `facility.toml`, `pools.toml`, `route.toml`, `assumptions.toml` |
+| `cases/` | The inputs, and for most of them a pin of the record they must give (see below) |
+| `planner/` | The planner app and its tests |
+| `viewer/` | An older, smaller viewer of one run record. Kept because the kit's tests drive it |
+| `scripts/` | The fixed evaluator (`evaluate.py`), the modularity gates, the ledger and the next-turn logic |
+| `tests/` | The tests of those scripts |
+| `turns.toml`, `kit.toml`, `ledger.jsonl`, `learn/digest.md` | The plan, the kit's settings, one line per build attempt, and every reviewer finding |
+| `.claude/` | The builder and reviewer agents and the two prompts that run them |
+| `AGENTS.md` | The rulebook: the hard constraints and my rulings in force |
+| `BUILD.md` | How a turn is built, and why the loop is shaped as it is |
+| `SCALING.md` | The order of work, what is built, what is parked, what may be claimed, and the debt |
+| `design/` | Design papers of 24 December 2026 for the app and for opening the engine to any laydown |
+| `reference/` | Not product and never imported: a stand-in engine the kit's tests run, throwaway benches, seed data from the design work, the concept documents, and the superseded rulebook and plan |
+
+### The cases, by name
+
+| Prefix | Count | What they are | Held by |
+|---|---|---|---|
+| `01_` to `08_` | 8 | Hand cases: the specification. `02_held` has no expected rows yet; `08_` was written for a ruling since withdrawn | expected rows; `01_110` is also pinned |
+| `s0_` to `s5_` | 6 | The 1/1/0 modified by data alone. Only `s0_110_two_bays` has rows | expected rows |
+| `l1_` to `l4_` | 4 | Runs that are meant to lock: two bays and one nurse, at the boundary | final status and pin |
+| `r_w01` to `r_w24` | 24 | Generated inputs, pinned to widen what "behaviour did not change" means. Not specification | pin |
+| `r_l01` to `r_l04` | 4 | Generated inputs that lock on nurse points | final status and pin |
+| `r_age`, `r_alone`, `r_delay`, `r_half`, `r_longer`, `r_margin`, `r_supported`, `r_o01` | 8 | The engine's own first examples and one reordering, pinned | pin |
+
+## How it is built
+
+I am the only developer. The engine was first built on 18 December 2026 and brought in unchanged; since 22 December
+it has been built one turn at a time by a coding agent under a loop that I do not let mark its own work. I write the expected timeline by hand, the
+agent builds, a fixed evaluator decides, a second agent that has not seen the build attacks it once, and every
+attempt, passed or failed, is one line in `ledger.jsonl`. The agents cannot edit the evaluator, the cases or the
+plan. `BUILD.md` is the full account and `AGENTS.md` the rules.
 
 ## What is and is not established
 
-- The evaluator, gates, ledger, next-turn logic and viewer run and are tested (`tests/`).
-- The route extraction in `reference/standin/` reproduces a transcription of the engine's route on 9,216 input
-  combinations. The transcription is of one file; the real engine's other files were not seen.
-- Nothing here has been run against the real engine. Step 2 of BUILD.md is where that starts.
-- Every clinical number in `seed/` and `cases/` is a planning placeholder, marked M (MYRDDIN cell), N (MYRDDIN
-  narrative) or P (planner placeholder).
-- The gates do not look for locks, do not cover staff that block patients, and do not cover routing between two
-  modules of the same kind. With every gate passing, the honest claim is "modular for fully resourced bays".
+- The evaluator, gates, ledger, next-turn logic and viewer run and are tested. The app has its own tests, one of
+  which holds the account's balance on every pinned case.
+- The pins show that behaviour has not moved since the engine was brought in, except where a turn moved it on
+  purpose. They do not show that the behaviour is right; only the hand cases speak to that, and there are few.
+- The modularity gates are written and tested but not armed, and their own count of data words still written in
+  engine code is not nought (`SCALING.md`, sections 3 and 6).
+- Every clinical number in `cases/` and `reference/seed/` is a planning placeholder, marked M (a cell of a planning
+  workbook), N (its narrative) or P (planner placeholder). None is a clinical standard.
+- Nothing here has been validated against a real facility, exercise or casualty data.
+
+## Status
+
+Work in progress by one person; not for operational use. No licence file is included yet, so no permission to reuse
+is granted beyond reading.

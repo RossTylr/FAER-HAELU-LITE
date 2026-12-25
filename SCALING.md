@@ -1,108 +1,139 @@
-# Scaling the build
+# Scaling the build: the order of work
 
-> **Order revised by the owner, 24 December 2026.** The stages below are kept as the record of the first plan. The
-> order now in force puts the planner's own facility first:
->
-> | Line | Turns, in order |
-> |---|---|
-> | The planner app (`planner/`, no engine change) | A1 read a run; A2 design by counts; A3 casualty streams; A4 compare; later A5 any laydown with a route composer; A6 staff shortfall |
-> | The engine | the laws as general rules (R21); staff measured, never limiting (R18); facility figures by name; any module kinds, with the route carried by the facility; a ward with surge places (R25); resuscitation in front; bays kept for the highest priority (R24) |
-> | Then | the owner designs two or three facilities and reads them; what is missing sets the next turns |
->
-> Parked with no date: case 02, T06, T07 and the rules of care behind them; the table removed (Role 1+); patient
-> types; interventions; staff that block; the second node. Dropped: N07 and the hold-back rule R17 (withdrawn by
-> R22). `turns.toml` is the plan the loop reads; `AGENTS.md` holds the rulings; `design/` holds the papers.
+**In one line.** The planner's own facility comes first: the app is built on the engine as it is, then the engine is
+opened to any laydown, then the owner designs facilities and what is missing sets the next turns.
 
-How HAELU-lite grows from one surgical pathway in a 1/1/0 to a modular node and then a chain. This file is the
-order; `turns.toml` holds the turns for stages 1 to 4, and later stages get their turns when the stage before
-passes. Three decisions shape it:
+**In one paragraph.** HAELU-lite began as one surgical pathway in a 1/1/0 (one table, one critical care bay, no
+ward). The first plan, of 22 December 2026, grew it by stages: names out of the code, rules of care, then one
+modification of the 1/1/0 at a time on a frozen engine. Stages 1 and 2 and most of stage 3 are built. On 24 December
+the owner revised the order, because the thing a planner needs first is to design a facility and read it, and the
+frozen-engine stage could not give that. This file holds the order now in force, what is built, what is parked, what
+each step lets the owner claim, and the debt. `turns.toml` is the plan the loop reads; `AGENTS.md` holds the
+rulings; `design/` holds the papers. The first plan is kept whole in
+`reference/docs/SCALING-first-plan-2026-12-22.md`.
 
-1. **The 1/1/0 is the test bed.** Build it out fully, then prove modularity by modifying it with data alone.
-2. **The engine is frozen before anything is added.** A modification that needs an engine edit is a finding.
-3. **Most needed first, and no triage in extremis** (hard constraint HC-12). It is proven in the plain 1/1/0
-   before any department is added, so every later facility inherits it.
+## 1. The order in force (owner, 24 December 2026)
 
-## The stages
-
-Move on only when the stage passes **on the real engine**. One thing per turn; the owner's hand case comes first.
-
-| Stage | What is added | Arrives as | Passed when | Held back |
-|---|---|---|---|---|
-| **0. Hand cases** (owner) | Expected timelines: 01 B and C, 02, and the five rule cases 03 to 07 | Case files | The evaluator shows no case of stages 1 to 3 as waiting | Cases for stage 4 can follow |
-| **1. Pin** (T00) | The existing engine, unchanged | Nothing new | Case 01 passes and is pinned | Any new behaviour |
-| **2. Names into data** (T01 to T05, N01 to N07) | The surgical pathway moved out of the route code, then every pool, step, module kind and facility figure moved out of the rest of the engine | Data tables | All 32 pins still match, rows and events; line E7 passes for every N turn; the owner signs the engine's own words and records the ratchet | New departments; policy settings and casualty fields stay in code |
-| **3. Rules of care** (T06 to T10) | Platform says what it brings; care keeps counting; most needed first; a place once given is kept; reservation against priority | Data rows, a trigger, and the queue rule | Cases 02 to 07 pass; no run places a patient below need; no lock | Extubation while waiting; moving a patient back when the right bed frees |
-| **4. Freeze, then modify the 1/1/0** (T11 to T16) | Two bays; a ward; two tables with one team; table removed (Role 1+); resuscitation in front; the owner's own layout | Facility files only | Each case passes with the engine hash unchanged, or the missing capability is named, added once, and every earlier case re-run | Two separately staffed modules of one kind |
-| **5. Role 2 reference** | The stage 4 pieces composed into one facility | One facility file | The same engine runs 1/1/0, Role 1+ and Role 2 | Minor treatment, observation |
-| **6. Patient types** | From one surgical type to the four deep types, then the rest | Data rows | Each type's mechanism has its own hand case | Types whose mechanism is not built |
-| **7. Interventions** | Advanced airway, return to theatre, then others | Catalogue rows | Return to theatre runs with no lock | Burn dressings, blood, imaging, laboratory |
-| **8. Many runs** | Hundreds of casualty streams per design | A runner outside the engine | Saturation is a band; "capacity exceeded" is stated, with queue by priority and staff drawn printed | Any single capacity number |
-| **9. Real staff numbers** | The detailed run | Facility file | Shortfall prints by resource and nothing locks | Staff that block patients |
-| **10. Staff that block** | The hard rules | Engine work | A lean facility runs 40 streams with no lock | The unsolved problem: do not start early |
-| **11. Second node** | One node's leaving record is the next node's arrival | A driver outside the engine | Role 1+ feeding a 1/1/0 runs with both unchanged | Mesh routing, shared platform pools |
-
-## Why this order
-
-- **Stage 2 is larger than the route function.** After T05 the route code names nothing, but the input contract
-  still accepts exactly one theatre, one critical care module and one platform pool, and the scheduler, the reader
-  and the laws still name pools and steps. A ward cannot arrive as data until those are tables too. N01 to N07 do
-  that with behaviour held identical, so they need no hand case and the loop can run them with the owner away.
-- **Rules of care come before any department.** The queue rule is engine behaviour. In the 1/1/0 every resource is
-  a single unit, so each rule can be read off a timeline of two or three casualties.
-- **The department stages are one frozen-engine stage.** Six modifications of the same 1/1/0, simplest first: a
-  count, a new place behind, a shared team, a capability removed, a new place in front, then a layout the builder
-  has not seen.
-- **Stage 4 adds one report.** Each place's occupied time splits into patients who needed exactly that place and
-  patients who needed less. It needs the ward to exist, so it is checked in T12.
-
-## What the real engine showed on 22 December
-
-- **Priority is already a setting.** Under `queue = "priority_age"` a T1 who asked later is operated on before an
-  earlier T2; under `queue = "age"` it is not. T08 is therefore a hand case and the removal of the `age` setting.
-- **Blocking can show as a queue.** Operating reserves the ITU bay first, so a casualty waiting on the bay queues
-  for the table while the table is recorded as free.
-- **Lean staff lock the engine today.** 4 of 240 generated facilities ended locked, each on nurse points: with
-  one nurse and two or three bays, the occupied bays leave too few points to package anyone, so nobody leaves and
-  nobody is admitted. The 1/1/0 has one bay and does not meet this. T11 (two bays) will, unless the staff figures
-  rise with the bays. This is HC-8 and stage 10 arriving early; it wants an owner's ruling before T11.
-
-## Rules that hold at every stage
-
-- **One thing per turn, hand case first.** If the timeline cannot be written by hand, the component is not ready.
-- **From stage 4 the engine is frozen.** An engine edit is allowed only as a named general capability, added once,
-  with every earlier case re-run.
-- **Most needed first; care is never rationed (HC-12).** No expectant category, no care withdrawn, no patient
-  displaced, no patient placed below need. Overwhelmed means blocked.
-- **Every result prints its limit:** "Results describe the facility up to saturation. Beyond it the model shows
-  that capacity is exceeded and does not model what would then be done."
-- **Staff are assumed present through stage 8.**
-- **No outcome claims at any stage.**
-
-## What each stage lets you claim
-
-| After stage | You may say |
-|---|---|
-| 2 | The engine's code names nothing a planner names, and behaves exactly as it did on 18 December |
-| 3 | A 1/1/0 plays a casualty stream with care going to the most needed first, and shows where it blocks |
-| 4 | The facility is modular and user-designed: changed by data, with the engine untouched (or with N named additions) |
-| 5 | One engine runs a 1/1/0, a Role 1+ and a Role 2 |
-| 8 | The casualty rate band at which a planner's laydown stops coping |
-| 11 | A two-node chain |
-
-## Open rulings this plan waits on
-
-| Ruling | Needed before | Reviewer's default |
+| Line | Turns, in order | State |
 |---|---|---|
-| Does a reservation stand against a higher-priority arrival? | T10 | It stands |
-| Does time on the table after surgery count as care? | T07 | Yes |
-| Is a patient due for evacuation extubated here? | T07 | No |
-| Is "most needed first" applied only when a resource is given, never by displacing? | T09 | Yes |
-| How does a wait caused by the ITU bay print: as a queue for the table, or as a blocked table? | T09 | As the engine records it, with the cause named |
-| With more bays than one nurse can cover, do staff figures rise with the bays, or is the lock printed? | T11 | Staff rise with the bays until stage 9 |
+| The planner app (`planner/`, no engine change) | A1 read a run; A2 design by counts; A3 casualty streams; A4 compare | built, 24 December |
+| The planner app, later | A5 any laydown with a route composer; A6 staff shortfall | wait on the engine line; in no turn yet |
+| The engine | the laws as general rules (R21); staff measured, never limiting (R18); facility figures by name; any module kinds, with the route carried by the facility; a ward with surge places (R25); resuscitation in front; bays kept for the highest priority (R24) | not started; in no turn yet. The design is `design/engine-any-laydown.md` |
+| Then | the owner designs two or three facilities and reads them; what is missing sets the next turns | |
 
-## Evidence behind the order
+**Parked with no date:** case 02, turns T06 and T07 and the rules of care behind them (R13 to R15, R19, R20); the
+table removed (Role 1+); patient types; interventions; staff that block; the second node.
 
-Stage 2: turns T01 and T02 were checked against the 18 December engine on 240 generated inputs and gave the same
-events on every one. Stages 4 to 7 and 11 were run on a throwaway bench: seven of nine additions needed no engine
-line and the other two needed 13 lines once. The rules of care in stage 3 follow the owner's ruling; only the
-queue rule has been observed on the real engine. Nothing beyond stage 2 has been built on the real engine.
+**Dropped:** turn N07 (R21) and the hold-back rule R17 (withdrawn by R22).
+
+**Where the loop stands.** `python3 scripts/next.py` names T06 and says it is not ready: `turns.toml` still lists the
+parked turns T06 and T07 ahead of everything else unbuilt, and case `02_held` has no expected rows. The loop builds
+nothing further until the owner writes the engine line's turns into `turns.toml` ahead of them.
+
+## 2. What is built
+
+Taken from `ledger.jsonl`; the ledger is the authority.
+
+| Turns | What they did | Date |
+|---|---|---|
+| T00 | The 18 December engine brought in under `engine/` and pinned (the owner, by hand) | 22 Dec |
+| T01 to T05 | The hard-coded route moved into `data/route.toml`: sequence and timers, place holdings, staff draws, bills, leaving record | 22 Dec |
+| N01 to N05 | Every pool, step and module kind taken out of the route code, scheduler, reader, report and input contract | 22 Dec |
+| R01 | A saved run names its rules | 23 Dec |
+| T08, T09 | Most needed first; a place once given is kept (cases 03 to 06) | 23 Dec |
+| T11 | Same engine, counts only: the 1/1/0 with two bays (case `s0_110_two_bays`) | 23 Dec |
+| H01 to H04 | No engine function over 40 lines | 23 Dec |
+| T10 | A reservation stands against priority (case 07) | 24 Dec |
+| R17, R22 | The hold-back built, then withdrawn; the engine is back to what it did before R17 | 24 Dec |
+| A1 to A4 | The planner app, slices 1 to 4 | 24 Dec |
+
+Still in `turns.toml` and not built: T06, T07 (parked); T12 to T16 (their cases `s1` to `s5` have no rows, and the
+engine line above replaces the frozen-engine premise they were written under); N06 (the owner's, held); N07 (dropped).
+
+## 3. What each step lets the owner claim
+
+| Claim | Stands today? |
+|---|---|
+| The engine's code names nothing a planner names, and behaves exactly as it did on 18 December on every pinned input (41 pins, rows and events) | In part. The words turns N01 to N05 list are gone from the files they list (line E7), and all 41 pins match. But gate M1, which counts every word the data names that is also written in engine code, reports 1,496 against a target of nought (`python3 scripts/gates.py .`), and the gates are not armed: `ratchet.json` is not recorded, so line E6 does not run. `ventilated` is a standing exception (R3) |
+| A 1/1/0 plays a casualty stream with care going to the most needed first, and shows where it blocks | Yes (cases 03 to 07) |
+| The facility is changed by data with the engine untouched | For a count only (two bays, T11). Not for a new kind of place |
+| A planner can design a facility by counts, play it against a stream of their choosing, and compare designs | Yes, in the app, within what the engine accepts: one theatre, one critical care module, one platform pool |
+| One engine runs a 1/1/0, a Role 1+ and a Role 2 | No |
+| The casualty rate band at which a laydown stops coping | No. One run is one run |
+| A two-node chain | No |
+
+With every gate passing, the honest claim would still be "modular for fully resourced bays": the gates do not look
+for locks, do not cover staff that block patients, and do not cover routing between two modules of the same kind.
+
+## 4. What the real engine showed, and how each was settled
+
+- **Priority was already a setting.** Under `queue = "priority_age"` a T1 who asked later is operated on before an
+  earlier T2; under `queue = "age"` it is not. T08 held it with hand cases. Removing the `age` setting is debt (below).
+- **Blocking can show as a queue.** Operating reserves the bay first, so a casualty waiting on the bay queues for the
+  table while the table is recorded as free. Settled by R8 (print it as recorded) and R23 (mark "free but wanted").
+- **Lean staff lock the engine.** 4 of 240 generated facilities ended locked, each on nurse points. Settled for now
+  by R9 (staff rise with the bays; the locking runs are kept as cases `l1` to `l4` and `r_l01` to `r_l04`), and for
+  good by R18 when it is built.
+
+## 5. What is not to be built yet
+
+- **Staff that block patients.** Every rule tried locked when staff were lean (HC-8). R18 measures staff instead.
+- **Routing between two modules of the same kind** ("whichever ward is free"). Write a fixed split in the facility file.
+- **A second node.** The leaving record is designed to become another node's arrival; nothing here joins two.
+- **Many runs.** Saturation is a band over hundreds of streams, produced by a runner outside the engine. No single
+  capacity number is printed before then.
+
+## 6. Debt
+
+Left open, each with what would close it. Each is the owner's to close (R4, R5). Line numbers are as they stood when
+the finding was written and move as the engine is edited.
+
+- The ratchet is not recorded. `ratchet.json` does not exist, so the modularity gates are not armed (the evaluator
+  prints `NOT ARMED E6`; `gates.py .` gives M1 as 1,496 hits against a target of nought) and the data field names added by T01 to T05 and N01 to N05 are not yet signed (R1). Closed
+  by the owner running `python3 scripts/gates.py . --record` (`BUILD.md`, Part 2).
+- N04 U2: a scale written back into code (in `staffing()` and the cap, `engine/contract.py`) fails nothing while
+  both staff scales are 60. Needs a pinned case played under nurse and doctor scales that differ from 60 and each other.
+- `ventilated` in `data/pools.toml` (R3): a patient state written as a table field, not signed. Goes when patient state
+  is built as a general lookup of what a patient in a given state needs.
+- `scripts/selfcheck.py` imports engine internals (the names it imports, and Plan, Person, Route and Action's fields)
+  that N06 and the laws turn (R21) would reshape. Needs the owner's edit of it in step with those turns.
+- Care accruing while a patient is held: R13 rules that it keeps counting, but no expected row fixes it or what may
+  fall due on it (`02_held` has none, and marks two of its rules TO CONFIRM). Needs `02_held`'s rows before T06 and T07.
+- Platform settings: the case runner refuses every one (`engine/case.py:58`, "Unsupported platform setting"), and each
+  block of `02_held` names one (`on_time`, `on_time_node_ventilator`, `held`). Needs the case runner to play a setting
+  the case states, before T06.
+- Removing the `age` queue setting and retiring the `r_age` pin is in no turn (taken out of T08 on 23 December). Nine
+  pinned cases besides `r_age` use the `age` queue (`r_w03`, `r_w06`, `r_w07`, `r_w08`, `r_w10`, `r_w13`, `r_w16`,
+  `r_w19`, `r_w22`), and so does their copy `r_o01`. Needs the owner's ruling on each before `age` is removed: retired
+  with `r_age`, or moved to `priority_age` and pinned again.
+- Since N03 the reader takes the steps it tells apart (first, last, requests, late openings) from `data/route.toml`
+  (`readback.roles`), the table the scheduler plays, so it no longer checks the route independently of that table; R01
+  holds only each arrival to the case's own minute. Closed when the reader states what it checks apart from that table.
+- T08 U2: no case or pin tells "then by time of asking" from "then by casualty id" (a queue that breaks ties by id
+  passes everything). Needs a pinned case where, of two equal priorities waiting for one request, the earlier asker's
+  id sorts later: 03_priority with its ids respelt (A→Z, B→Y, C→X, D→W) is one.
+- H01 U1: no line runs `python3 -m engine resume`, so a resume that drops the saved record's events fails nothing.
+  Needs a check under E8 that saves case 01 partway, resumes it to the end and requires the unbroken run's events.
+- H02 U2: the settling refusals (`engine/contract.py:256` and `:263`) hold nothing if settle reaches them as 0. Needs a
+  row in `scripts/refusals.toml` whose care at its placed level lasts no longer than `fit_to_move_min`.
+- H02 U3: the order of capacities in the plan key (`sorted()` at `engine/contract.py:231`) is held by no line. Needs a
+  case played with `data/pools.toml`'s rows as written and reversed, required to give the same plan key.
+- H03 U1: the leaving-record check (`onward(...)` in `leaving`, `engine/laws.py:89`) is held by no line. Needs a record
+  whose leaving record gives class, critical or ward otherwise than the casualty's needs, which the laws must refuse.
+- H03 U2: the unknown-event rule (`engine/laws.py:129`) is held by no line; the reader refuses such an event first
+  (`engine/readback.py:256`). Needs a data variant of `data/route.toml` that grants a step the laws have no law for.
+- H04 U2: joining back-to-back spans of one mode in `close` (`engine/readback.py:78`) is held by no line. Needs a line
+  comparing the reader's intervals for a case such as 01_110 with an expected or pinned value.
+- H04 U3: `sums` closing holdings still open at the cutoff (`engine/readback.py:104`) is held by no line. Needs the
+  reader's totals compared for a run that ends with holdings open, such as `l1_two_bays_one_nurse`.
+- Hand case 01 has expected rows for casualty A only; B and C read WAITING. Hand case 08 was written for R17, which
+  is withdrawn; it still passes for A. Each is the owner's to write, sign or retire.
+
+Closed: N05 F1 (four refusal rules, now held by rows in `scripts/refusals.toml` under E8); HC-10 (H01 to H04).
+
+## 7. Evidence behind the first plan
+
+Turns T01 and T02 were checked against the 18 December engine on 240 generated inputs and gave the same events on
+every one. The later stages of the first plan were run on a throwaway bench (`reference/bench/`): seven of nine
+additions needed no engine line and the other two needed 13 lines once. That bench is not this engine; nothing it
+showed is claimed of HAELU-lite.
