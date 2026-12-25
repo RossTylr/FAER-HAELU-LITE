@@ -199,7 +199,6 @@ def lines_for(done, check, tag):
     return [x for x in out if x]
 
 
-A_ROW = 'casualty = "A"\n'                          # where a line is put into the block of casualty A in case 01
 
 
 def test_e1_fails_a_state_minute_the_record_does_not_write(tmp_path):
@@ -208,7 +207,7 @@ def test_e1_fails_a_state_minute_the_record_does_not_write(tmp_path):
     kit = copy_kit(tmp_path)
     held = lines_for(run("scripts/evaluate.py", "--cases", "01_110", cwd=kit), "E1", "01_110[A]")
     assert any(line.startswith("PASS") and "state" in line for line in held)
-    edit_case(kit, "01_110", '[[150, "ventilated"]', '[[151, "ventilated"]')
+    edit_case(kit, "01_110", '[150, "in the bay; ventilated"]', '[151, "in the bay; ventilated"]')
     done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
     assert done.returncode == 1
     assert any(line.startswith("FAIL") and "151" in line for line in lines_for(done, "E1", "01_110[A]"))
@@ -218,8 +217,7 @@ def test_e1_fails_a_leaving_record_that_differs(tmp_path):
     """A block's leaves_with is checked against the leaving record the record writes for that casualty."""
     kit = copy_kit(tmp_path)
     right = '{ class = "critical_care", critical = 5520, ward = 8640, repeat_after_care = 1200 }'
-    edit_case(kit, "01_110", A_ROW, A_ROW + "leaves_with = %s\n" % right)
-    done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
+    done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)       # the signed block states it
     assert done.returncode == 0
     assert any(line.startswith("PASS") and "leaves_with" in line for line in lines_for(done, "E1", "01_110[A]"))
     edit_case(kit, "01_110", right, '{ class = "stretcher", critical = 5520 }')
@@ -232,12 +230,13 @@ def test_e1_complete_fails_an_unplanned_row(tmp_path):
     """complete = true: a simulated row of the block's casualty that the plan does not give fails; without it, a
     note."""
     kit = copy_kit(tmp_path)
-    edit_case(kit, "01_110", A_ROW, A_ROW + "complete = true\n")
+    trip = '  ["platform critical care place",  1,  450,  630, "working"],\n'   # A's block is signed complete
+    edit_case(kit, "01_110", trip, "")
     done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
     failed = [line for line in lines_for(done, "E1", "01_110[A]") if line.startswith("FAIL")]
     assert done.returncode == 1 and failed and "450, 630" in failed[0]          # the vehicle out on its trip
-    edit_case(kit, "01_110", '"turnaround"],\n]', '"turnaround"],\n  ["platform critical care place", 1, 450, 630, '
-                                                   '"working"],\n]')
+    edit_case(kit, "01_110", '  ["itu bay",                       1,  450,  480, "turnaround"],\n',
+              trip + '  ["itu bay",                       1,  450,  480, "turnaround"],\n')
     assert run("scripts/evaluate.py", "--cases", "01_110", cwd=kit).returncode == 0
 
 
