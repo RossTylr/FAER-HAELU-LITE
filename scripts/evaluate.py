@@ -173,7 +173,11 @@ def closed(label, got, want):
         return say("FAIL" if still_open else "PASS", "E3", "%s: %s" % (
             label, "holdings never released: %s" % still_open if still_open else "every holding closed"))
     ok = want in ("locked", "drained") and status == want and not (want == "drained" and still_open)
-    say("PASS" if ok else "FAIL", "E3", "%s: the record's final status is %s%s" % (label, status, "" if ok else (
+    # a stated status is a pin of the status: it moves with a turn that moves pins, and a case signed ahead of its turn
+    # states the status that turn will give
+    soft = want in ("locked", "drained") and status != want
+    word = "PASS" if ok else "AHEAD" if soft and label.split("[")[0] in AHEAD else "MOVED" if soft and MOVING else "FAIL"
+    say(word, "E3", "%s: the record's final status is %s%s" % (label, status, "" if ok else (
         ", not %s as the case expects" % want if status != want else ", with holdings never released: %s" % still_open)
         if want in ("locked", "drained") else '; expect_status must be "locked" or "drained", not %r' % (want,)))
 

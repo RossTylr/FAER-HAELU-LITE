@@ -299,7 +299,9 @@ def test_selfchecks_fail_when_a_timer_reads_the_wrong_figure(tmp_path):
     wrong = next(f for f in timer.findall(text) if f != first.group(1))
     open(p, "w").write(text[:first.start(1)] + wrong + text[first.end(1):])   # the first timer reads another figure
     done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
-    assert done.returncode == 1 and any(line.startswith("FAIL") and "  E8  " in line and "timers and bills" in line
+    # since ruling R21 (turn L1) the laws no longer restate the route, so a wrong timer is caught by the hand case and
+    # the pin (E1, E2), not by a self-check
+    assert done.returncode == 1 and any(line.startswith("FAIL") and ("  E1  " in line or "  E2  " in line)
                                         for line in done.stdout.splitlines())
 
 
