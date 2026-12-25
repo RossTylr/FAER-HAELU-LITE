@@ -7,7 +7,8 @@ from pathlib import Path as File
 import pandas as pd
 import streamlit as st
 
-from planner import account, charts, messages, run, store, words
+from planner import account, charts, facts, messages, run, store, words
+from planner.chain import Teller
 from planner.design import Laydown
 from planner.store import Kept
 from planner.words import number, plain
@@ -39,6 +40,20 @@ class Shelf:
 
 def bullets(lines: list[str]) -> str:
     return "\n".join(f"- {plain(line)}" for line in lines)
+
+
+def told(teller: Teller, name: str = "") -> None:
+    """How a run ended, by its name if it is one of several: a lock in red, capacity exceeded as a warning, any other in
+    blue. The words say which, and not the colour alone."""
+    head, lines = facts.status(teller.reading, teller)
+    box = st.error if teller.reading.status == "locked" else st.info if teller.reading.exceeded is None else st.warning
+    box(f"**{plain(f'{name}. {head}' if name else head)}**\n\n{bullets(lines)}")
+
+
+def labelled(*said: str) -> None:
+    """Beside the figures of a run whose capacity was exceeded, from which minute they are a queue's (ruling R26)."""
+    for line in filter(None, said):
+        st.caption(f"**{plain(line)}**")
 
 
 def table(rows: dict[str, dict], width: int, alt: str) -> None:

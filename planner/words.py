@@ -79,9 +79,9 @@ WANTED_MEANS = "a waiting casualty asks for it and is short of something else"
 
 SYNTHETIC = ("This shows how {} spent their time against one list of casualties, written or drawn before the run. "
              "Every figure on this page is synthetic model output. It says nothing about what happens to patients and is "
-             "not a forecast.")
-SATURATION = ("Results describe the facility up to saturation. Beyond it the model shows that capacity is exceeded and "
-              "does not model what would then be done.")
+             "not a forecast. When a facility is overwhelmed the model shows blocking and waiting. It does not model "
+             "what would then be done.")
+FLOW = "Waits are flow in a model: they are not a clinical result and are measured against no time standard."
 
 
 def plain(text: object) -> str:

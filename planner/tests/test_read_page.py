@@ -11,9 +11,14 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from planner import run, words
-from planner.facts import facts
+from planner.facts import facts, growing, lined, status
 from planner.tests.support import LOCKED, PLAYED, app, by_hand, go, played, quiet, reading, stretches, teller, text
+from planner.tests.test_account import QUEUES
 from planner.words import plain
+
+EXCEEDED = {case: since for case, (*_, since) in QUEUES.items() if since is not None}
+STANDING = ("When a facility is overwhelmed the model shows blocking and waiting. It does not model what would then be "
+            "done.")
 
 
 def opened(case: str = "", **state: str) -> AppTest:
@@ -26,7 +31,7 @@ def chosen(at: AppTest, case: str) -> AppTest:
 
 
 def pair(at: AppTest) -> str:
-    """Which laydown the page says it plays against which casualties, on its charts."""
+    """Which laydown the page says it plays against which casualties, on its charts, and what else both of them say."""
     titles = {json.loads(chart.proto.spec)["layout"]["title"]["text"] for chart in at.main.get("plotly_chart")}
     return " ".join(titles.pop().split("<br>")[1:]) if len(titles) == 1 else ""
 
@@ -43,7 +48,7 @@ def test_the_page_opens_on_a_finished_run_with_nothing_configured():
     assert at.selectbox(key="read/case").options == run.cases()
     assert pair(at) == "laydown 01_110 (1/1/0) against casualties 01_110"
     assert plain("Run complete at minute 1,440") in at.info[0].value
-    assert "synthetic model output" in text(at) and words.SATURATION in text(at)
+    assert "synthetic model output" in text(at) and STANDING in text(at)
     assert all(plain(fact) in text(at) for fact in facts(reading("01_110"), teller("01_110").names))
     where, short, staff = (t.value for t in at.table)
     assert [*where["free but wanted"]] == [570, 630, 0, 0, 0] and [*where["all states"]] == [1440] * 4 + [2880]
@@ -74,19 +79,58 @@ def every_case() -> dict[str, dict[str, list]]:
     return found
 
 
-def test_every_case_that_writes_both_opens_and_a_locked_one_says_so_first():
+def test_every_case_that_writes_both_opens_and_says_in_one_box_how_it_ended():
+    """A lock in red, capacity exceeded as a warning, and in blue a run that is complete: each in its own words."""
     for case in PLAYED:
-        page = every_case()[case]
-        assert len(page["error"]) == (case in LOCKED) and len(page["info"]) == (case not in LOCKED), case
-        assert not page["warning"] and len(page["table"]) == 3, case
+        page, kind = every_case()[case], "error" if case in LOCKED else "warning" if case in EXCEEDED else "info"
+        assert {k: len(page[k]) for k in ("error", "warning", "info")} == {
+            k: k == kind for k in ("error", "warning", "info")} and len(page["table"]) == 3, case
+        head, lines = status(reading(case), teller(case))
+        assert page[kind] == [f"**{plain(head)}**\n\n" + "\n".join(f"- {plain(line)}" for line in lines)], case
         assert page["boxes"] == [case, case, None], case  # the box a case is opened by does not say it is what is shown
         assert page["pair"] == " ".join(f"laydown {case} ({run.load(case)['facility']['name']}) against casualties "
-                                        f"{case}".split()), case
+                                        f"{case} {lined(reading(case))}".split()), case
     page = every_case()["l2_c_at_539"]
     for said in ("Locked at minute 929", "C (T1) has waited since minute 929 for packaging to leave",
                  "held by B and C", "The chain closes on itself"):
         assert plain(said) in page["error"][0]
     assert any("The chain closes on itself" in told for told in page["markdown"])  # and again under the chain
+
+
+def test_the_figures_of_an_exceeded_run_are_labelled_wherever_they_stand_and_no_page_says_it_of_another():
+    """Of every case: no other page has the word, so none promises what it does not show."""
+    for case in PLAYED:
+        page = every_case()[case]
+        said = "\n".join(line for kind in ("error", "info", "warning", "caption", "markdown") for line in page[kind])
+        label = f"**{plain(growing(reading(case)))}**"
+        assert page["caption"].count(label) == 5 * (case in EXCEEDED), case
+        assert (len(re.findall("exceeded|only grows", said + page["pair"])) > 0) == (case in EXCEEDED), case
+        assert STANDING in said and "saturation" not in said, case
+        assert "The level dashed line is those present." in said, case  # and the upright one is named at the head
+
+
+@pytest.mark.parametrize("case, since", [("r_w07", 0), ("r_w14", 24)])  # in r_w07 somebody waits from the first minute
+def test_the_label_stands_right_after_the_facts_the_chain_and_each_table(case, since):
+    at = opened(case)
+    label = f"**{plain(f'Figures after minute {since} are those of a queue that only grows.')}**"
+    for one in (stretch(at).value, [*stretches(case)][-1]):  # the chain it opens on, and another that is chosen
+        shown = [*quiet(stretch(at).set_value(one).run()).main]
+        after = [shown[n - 1] for n, at_it in enumerate(shown) if at_it.type == "caption" and at_it.value == label]
+        assert [found.type for found in after] == ["markdown", "markdown", "table", "table", "table"]
+        assert after[0].value == "\n".join(f"- {plain(x)}" for x in facts(reading(case), teller(case).names))
+        waited = teller(case).chain(stretches(case)[one])[0][-1]
+        assert plain(waited.head) in after[1].value and plain(waited.lines[-1]) in after[1].value
+
+
+def test_a_wait_is_said_to_be_flow_and_held_to_no_standard_under_the_lanes_and_by_the_table_of_waits():
+    at = opened()
+    shown, flow = [*at.main], ("Waits are flow in a model: they are not a clinical result and are measured against no "
+                               "time standard.")
+    lanes = next(n for n, one in enumerate(shown) if one.type == "plotly_chart")
+    assert shown[lanes + 1].type == "caption" and shown[lanes + 1].value.startswith(f"{flow} A lane is a pool")
+    short = next(n for n, one in enumerate(shown) if one.type == "table" and "itu bay" in one.value.index
+                 and len(one.value.columns) == 1)
+    assert flow in shown[short + 1].value and text(at).count(flow) == 2
 
 
 def test_a_case_that_writes_no_laydown_says_why_not_and_what_was_in_hand_stays_and_is_said_to_be_what_is_shown():
@@ -95,7 +139,8 @@ def test_a_case_that_writes_no_laydown_says_why_not_and_what_was_in_hand_stays_a
         page = every_case()[case]
         if case not in PLAYED:
             others.append(case)
-            sentence, = page["warning"]
+            sentence, *told = page["warning"]
+            assert told == [w for w in every_case()[before]["warning"] if "in hand still" not in w]
             assert plain(f"The hand case {case} writes no laydown") in sentence and "in hand still" in sentence
             assert plain(run.refusal(run.load(case))) in "\n".join(page["caption"])
             assert page["boxes"] == every_case()[before]["boxes"] and page["pair"] == every_case()[before]["pair"]

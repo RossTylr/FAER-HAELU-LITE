@@ -9,7 +9,7 @@ if "asked for" not in st.session_state:  # opened at its own address, and app.py
 
 from planner import account, charts, chain, compare, design, facts, run, store, words
 from planner.compare import Line, Side
-from planner.pages.shared import REFUSED, bullets, in_hand, key_to_states, played, table
+from planner.pages.shared import REFUSED, bullets, in_hand, key_to_states, labelled, played, table, told
 from planner.words import count, number, plain
 
 PICKED, MOST = "compare/laydowns", 3
@@ -38,29 +38,19 @@ def chosen() -> None:
 
 
 def runs() -> tuple[list[Side], bool]:
-    """Each laydown's run, read to one window; and, for one the engine refuses, why, in its place. None if fewer than
-    two are played; and whether any was refused."""
+    """Each laydown's run; and, for one the engine refuses, why, in its place. None if fewer than two are played; and
+    whether any was refused."""
     found, refused, now = [], False, store.hand()
     for name in now.compared():
-        raw, record, told = played(now.laydowns[name])
+        raw, record, why = played(now.laydowns[name])
         if record:
             found.append((name, record, run.capacities(raw), words.names(run.pools(), raw["facility"])))
         else:
             refused = True
             st.warning(f"**{plain(name)} is not compared: the engine does not play it against these casualties.** "
-                       f"{plain(told.sentence)}", icon=REFUSED)
-            st.caption(f"The engine's own words: {plain(told.words)}")
+                       f"{plain(why.sentence)}", icon=REFUSED)
+            st.caption(f"The engine's own words: {plain(why.words)}")
     return compare.beside(found) if len(found) > 1 else [], refused
-
-
-def ended(sides: list[Side]) -> None:
-    """How each run stopped, a lock first and in full."""
-    for one in sorted(sides, key=lambda side: side.reading.status != "locked"):
-        head, lines = facts.status(one.reading, chain.Teller(one.reading, one.names))
-        if one.reading.status == "locked":
-            st.error(f"**{plain(one.name)}. {plain(head)}**\n\n{bullets(lines)}")
-        else:
-            st.info(f"**{plain(one.name)}.** {plain(head)}")
 
 
 def designs(sides: list[Side]) -> None:
@@ -95,6 +85,7 @@ def tabled(sides: list[Side], title: str, lines: list[Line], unit: str) -> None:
                          + "; ".join(f"{label(x)} ({number(x.figures[0])})" for x in same) + "."))
     else:
         st.caption(f"In {unit}.")
+    labelled(*(facts.growing(side.reading, side.name) for side in sides))
 
 
 def drawn(sides: list[Side], casualties: str) -> None:
@@ -107,15 +98,16 @@ def drawn(sides: list[Side], casualties: str) -> None:
                                   f"{words.listed(side.name for side in sides)} against casualties {casualties}"),
                     theme=None, key="compare/lanes", config=dict(displaylogo=False),
                     alt=f"The lanes of {count(len(sides), 'design')} on one time axis")
-    st.caption("A lane is a pool, not a bed or a vehicle. The dotted line is the minute a design's own run stopped. "
-               + (plain(f"Not drawn, because each did the same in every design, minute by minute: "
-                        f"{words.listed(compare.called(sides, r) for r in left_out)}.") if left_out else ""))
+    st.caption(f"{words.FLOW} A lane is a pool, not a bed or a vehicle. The axis runs to the longest run's last "
+               "minute. The dotted line is a design's own last minute, and nothing it did is drawn after that. "
+               + (plain("Not drawn, because apart from standing free each did the same in every design, minute by "
+                        f"minute: {words.listed(compare.called(sides, r) for r in left_out)}.") if left_out else ""))
 
 
 def page() -> None:
     st.title("Compare")
-    st.markdown("**Synthetic flow in a model.** " + words.SYNTHETIC.format("the resources of two or three "
-                "planner-designed facilities") + f" {words.SATURATION}")
+    st.markdown("**Synthetic flow in a model.** " + words.SYNTHETIC.format(
+        "the resources of two or three planner-designed facilities"))
     chosen()
     try:
         sides, refused = runs()
@@ -128,21 +120,26 @@ def page() -> None:
             if refused else "Copy one on the Laydown page and change it, or open another hand case on Read; which of "
                             "those in hand are compared is picked above."))
         return
-    ended(sides)
+    for one in sorted(sides, key=lambda side: side.reading.status != "locked"):  # a lock first
+        told(chain.Teller(one.reading, one.names), one.name)
     designs(sides)
     st.subheader("Three facts")
     st.markdown(bullets(compare.facts(sides)))
+    labelled(*(facts.growing(side.reading, side.name) for side in sides))
     st.caption("They are always these three: of the minutes blocked or free but wanted, those that differ most between "
-               "the designs; of what the waits were short of, what differs most, and the largest of the others; and "
-               "when each run stopped.")
+               "the designs (if none do, what stands so still); of what the waits were short of, what differs most, "
+               "the largest of the others, and what those still waiting lack; and to which minute each run is read.")
     drawn(sides, store.hand().casualties)
-    st.markdown(bullets([*compare.window(sides)]))
+    st.markdown(plain(compare.window(sides)))
     tabled(sides, "Where the time went", compare.things(sides), "units for how many there are, and unit-minutes")
-    st.caption("Free but wanted is part of free: of the unit-minutes free, those in which a waiting casualty asked for "
-               "the unit and was short of something else.")
-    tabled(sides, "What waiting casualties were short of", compare.waited(sides), "casualty-minutes")
-    st.caption("One wait can be short of several things at once, so the rows do not sum. Waits are flow in a model: "
-               "they are not a clinical result and are measured against no time standard.")
+    st.caption("Each account sums to what the design has times the minutes its run is read for, so where one is read "
+               "for longer, part of a difference in the minutes free comes of that. Free but wanted is part of free: "
+               "of the unit-minutes free, those in which a waiting casualty asked for the unit and was short of "
+               "something else.")
+    lacking = compare.lacking(sides)
+    tabled(sides, "What waiting casualties were short of", [*compare.waited(sides), *lacking],
+           "casualty-minutes" + (", and casualties for those still waiting" if lacking else ""))
+    st.caption(f"One wait can be short of several things at once, so the rows do not sum. {words.FLOW}")
     tabled(sides, "Staff drawn", compare.staffed(sides), "people, and person-minutes")
     st.markdown("**Not said here:** which design is better, whether a difference is worth having, or what any "
                 "casualty's wait means. The planner decides.")

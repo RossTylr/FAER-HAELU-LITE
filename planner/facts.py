@@ -1,4 +1,4 @@
-"""What one run says in plain sentences: how it ended, four facts, and what was assumed.
+"""What one run says in plain sentences: how it ended, whether capacity was exceeded, four facts, and what was assumed.
 
 Pure. Every sentence is put together from the figures of the reading, so that its wording follows them in any run: one
 with no waits, with nothing blocked, with nobody drawing a resource, or with none of a resource in the facility. No
@@ -8,26 +8,54 @@ that.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
-from planner.account import Reading, Row
+from planner.account import JUDGED, Reading, Row
 from planner.chain import Teller
-from planner.words import Names, count, listed, number, setting
+from planner.words import WANTED, Names, capital, count, listed, number, setting
 
 
 def status(reading: Reading, teller: Teller) -> tuple[str, list[str]]:
-    """How the run ended; and for a locked one who still waits, on what, held by whom, and how the lock closes."""
+    """How the run ended: the first that fits of locked, cut short, capacity exceeded (ruling R26) and complete. For a
+    locked one also who still waits, on what, held by whom, and how the lock closes; and for one that drained what tells
+    whether capacity was exceeded."""
     everyone, left = len(reading.priority), len(reading.left)
-    waiting, at = reading.intervals[-1].asks, number(reading.record["until"])
+    waiting, at = reading.intervals[-1].asks, number(reading.end)
     if reading.status == "locked":
         return (f"Locked at minute {at}. Nothing further is due, and {count(len(waiting), 'casualty')} "
                 f"{'is' if len(waiting) == 1 else 'are'} still waiting.",
                 [*teller.locked(), *filter(None, [teller.loop(set(waiting))])])
-    if reading.status == "drained":
-        gone = "The one casualty has" if everyone == 1 else f"{number(left)} of {number(everyone)} casualties have"
-        return f"Run complete at minute {at}. {gone} left, and nobody was waiting at the end.", []
-    return (f"Read to minute {at} with the run still going, and {count(len(waiting), 'casualty')} waiting then. What "
-            "is held then is measured to that minute.", [])
+    if reading.status == "pending":
+        return (f"Read to minute {at} with the run still going, and {count(len(waiting), 'casualty')} waiting then. "
+                "What is held then is measured to that minute.", [])
+    how = f"Run complete at minute {at}." if reading.exceeded is None else (
+        f"Capacity exceeded from minute {number(reading.exceeded)}. The run went on to minute {at}.")
+    gone = "The one casualty has" if everyone == 1 else f"{number(left)} of {number(everyone)} casualties have"
+    return (f"{how} {gone} left, and nobody was waiting at the end.",
+            [judged(reading), *filter(None, [growing(reading)])])
+
+
+def judged(reading: Reading) -> str:
+    """What tells whether capacity was exceeded, by ruling R26; or that the list is too short to judge it by."""
+    (half, before), (last, then) = reading.queue
+    if len(reading.priority) < JUDGED:
+        return (f"The last casualty arrived at minute {number(last)}. A list of fewer than {JUDGED} casualties is too "
+                "short to judge capacity by.")
+    return (f"Casualties waiting: {number(then)} at minute {number(last)}, when the last one arrived, and "
+            f"{number(before)} at minute {number(half)}, halfway through the arrivals.")
+
+
+def growing(reading: Reading, of: str = "") -> str:
+    """What is said beside the figures of a run whose capacity was exceeded, by its name if it is one of several, in the
+    words of ruling R26; "" for any other run."""
+    if reading.exceeded is None:
+        return ""
+    return (f"Figures{f' of {of}' if of else ''} after minute {number(reading.exceeded)} are those of a queue that "
+            "only grows.")
+
+
+def lined(reading: Reading) -> str:
+    """The same for a chart, with what its line at that minute is; "" for a run that has no such line."""
+    return "" if reading.exceeded is None else (
+        f"Upright dashed line: capacity exceeded from minute {number(reading.exceeded)}. {growing(reading)}")
 
 
 def most(figures: dict[str, float]) -> list[str]:
@@ -44,14 +72,14 @@ def because(names: Names, r: str, parts: dict[str, int]) -> str:
 
 def extent(reading: Reading, names: Names) -> str:
     """How many casualties the run played, and what its last minute was."""
-    played, at = f"The run played {count(len(reading.priority), 'casualty')}", number(reading.record["until"])
+    played, at = f"The run played {count(len(reading.priority), 'casualty')}", number(reading.end)
     if reading.status == "locked":
         left, waiting = len(reading.left), len(reading.intervals[-1].asks)
         return (f"{played} and stopped at minute {at}, when {number(left) if left else 'none'} had left and "
                 f"{number(waiting)} waited.")
     if reading.status == "pending":
         return f"{played}, and is read to minute {at} with the run still going."
-    ends = names.all({h.resource for h in reading.holdings if h.end == reading.record["until"] and not h.open})
+    ends = names.all({h.resource for h in reading.holdings if h.end == reading.end and not h.open})
     return f"{played} and ended at minute {at}, when the last of what was in use came free: {ends}."
 
 
@@ -74,53 +102,41 @@ def fullest(reading: Reading, names: Names, things: dict[str, Row]) -> str:
     return f"{told}. Casualties waited {number(waited)} casualty-minutes in all, {listed(parts)}."
 
 
-def largest(names: Names, rows: dict[str, Row], figure: Callable[[Row], int],
-            parts: Callable[[Row], dict[str, int]]) -> list[tuple[str, str]]:
-    """The largest of a figure over every resource, one person's minute counting as one unit's, and what was lacking: a
-    pair for each set of resources that share both. It is a count of unit-minutes, so two units side by side count
-    twice: it does not say which resource stood so for the longest time."""
-    found = {}
-    for r in most({r: figure(row) / names.scale[r] for r, row in rows.items()}):
-        minutes = names.minutes(r, figure(rows[r]))
-        found.setdefault((minutes, because(names, r, parts(rows[r]))), []).append(r)
-    return [(f"{names.all(rs)}, {minutes}{' each' if len(rs) > 1 else ''}", lacking)
-            for (minutes, lacking), rs in found.items()]
-
-
-def ending(reading: Reading, names: Names) -> tuple[dict[str, str], dict[str, str]]:
-    """What stands blocked as the run ends, and what stands free but wanted: each resource with what is lacking."""
-    last, blocked = reading.intervals[-1], {}
-    for r in reading.have:
-        for who in [who for who, (state, _) in last.held[r].items() if state == "blocked" and who in last.asks]:
-            blocked.setdefault(r, set()).update(last.lacks(who))
-    wanted = {r: set().union(*last.wanted[r]) for r in reading.have if r in last.wanted}
-    return tuple({r: names.all(lacks) for r, lacks in found.items()} for found in (blocked, wanted))
+def stood(reading: Reading, names: Names, how: str) -> dict[str, tuple[float, str]]:
+    """Every resource that stood blocked, or free but wanted, staff among them: its unit-minutes, one person's counting
+    as one unit's, and in words these and what was lacking. One that came to stand so in the run's last minute, and
+    stands so still, has none, and is told so."""
+    last, found = reading.intervals[-1], {}
+    for r, row in reading.rows.items():
+        if how == WANTED:
+            minutes, lacked, late = row.wanted, row.wants, set().union(*last.wanted.get(r, ()))
+        else:
+            minutes, lacked, late = row.states[how], row.blocks, {
+                q for who, (state, _) in last.held[r].items() if state == how and who in last.asks
+                for q in last.lacks(who)}
+        told = names.minutes(r, minutes) if minutes else "from the run's last minute"
+        lacking = because(names, r, lacked) if minutes else names.all(late)
+        if minutes or late:
+            found[r] = minutes / names.scale[r], f"{names.of(r)}, {told}, for want of {lacking}"
+    return found
 
 
 def stopped(reading: Reading, names: Names) -> str:
-    """The most unit-minutes blocked and the most free but wanted, staff among them, each with what was lacking. Nothing
-    is said to have stood so if no resource did, whether or not it has a lane; and one that came to stand so in the
-    run's last minute, and stands so still, is named though it has no minutes."""
-    blocked, wanted = ending(reading, names)
-    told = [f"Blocked most: {what}, the casualty there being short of {lacking}." for what, lacking in
-            largest(names, reading.rows, lambda row: row.states["blocked"], lambda row: row.blocks)]
-    late = [f"{names.of(r)}, the casualty there being short of {lacking}" for r, lacking in blocked.items()]
-    told += [f"Blocked from the run's last minute: {'; '.join(late)}."] if late and not told else []
-    idle = [f"Free but wanted most: {what}, for want of {lacking}." for what, lacking in
-            largest(names, reading.rows, lambda row: row.wanted, lambda row: row.wants)]
-    late = [f"{names.of(r)}, for want of {lacking}" for r, lacking in wanted.items()]
-    idle += [f"Free but wanted from the run's last minute: {'; '.join(late)}."] if late and not idle else []
-    return " ".join((told or ["Nothing stood blocked."])
-                    + (idle or ["Nothing stood free while a waiting casualty asked for it."]))
+    """The most unit-minutes blocked and the most free but wanted, each with what was lacking. Two units side by side
+    count twice, so it does not say which resource stood so for the longest time. Nothing is said to have stood so if no
+    resource did, whether or not it has a lane."""
+    told = []
+    for how, none in (("blocked", "Nothing stood blocked."),
+                      (WANTED, "Nothing stood free while a waiting casualty asked for it.")):
+        found = stood(reading, names, how)
+        largest = most({r: minutes for r, (minutes, _) in found.items()}) or found
+        told.append(f"{capital(how)} most: {'; '.join(found[r][1] for r in largest)}." if found else none)
+    return " ".join(told)
 
 
 def idle(reading: Reading, names: Names) -> str:
-    """Every resource that stood free but wanted, staff among them, for how many unit-minutes and for want of what."""
-    told = [f"{names.of(r)}, {names.minutes(r, row.wanted)}, for want of {because(names, r, row.wants)}"
-            for r, row in reading.rows.items() if row.wanted]
-    told += [f"{names.of(r)}, from the run's last minute, for want of {lacking}"
-             for r, lacking in ending(reading, names)[1].items() if not reading.rows[r].wanted]
-    return "; ".join(told) or "none in this run"
+    """Every resource that stood free but wanted, for how many unit-minutes and for want of what."""
+    return "; ".join(told for _, told in stood(reading, names, WANTED).values()) or "none in this run"
 
 
 def staffed(reading: Reading, names: Names) -> str:

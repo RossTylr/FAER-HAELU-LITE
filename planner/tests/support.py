@@ -11,7 +11,7 @@ from engine.engine import execute, prepare
 from streamlit.proto.WidgetStates_pb2 import WidgetState
 from streamlit.testing.v1 import AppTest
 
-from planner import account, chain, run, store, words
+from planner import account, chain, run, store, stream, words
 
 
 def plays(case: str) -> bool:
@@ -47,14 +47,45 @@ def told(raw: dict) -> chain.Teller:
 
 
 @cache
-def locked_at_once() -> chain.Teller:
+def locked_at_once(nurses: int = 1) -> chain.Teller:
     """Two casualties treated side by side and fit to move in one minute, 300, with one nurse between them. The run
-    locks in the minute in which they begin to wait, so no wait in it has any length."""
+    locks in the minute in which they begin to wait, so no wait in it has any length. With two nurses nobody waits."""
     raw = deepcopy(run.load("l1_two_bays_one_nurse"))
     raw["facility"]["module"][0].update(places=2, staff={"surgical_team": 2})
+    raw["facility"]["module"][1]["staff"]["nurse"] = nurses
     one = next(c for c in raw["casualty"] if c["id"] == "B")
     raw["casualty"] = [one | {"id": who, "arrives_min": 0} for who in "BC"]
     return told(raw)
+
+
+def facing(*casualties: dict, case: str = "01_110") -> chain.Teller:
+    """A case's facility played against these casualties."""
+    return told(run.load(case) | {"casualty": [*casualties]})
+
+
+def arriving(*minutes: int) -> chain.Teller:
+    """The opening case's facility against its casualty B, once at each of these minutes: each holds the one bay for
+    some hours, so of those who come together one is served and the others wait."""
+    one = next(c for c in run.load("01_110")["casualty"] if c["id"] == "B")
+    return facing(*(one | {"id": f"{n:02}", "arrives_min": minute} for n, minute in enumerate(minutes)))
+
+
+def drawn(seed: int, per_day: int, days: int) -> list[dict]:
+    """A list drawn from the opening case's kinds of casualty and its mix."""
+    return stream.draw(stream.begun(run.load("01_110")["casualty"]) | dict(seed=seed, per_day=per_day, days=days))
+
+
+def queued(record: dict) -> list[int]:
+    """How many casualties were waiting in each minute of a run, counted one minute at a time from the events alone."""
+    at, waiting, count = defaultdict(list), set(), []
+    for e in record["events"]:
+        at[e["t"]].append(e)
+    for minute in range(record["until"] + 1):
+        for e in at[minute]:
+            waiting = waiting - {e.get("who")} if e.get("take") else waiting
+            waiting = waiting | {e.get("who")} if e.get("join") else waiting
+        count.append(len(waiting))
+    return count
 
 
 @cache

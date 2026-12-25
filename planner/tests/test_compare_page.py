@@ -1,14 +1,20 @@
 """The Compare page, driven as a planner drives it."""
 
+import json
+
 from streamlit.testing.v1 import AppTest
 
-from planner import run, store, words
-from planner.tests.support import app, go, quiet, text
-from planner.tests.test_casualties_page import grid
+from planner import run, store
+from planner.design import Casualties, Laydown
+from planner.tests.support import app, go, locked_at_once, quiet, text
+from planner.tests.test_casualties_page import ask, grid
 from planner.tests.test_compare import NEVER_HERE
 from planner.tests.test_facts import NEVER
 from planner.tests.test_laydown_page import BAYS, NURSES, begun, copy, put
 from planner.words import plain
+
+
+STILL = "nurse, casualties still short of it in the last minute read"
 
 
 def said(at: AppTest) -> str:
@@ -37,7 +43,13 @@ def test_two_designs_are_compared_against_the_one_list_in_hand():
     assert "the same for every laydown here: the list 01_110, 3 casualties" in said(at)
     differ, went, waited, staff = (t.value for t in at.table)
     assert differ.loc["itu bay, bays"].tolist() == ["1", "2"] and differ.loc["itu bay, nurses"].tolist() == ["1", "2"]
-    assert "2 figures differ, and 20 are the same. A difference below cannot be put down to one of them alone." in said(at)
+    assert ("2 figures differ, and 20 are the same. two differs from 01_110 in 2 of them, so a difference between "
+            "those two cannot be put down to one alone.") in said(at)
+    assert went.index[0] == plain("minutes the run is read for") and went.iloc[0].tolist() == [1440, 990, -450]
+    assert "read to its own last minute and no further: 01_110 to minute 1,440 and two to minute 990." in said(at)
+    assert ("Each account sums to what the design has times the minutes its run is read for, so where one is read for "
+            "longer, part of a difference in the minutes free comes of that.") in said(at)
+    assert "In casualty-minutes. The same in every design" in said(at)  # nobody waits still, so no row counts casualties
     assert went.loc["table, free but wanted"].tolist() == [570, 120, -450]
     assert [*went.columns] == [plain("01_110"), "two", f"two less {plain('01_110')}"]
     assert "table, working (360)" in said(at)
@@ -50,7 +62,8 @@ def test_two_designs_are_compared_against_the_one_list_in_hand():
 def test_a_third_that_locks_is_told_first_and_in_full():
     at = pick(go(two_bays(two_bays(), "one nurse", 1), "compare"), "01_110", "two", "one nurse")
     assert "one nurse. Locked at minute 780" in at.error[0].value.replace("\\", "") and len(at.info) == 2
-    assert at.table[1].value.loc["itu bay, blocked"].tolist() == [0, 0, 1410, 0, 1410]
+    assert at.table[1].value.loc["itu bay, blocked"].tolist() == [0, 0, 90, 0, 90]  # as Read has it of this run alone
+    assert at.table[2].value.loc[STILL].tolist() == [0, 0, 2, 0, 2]
     assert [one.type for one in at.main if one.type in ("error", "info")] == ["error", "info", "info"]
     assert "Of 3 casualties, had left: 3 in 01_110, 3 in two and 1 in one nurse." in said(at)
 
@@ -114,9 +127,65 @@ def test_every_laydown_can_be_taken_out_of_the_box_and_the_page_then_asks_for_tw
 
 def test_what_did_the_same_in_every_design_is_named_and_has_no_lane():
     at = go(two_bays(), "compare")
-    assert "Not drawn, because each did the same in every design, minute by minute: ventilator." in said(at)
+    assert ("Not drawn, because apart from standing free each did the same in every design, minute by minute: "
+            "ventilator.") in said(at)
     drawn = at.main.get("plotly_chart")[0].proto.spec
     assert "surgical team" in drawn and "ventilator:" not in drawn
+
+
+def test_a_wait_is_said_to_be_flow_and_held_to_no_standard_right_under_the_lanes_and_by_the_table_of_waits():
+    at = go(two_bays(), "compare")
+    shown, flow = [*at.main], ("Waits are flow in a model: they are not a clinical result and are measured against no "
+                               "time standard.")
+    under = shown[next(n for n, one in enumerate(shown) if one.type == "plotly_chart") + 1]
+    assert under.type == "caption" and under.value.startswith(f"{flow} A lane is a pool") and text(at).count(flow) == 2
+    assert "The dotted line is a design's own last minute, and nothing it did is drawn after that." in under.value
+
+
+def test_a_design_whose_capacity_was_exceeded_is_labelled_by_name_and_the_one_beside_it_is_not():
+    """Twelve casualties over three days: with one bay the queue grows, and with two it does not."""
+    at = go(ask(go(two_bays(), "casualties"), "Three days", seed=3, per_day=4, days=3), "compare")
+    exceeded, = (one.value.replace("\\", "") for one in at.warning)
+    assert "01_110. Capacity exceeded from minute 1,245. The run went on to minute 5,593." in exceeded
+    assert [one.value.replace("\\", "").partition(" at ")[0] for one in at.info] == ["**two. Run complete"]
+    label = f"**{plain('Figures of 01_110 after minute 1,245 are those of a queue that only grows.')}**"
+    shown = [*at.main]
+    at_the_label = [n for n, one in enumerate(shown) if one.type == "caption" and one.value == label]
+    assert [shown[n - 1].type for n in at_the_label] == ["markdown", "caption", "caption", "caption"]
+    assert [shown[n - 2].type for n in at_the_label[1:]] == ["table"] * 3 and "of two after minute" not in said(at)
+    notes = json.loads(at.main.get("plotly_chart")[0].proto.spec)["layout"]["annotations"]
+    assert "Upright dashed line: capacity exceeded from minute 1,245." in " ".join(
+        note["text"].removeprefix("<b>").removesuffix("</b>") for note in notes)
+
+
+def test_a_lock_in_the_minute_its_first_waits_begin_is_not_shown_as_a_design_in_which_nobody_waits():
+    """No wait has lasted a minute, and two casualties wait still, short of the nurse: a row, which counts casualties."""
+    now, designs = store.Hand(), {"one nurse": locked_at_once(1), "two nurses": locked_at_once(2)}
+    for name, t in designs.items():
+        now.put(Laydown(name, t.reading.record["input"]["facility"]))
+    now.put(Casualties("two at once", t.reading.record["input"]["casualty"]))
+    now.beside = (*designs,)
+    at = app("compare", **{store.HAND: now})
+    waited = at.table[2].value
+    assert [*waited.index] == [STILL] and waited.iloc[0].tolist() == [2, 0, -2]
+    assert "In casualty-minutes, and casualties for those still waiting. The same in every design" in said(at)
+    for none in ("Every figure is the same in every design.", "No place or thing differs", "are the same in every"):
+        assert none not in said(at), none
+
+
+def test_a_design_that_never_stops_is_compared_and_said_to_be_read_so_far_and_is_given_no_length():
+    at = go(put(begun("mine"), "platform.0.ready_min", 10**9 + 1), "compare")
+    assert "mine. Read to minute 390 with the run still going" in said(at) and len(at.table) == 4
+    assert "mine is read to minute 390, still going" in said(at) and "mine ended" not in said(at)
+    assert at.table[1].value.loc["minutes the run is read for"].tolist() == [1440, 390, -1050]
+    assert "length" not in " ".join([said(at), *(row for t in at.table for row in t.value.index)])
+
+
+def test_the_page_of_runs_that_kept_up_says_nothing_of_capacity_exceeded_and_promises_nothing():
+    at = go(two_bays(), "compare")
+    assert "exceeded" not in said(at) + at.main.get("plotly_chart")[0].proto.spec and "saturation" not in said(at)
+    assert ("When a facility is overwhelmed the model shows blocking and waiting. It does not model what would then be "
+            "done.") in said(at)
 
 
 def test_the_order_is_the_order_they_are_picked_in_and_outlasts_a_look_at_another_page():
@@ -153,8 +222,7 @@ def test_a_copy_that_was_not_changed_differs_in_nothing():
 
 def test_no_sentence_of_the_page_prefers_a_design():
     at = pick(go(two_bays(two_bays(), "one nurse", 1), "compare"), "01_110", "two", "one nurse")
-    spoken = said(at).replace("which design is better, whether a difference is worth having", "").replace(
-        words.SATURATION, "")
+    spoken = said(at).replace("which design is better, whether a difference is worth having", "")
     assert not NEVER.search(spoken) and not NEVER_HERE.search(spoken)
 
 

@@ -4,8 +4,8 @@ drawn comes from the modules beside this folder."""
 import streamlit as st
 
 from planner import account, chain, charts, facts, run, store, words
-from planner.pages.shared import (bullets, called, declined, in_hand, key_to_states, played, refused, table,
-                                  tried)
+from planner.pages.shared import (bullets, called, declined, in_hand, key_to_states, labelled, played, refused, table,
+                                  told, tried)
 from planner.words import number, plain
 
 
@@ -31,15 +31,6 @@ def chosen() -> None:
     declined("case")
 
 
-def told(teller: chain.Teller) -> None:
-    """How the run ended, a lock first and in full."""
-    head, lines = facts.status(teller.reading, teller)
-    if teller.reading.status == "locked":
-        st.error(f"**{plain(head)}**\n\n{bullets(lines)}")
-    else:
-        st.info(f"**{plain(head)}**")
-
-
 def drawn(title: str, teller: chain.Teller, found: list[chain.Stretch]) -> None:
     """The lanes, the list of stretches, and the chain behind the one chosen. A click on the chart sets the list."""
     reading, names = teller.reading, teller.names
@@ -59,10 +50,10 @@ def drawn(title: str, teller: chain.Teller, found: list[chain.Stretch]) -> None:
 
     st.plotly_chart(charts.lanes(reading, names, title, shown), theme=None, key=clicked, on_select=pick,
                     selection_mode="points", config=dict(displaylogo=False), alt=charts.described(reading, names))
-    st.caption("A lane is a pool, not a bed or a vehicle: the record says how many units are held and by whom, never "
-               "which one, so the row a block sits on is a drawing convention. The letters in a block are the casualty "
-               "it is held for. Free but wanted is worked out from the record's own lines on what each waiting "
-               "casualty was short of; it is part of free.")
+    st.caption(f"{words.FLOW} A lane is a pool, not a bed or a vehicle: the record says how many units are held and by "
+               "whom, never which one, so the row a block sits on is a drawing convention. The letters in a block are "
+               "the casualty it is held for. Free but wanted is worked out from the record's own lines on what each "
+               "waiting casualty was short of; it is part of free.")
     if not found:
         st.markdown("Nothing was held up in this run, so there is no chain to show.")
         return
@@ -71,6 +62,7 @@ def drawn(title: str, teller: chain.Teller, found: list[chain.Stretch]) -> None:
     links, closing = teller.chain(shown)
     for column, link in zip(st.columns(len(links), border=True), links):
         column.markdown(f"**{'' if link is links[0] else '→ '}{plain(link.head)}**\n\n{bullets(link.lines)}")
+    labelled(facts.growing(reading))
     if closing:
         st.markdown(f"**{plain(closing)}**")
 
@@ -78,22 +70,22 @@ def drawn(title: str, teller: chain.Teller, found: list[chain.Stretch]) -> None:
 def tabled(teller: chain.Teller) -> None:
     """The account of the places and things, with its identity, and what the waits were short of."""
     reading, names = teller.reading, teller.names
-    end = reading.end
     st.subheader("Where the time went, in unit-minutes")
     things = {names.of(r): row for r, row in reading.rows.items() if not names.staff(r)}
     table({name: {"have": row.have, **row.states, "all states": sum(row.states.values()),
-                  "= have × run": f"= {number(row.have)} × {number(end)}", words.WANTED: row.wanted}
+                  "= have × run": f"= {number(row.have)} × {number(reading.end)}", words.WANTED: row.wanted}
            for name, row in things.items()}, 1000, "Unit-minutes of each place and thing in each state")
-    st.caption(f"Checked for every resource, staff included: {' + '.join(account.STATES)} = have × {number(end)} "
-               "minutes, the length of the run.")
+    labelled(facts.growing(reading))
+    st.caption(f"Checked for every resource, staff included: {' + '.join(account.STATES)} = have × "
+               f"{number(reading.end)} minutes, the length of the run.")
     st.markdown(f"Free but wanted is part of free: {plain(facts.idle(reading, names))}.")
     waited = sum(w.end - w.start for w in reading.waits)
     st.subheader("What waiting casualties were short of")
     measured = f"casualty-minutes, of {number(waited)} waited"
     table({names.of(r): {measured: row.waited} for r, row in reading.rows.items()}, 340,
           "Casualty-minutes waited short of each resource")
-    st.caption("One wait can be short of several things at once, so the rows do not sum. Waits are flow in a model: "
-               "they are not a clinical result and are measured against no time standard.")
+    labelled(facts.growing(reading))
+    st.caption(f"One wait can be short of several things at once, so the rows do not sum. {words.FLOW}")
 
 
 def staffed(teller: chain.Teller, title: str) -> None:
@@ -109,14 +101,14 @@ def staffed(teller: chain.Teller, title: str) -> None:
         "drawn beyond those present": max(0, row.peak - row.have) / names.scale[r],
         "casualty-minutes waited for them": row.waited} for r, row in staff.items()}, 1000,
           "Staff present, drawn, and waited for")
-    st.caption("The dashed line is those present. As the engine stands, no more staff are drawn than are present: a "
-               "casualty waits instead, and the last column counts those waits.")
+    labelled(facts.growing(reading))
+    st.caption("The level dashed line is those present. As the engine stands, no more staff are drawn than are "
+               "present: a casualty waits instead, and the last column counts those waits.")
 
 
 def page() -> None:
     st.title("What each resource did")
-    st.markdown("**Synthetic flow in a model.** " + words.SYNTHETIC.format("one planner-designed facility's resources")
-                + f" {words.SATURATION}")
+    st.markdown("**Synthetic flow in a model.** " + words.SYNTHETIC.format("one planner-designed facility's resources"))
     chosen()
     raw, record, refusal = played()
     if refusal:
@@ -132,6 +124,7 @@ def page() -> None:
     teller = chain.Teller(reading, words.names(run.pools(), raw["facility"]))
     told(teller)
     st.markdown(bullets(facts.facts(reading, teller.names)))
+    labelled(facts.growing(reading))
     st.subheader("The run, minute by minute")
     key_to_states(reading.stood)
     drawn(title, teller, chain.stretches(reading, teller.names))

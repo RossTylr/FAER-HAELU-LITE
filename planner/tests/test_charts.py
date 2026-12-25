@@ -8,6 +8,7 @@ import pytest
 
 from planner import charts, run, words
 from planner.account import STATES, read
+from planner.facts import lined
 from planner.tests.support import PINNED, locked_at_once, played, reading, stretches, teller, told
 
 LARGEST = max(PINNED, key=lambda case: len(played(case)[1]["events"]))
@@ -169,6 +170,22 @@ def test_the_two_figures_put_one_minute_in_one_place_and_both_say_they_are_model
     for fig in (lanes, staff):
         assert "Synthetic model output" in fig.layout.title.text
     assert charts.LABEL in charts.described(r, names)
+
+
+@pytest.mark.parametrize("case, since", [("r_w02", 22), ("r_w07", 0), ("01_110", None), ("r_l01", None)])
+def test_both_figures_of_an_exceeded_run_have_a_line_from_when_and_say_at_the_head_what_it_is(case, since):
+    """In the head, which a saved picture has; in the plot they would lie over "Casualties waiting" where it is
+    early."""
+    r, names = reading(case), teller(case).names
+    for fig in (charts.lanes(r, names, "x"), charts.staff(r, names, "x")):
+        label, title, *said = fig.layout.title.text.split("<br>")
+        assert (label, title, " ".join(said)) == (charts.LABEL, "x", lined(r)) and bool(said) == (since is not None)
+        assert max(map(len, said), default=0) <= 58 and fig.layout.margin.t >= 14 * (2 + len(said))
+        foot = fig.layout.yaxis.range[0]
+        assert [(x.x0, x.x1, x.y0, x.y1, x.line.dash) for x in fig.layout.shapes] == (
+            [(since, since, 0, foot, "dash")] if said else [])
+        assert not [a.text for a in fig.layout.annotations if "exceeded" in a.text]
+        assert all(a.bgcolor == charts.PAPER for a in fig.layout.annotations)  # so that no line strikes a heading out
 
 
 @pytest.mark.parametrize("case", ["01_110", "s0_110_two_bays", "r_w04"])

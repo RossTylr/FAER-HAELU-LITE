@@ -1,6 +1,5 @@
 """The account: that it adds up in every case, that it says what the record says, and what it refuses."""
 
-from collections import Counter
 from copy import deepcopy
 
 from engine.contract import digest
@@ -8,7 +7,18 @@ from engine.readback import inspect
 import pytest
 
 from planner.account import STATES, Holding, Reading, Unbalanced, account, read, runs
-from planner.tests.support import LOCKED, PINNED, by_hand, cut, played, reading
+from planner.tests.support import LOCKED, PINNED, arriving, by_hand, cut, drawn, facing, played, queued, reading
+
+# Ruling R26. For each case of ten casualties or more: the minute halfway from the first arrival to the last and how
+# many were waiting then, the minute of the last and how many were waiting then, and the minute from which capacity was
+# exceeded, if the run drained. Counted from the events alone, by a script that uses nothing of planner/account.py.
+QUEUES = {
+    "r_l01": (370, 3, 734, 10, None), "r_l02": (410, 7, 799, 11, None), "r_w02": (180, 8, 360, 10, 22),
+    "r_w07": (277, 6, 554, 10, 0), "r_w09": (291, 2, 477, 10, 106), "r_w10": (274, 1, 455, 10, 259),
+    "r_w11": (82, 5, 152, 10, 33), "r_w12": (78, 2, 123, 9, 34), "r_w13": (468, 0, 813, 8, 643),
+    "r_w14": (156, 2, 312, 12, 24), "r_w15": (31, 4, 62, 9, 13), "r_w17": (116, 1, 217, 8, 97),
+    "r_w18": (242, 7, 454, 11, 63), "r_w19": (181, 8, 362, 11, 42), "r_w20": (283, 4, 488, 8, 78),
+    "r_w21": (396, 1, 656, 10, 322), "r_w22": (24, 7, 48, 9, 0), "r_w24": (55, 1, 110, 11, 22)}
 
 
 def test_every_pinned_case_is_read():
@@ -74,29 +84,53 @@ def test_a_bay_is_blocked_from_fit_to_move_until_the_ambulances_open():
     assert {r: row.wanted for r, row in rows.items() if row.wanted} == {"doctor": 15 * 60}
 
 
-@pytest.mark.parametrize("case", ["01_110", "r_delay", *LOCKED])
-def test_a_longer_window_holds_the_ending(case):
-    """After a run has drained everything is free; after it has locked, what is held stays held and who waits, waits."""
-    _, record, have = played(case)
-    short, long, ending = reading(case), read(record, have, record["until"] + 60), record["state"]["held"]
-    assert (short.status == "locked") == (case in LOCKED) == bool(record["state"]["waiting"])
-    for r, row in long.rows.items():
-        more = Counter(free=60 * have[r])
-        for state, units in ending[r].values():
-            more.update({state: 60 * units, "free": -60 * units})
-        assert {s: row.states[s] - short.rows[r].states[s] for s in STATES} == {s: more[s] for s in STATES}, r
-    assert sum(w.end - w.start for w in long.waits) - sum(w.end - w.start for w in short.waits) \
-        == 60 * len(record["state"]["waiting"])
+@pytest.mark.parametrize("until", [100, 480, 500])
+def test_a_run_cut_short_is_read_to_the_minute_it_is_cut_at_and_no_further(until):
+    record, have = cut("01_110", until)
+    r = read(record, have)
+    assert r.status == "pending" and r.end == until and r.exceeded is None
+    assert all(sum(row.states.values()) == have[q] * until for q, row in r.rows.items())
+    assert max(x.end for x in (*r.waits, *r.holdings)) == until
 
 
-def test_a_window_neither_cuts_a_run_short_nor_guesses_how_one_went_on():
-    _, record, have = played("01_110")
-    with pytest.raises(Unbalanced, match="before the run does"):
-        read(record, have, record["until"] - 1)
-    record, have = cut("01_110", 500)
-    assert read(record, have).status == "pending"
-    with pytest.raises(Unbalanced, match="still going"):
-        read(record, have, 501)
+@pytest.mark.parametrize("case", PINNED)
+def test_capacity_was_exceeded_where_more_waited_at_the_last_arrival_than_halfway_to_it(case):
+    """Of the cases with ten casualties or more, all sixteen that drained."""
+    r = reading(case)
+    assert (len(r.priority) >= 10) == (case in QUEUES) and (r.status == "locked") == (case in LOCKED)
+    if case in QUEUES:
+        half, before, last, then, since = QUEUES[case]
+        assert r.queue == [(half, before), (last, then)] and r.exceeded == since
+    else:
+        assert r.exceeded is None
+
+
+@pytest.mark.parametrize("seed", range(1, 13))
+def test_a_drawn_list_is_judged_as_a_count_a_minute_at_a_time_judges_it(seed):
+    """Twelve lists of some twelve casualties, on which one bay keeps up for some and not for others."""
+    people = drawn(seed, 4, 3)
+    r, minutes = facing(*people).reading, [c["arrives_min"] for c in people]
+    count, half, last = queued(r.record), (min(minutes) + max(minutes)) // 2, max(minutes)
+    assert r.queue == [(half, count[half]), (last, count[last])]
+    idle = [minute + 1 for minute in range(last) if not count[minute]]  # the end of each minute in which nobody waited
+    grew = len(people) >= 10 and count[last] > count[half]
+    assert r.exceeded == (max(idle, default=0) if grew else None)
+
+
+def test_twelve_drawn_lists_hold_runs_that_were_exceeded_and_runs_of_ten_or_more_that_were_not():
+    found = [(r.exceeded is None, len(r.priority) >= 10)
+             for r in (facing(*drawn(seed, 4, 3)).reading for seed in range(1, 13))]
+    assert {*found} >= {(True, True), (False, True)}
+
+
+@pytest.mark.parametrize("minutes, queue, since", [
+    (range(10), [(4, 4), (9, 9)], 1), (range(9), [(4, 4), (8, 8)], None),  # ten, and nine, which are too few
+    ([*[0] * 9, 400], [(200, 8), (400, 8)], None), ([*[0] * 9, 1100], [(550, 7), (1100, 6)], None),  # as many, or fewer
+    ([30] * 10, [(30, 9), (30, 9)], None),  # all in one minute, which is the first, the last and the one halfway
+    ([*range(0, 9000, 1000), 8010], [(4005, 0), (8010, 1)], 8010)])  # none ever waits but the last to arrive
+def test_the_edges_of_what_is_judged(minutes, queue, since):
+    r = arriving(*minutes).reading
+    assert r.status == "drained" and r.queue == queue and r.exceeded == since
 
 
 def event(record: dict, name: str, who: str = "") -> dict:
@@ -157,7 +191,8 @@ def test_a_wait_for_what_is_free_is_refused():
               dict(t=0, event="barrier", line=asked, missing=[]),
               dict(t=10, event="operate", who="A", changes=[["table", "working", 1]], join="", take=asked),
               dict(t=20, event="table_ready", who="A", changes=[["table", "free", 0]], join="", take="")]
-    record = dict(until=20, events=events, state=dict(status="drained", held={"table": {}}, waiting=[]))
+    record = dict(input=played("01_110")[0], until=20, events=events,
+                  state=dict(status="drained", held={"table": {}}, waiting=[]))
     with pytest.raises(Unbalanced, match="does not say truly"):
         read(record, {"table": 1})
     events[1]["missing"], events[2]["t"] = [["table", 1, 0, []]], 0  # asked for and given in one minute: nothing waits

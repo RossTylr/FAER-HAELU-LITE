@@ -3,6 +3,56 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## A5
+
+Round 2, fresh skeptic, on the revised build: **VERDICT: REVISE**. F1 STANDS: there is no second revision. It is the first
+work given to A6, which edits the same file. The reviewer played 2,769 random pairs of small designs: "Nobody waited", the
+counts of those who had left, the number still waiting, and the first two facts never contradicted the raw events.
+- (stands) F1: ORDER, record truth (round 1's F1, still open in one place) — `planner/compare.py:141` to `:149` (`alike`),
+  printed by `planner/pages/compare.py:103` — Compare says that a resource "did the same in every design" when one design
+  ends with it blocked and the other with it free, if it came to stand so in the last minute, for a block of no length is
+  not looked at. — 01_110 with its B four times (two at minute 0, two at 240), two tables and teams, four bays, one nurse
+  beside three: "surgical team and ventilator" are left out as alike, while the first fact on the page says that the team is
+  blocked still in the first design, 2 units, and in the second 0. Only the ventilator is alike. 8 of the 2,769 pairs.
+- U1: MUTATE — Unknown — the reviewer had no time to undo the pieces the revision added. The builder had: ten, one at a time,
+  and a test failed for each (`scratch/A5/undo_round2.txt`, not kept).
+- U2: Unknown — two oddly named laydowns that both play, on Compare in a real browser, were not seen. Read with one odd name
+  of each sort, and Compare's status box and chart, were seen at 390 pixels, and nothing in them was untrue.
+- U3: older — on Compare at 390 pixels, "still waiting, from minute 2,834" runs 8 pixels past the chart's left edge, over the
+  casualty's name. — 01_110 with two bays, a list drawn with seed 3, 12 a day for 2 days.
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. F1 to F3 are fixed, each held by a test. The reviewer played 354 runs of ten or
+more casualties and judged each by R26 from the raw events: the app gave the same verdict, and the same minute, in every one.
+U3 to U6 are given to A6, a test to each, and U7 to A7.
+- (fixed) F1: LOCK — `planner/compare.py:181` to `:192` — Compare told a design that locks in the minute its first waits begin
+  as no different, in what its waits were short of, from one in which nobody waits. — 01_110's B twice at minute 0, with two
+  tables, teams and bays, and one nurse beside two: "The casualty-minutes waited short of each resource are the same in
+  every design", every figure being nought, while the red box says two still wait.
+- (fixed) F2: R29 — `planner/compare.py:85` — the first row of "Where the time went" gave a length, and a difference in
+  length, to a run that was cut short. — 01_110 beside a copy with its ambulances ready from minute 1,000,000,001: 1,440, 390
+  and -1,050.
+- (fixed) F3: R26 — `planner/pages/read.py:60` to `:66` — the chain under "Why was it held up?" gave figures from after the
+  exceeded minute with no label. — r_w14, exceeded from minute 24: the stretch from 207 to 4,196.
+- U1: For the owner: R26 — whether a run that locks is also judged. r_l01 (3 waiting at minute 370, 10 at 734) and r_l02 (7 at
+  410, 11 at 799) meet the test and lock; the page says only that they locked.
+- U2: For the owner: R26 — which midpoint is meant. Built as the minute halfway between the first arrival and the last; on
+  r_w14 only 3 of 12 had arrived by then (minute 156). At the arrival of the middle casualty the verdict is different in 11 of
+  354 runs. — 01_110's laydown against its own kinds, seed 22, 12 a day for one day: 8 waiting at the last arrival (1,355) and 8
+  at minute 705, so not exceeded; at minute 320, the sixth arrival, 5 were waiting.
+- U3: For the owner: MUTATE — `planner/account.py:290`, `!= "drained"` made `== "locked"`, so that a run cut short is judged; all
+  1,870 planner tests pass. — A run of ten or more read to its end, and the same run cut after its last arrival.
+- U4: For the owner: MUTATE — `planner/compare.py:132`, "free but wanted" left out as well as "free" when deciding which lanes
+  did the same; all pass. — Two designs that hold a thing alike and have it free but wanted for different minutes.
+- U5: For the owner: MUTATE — `planner/charts.py:261`, `marked()` given the axis's end and not the run's own; all pass. — Two
+  runs of different length, the shorter with a pool of more than eight units.
+- U6: For the owner: MUTATE — `planner/pages/shared.py:50`, the lines under the status of a design that did not lock dropped,
+  so that Compare no longer says "too short to judge" or gives the two counts; all pass. — Compare's box for a design that
+  drained, with and without them.
+- U7: older — `planner/pages/read.py:84` — "What waiting casualties were short of" is 340 pixels wide, and on r_w14 its figures
+  need 351, so the last digit of each is cut through.
+- U8: older — `planner/charts.py:207` — the hover on a wait still open in a run that was cut short says "still so at the end".
+- U9: Unknown — both pages at a phone's width, and odd names in a real browser, were not reached.
+
 ## A4
 
 Round 2, fresh skeptic, on the revised build: **VERDICT: REVISE**, for one narrow labelling fault; no figure it checked was

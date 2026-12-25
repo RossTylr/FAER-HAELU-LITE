@@ -6,11 +6,13 @@ import re
 import pytest
 
 from planner import run, words
-from planner.account import read
+from planner.account import Reading, read
 from planner.chain import Teller
-from planner.facts import assumptions, facts, status
-from planner.tests.support import (LOCKED, PINNED, PLAYED, by_hand, cut, locked_at_once, played, reading, stretches,
-                                   teller)
+from planner.facts import assumptions, facts, growing, lined, status
+from planner.tests.support import (LOCKED, PINNED, PLAYED, arriving, by_hand, cut, drawn, facing, locked_at_once,
+                                   played, reading, stretches, teller)
+from planner.tests.test_account import QUEUES
+from planner.words import number
 
 
 def said(case: str) -> str:
@@ -27,7 +29,9 @@ def test_the_opening_case_in_four_sentences():
         "table (60).",
         "Most staff drawn at once: nurse 1 of 1 present and doctor 0.5 of 1 present. No casualty waited for staff."]
     assert status(reading("01_110"), teller("01_110")) == (
-        "Run complete at minute 1,440. 3 of 3 casualties have left, and nobody was waiting at the end.", [])
+        "Run complete at minute 1,440. 3 of 3 casualties have left, and nobody was waiting at the end.",
+        ["The last casualty arrived at minute 60. A list of fewer than 10 casualties is too short to judge capacity "
+         "by."])
 
 
 @pytest.mark.parametrize("case", PLAYED)
@@ -80,8 +84,8 @@ def test_a_run_that_locks_in_the_minute_its_waits_begin_says_who_waits_and_what_
     for none in ("Nobody waited", "Nothing stood blocked", "Nothing stood free", "No casualty waited for staff"):
         assert none not in " ".join((held, stood, staff)), none
     assert held.endswith("2 casualties began to wait in the run's last minute, short of nurse, and wait still.")
-    assert stood == ("Blocked from the run's last minute: itu bay, the casualty there being short of nurse. Free but "
-                     "wanted from the run's last minute: ambulance, for want of nurse.")
+    assert stood == ("Blocked most: itu bay, from the run's last minute, for want of nurse. Free but wanted most: "
+                     "ambulance, from the run's last minute, for want of nurse.")
     assert "2 casualties wait for nurse from the run's last minute: as the engine stands, staff can" in staff
 
 
@@ -101,9 +105,9 @@ def test_a_facility_with_none_of_a_resource_is_not_said_to_have_drawn_it():
     assert played("r_w05")[2]["vent"] == 0 and "ventilator" not in said("r_w05")
 
 
-def test_resources_blocked_together_are_named_together_and_staff_that_held_a_casualty_back_are_named():
-    assert "Blocked most: table and surgical team, 172 unit-minutes each, the casualty there being short of " \
-           "nurse (172)." in said("r_w05")
+def test_resources_blocked_together_are_each_named_and_staff_that_held_a_casualty_back_are_named():
+    assert "Blocked most: table, 172 unit-minutes, for want of nurse (172); surgical team, 172 unit-minutes, for " \
+           "want of nurse (172)." in said("r_w05")
     assert "Casualties waited 172 casualty-minutes short of nurse: as the engine stands, staff can still hold a " \
            "casualty back." in said("r_w05")
 
@@ -122,19 +126,62 @@ def test_a_lock_is_told_in_full_and_the_most_needed_first():
 
 
 @pytest.mark.parametrize("case", PINNED)
-def test_a_run_is_said_to_be_locked_when_it_is_and_every_casualty_left_waiting_is_named(case):
-    head, lines = status(reading(case), teller(case))
+def test_every_run_is_told_by_the_one_status_that_fits_and_a_locked_one_names_all_who_wait(case):
+    """Locked; capacity exceeded, for the cases and from the minutes that the events alone give; or complete."""
+    r, (head, lines) = reading(case), status(reading(case), teller(case))
+    half, before, last, then, since = QUEUES.get(case, (None, None, max(r.queue)[0], None, None))
     waiting = {who for _, _, who in played(case)[1]["state"]["waiting"]}
-    assert head.startswith("Locked at minute" if case in LOCKED else "Run complete at minute")
     assert {line.partition(" ")[0] for line in lines if "has waited since" in line} == waiting
+    left = f"{len(r.priority)} of {len(r.priority)} casualties have left, and nobody was waiting at the end."
+    if case in LOCKED:
+        assert head.startswith(f"Locked at minute {number(r.end)}. Nothing further is due")
+        assert not re.search("arriv|exceeded|grows|too short", " ".join([head, *lines]))  # and is not judged
+    elif since is not None:
+        assert head == f"Capacity exceeded from minute {since}. The run went on to minute {number(r.end)}. {left}"
+        assert lines == [f"Casualties waiting: {then} at minute {last}, when the last one arrived, and {before} at "
+                         f"minute {half}, halfway through the arrivals.",
+                         f"Figures after minute {since} are those of a queue that only grows."]
+    else:
+        assert head.startswith(f"Run complete at minute {number(r.end)}. ")
+        assert lines == [f"The last casualty arrived at minute {number(last)}. A list of fewer than 10 casualties is "
+                         "too short to judge capacity by."]
 
 
-def test_a_run_cut_short_is_not_said_to_have_ended():
-    record, have = cut("01_110", 100)
+def test_a_long_enough_list_that_a_facility_kept_up_with_is_told_with_the_figures_it_is_judged_by():
+    t = facing(*drawn(3, 4, 3), case="s0_110_two_bays")
+    assert status(t.reading, t) == (
+        "Run complete at minute 4,642. 12 of 12 casualties have left, and nobody was waiting at the end.",
+        ["Casualties waiting: 0 at minute 4,132, when the last one arrived, and 2 at minute 2,132, halfway through the "
+         "arrivals."])
+    assert growing(t.reading) == growing(t.reading, "two") == lined(t.reading) == ""
+    one = facing(*drawn(3, 4, 3))  # the same list, and one bay fewer
+    head, _ = status(one.reading, one)
+    assert head.startswith("Capacity exceeded from minute 1,245. The run went on to minute 5,593.")
+
+
+def test_ten_casualties_are_judged_and_nine_are_too_few():
+    nine, ten = (status(t.reading, t) for t in (arriving(*range(9)), arriving(*range(10))))
+    assert nine[0].startswith("Run complete") and "too short to judge capacity by" in nine[1][0]
+    assert ten[0].startswith("Capacity exceeded from minute 1.") and "too short" not in " ".join(ten[1])
+
+
+@pytest.mark.parametrize("case, until", [("01_110", 100), ("r_w02", 400), ("r_w02", 4000)])
+def test_a_run_cut_short_is_not_said_to_have_ended_and_is_not_judged(case, until):
+    """r_w02 is exceeded when it is read to its end. Cut at 400, or at 4,000, it is still going, and that is told."""
+    record, have = cut(case, until)
     r = read(record, have)
-    head, _ = status(r, Teller(r, teller("01_110").names))
-    assert head.startswith("Read to minute 100 with the run still going, and 2 casualties waiting then.")
-    assert "read to minute 100 with the run still going" in facts(r, teller("01_110").names)[0]
+    head, lines = status(r, Teller(r, teller(case).names))
+    assert head.startswith(f"Read to minute {number(until)} with the run still going, and ") and lines == []
+    assert f"read to minute {number(until)} with the run still going" in facts(r, teller(case).names)[0]
+
+
+def test_the_figures_of_an_exceeded_run_are_labelled_by_its_name_and_in_a_chart_with_what_its_line_is():
+    for case, since in (("r_w02", 22), ("r_w07", 0)):  # in the second somebody waits from the first minute on
+        r, label = reading(case), f"after minute {since} are those of a queue that only grows."
+        assert growing(r) == f"Figures {label}" and growing(r, "Pod 3") == f"Figures of Pod 3 {label}"
+        assert lined(r) == f"Upright dashed line: capacity exceeded from minute {since}. Figures {label}"
+    for case in ("01_110", "l1_two_bays_one_nurse", "r_l01"):
+        assert growing(reading(case)) == growing(reading(case), "x") == lined(reading(case)) == ""
 
 
 def test_what_nobody_stated_is_said_to_be_assumed():
@@ -194,10 +241,28 @@ def test_a_name_is_shown_as_it_is_written_whatever_marks_it_holds():
         assert sign not in shown and shown.replace("\u2060", "") == f"a {sign} 1"
 
 
-# what the app may not say: a verdict, a word of advice, or a word about how a patient fares
+# what the app may not say: a verdict, a word of advice, or a word about how a patient fares. Ruling R26 gives two of
+# these words back, each in one phrase, for a run whose capacity was exceeded and for no other
 NEVER = re.compile(r"\b(should|ought|must|only|enough|too (few|many|much)|better|worse|best|worst|optimal|ideal|"
                    r"recommend\w*|suggest\w*|improv\w*|surviv\w*|deteriorat\w*|mortality|die[sd]?|harm\w*|target\w*|"
                    r"breach\w*|exceeded)\b", re.I)
+
+
+def never(text: str, *of: Reading) -> re.Match | None:
+    """The first word in a text that the app may not say, once the ruling's phrases are taken out, whole and with the
+    minute, for each of these runs whose capacity was exceeded."""
+    for r in of:
+        if r.exceeded is not None:
+            text = re.sub(f"[Cc]apacity exceeded from minute {number(r.exceeded)}[.]", "", text)
+            text = re.sub(f"after minute {number(r.exceeded)} are those of a queue that only grows[.]", "", text)
+    return NEVER.search(text)
+
+
+def test_the_ruling_s_phrases_are_allowed_whole_and_of_an_exceeded_run_alone():
+    r = reading("r_w02")
+    said = "Capacity exceeded from minute 22. Figures after minute 22 are those of a queue that only"
+    assert not never(f"{said} grows.", r) and never(f"{said} grows.") and never(f"{said} grows.", reading("01_110"))
+    assert never(f"{said} shrinks.", r) and never(said.replace("22", "23"), r) and never("Capacity was exceeded.", r)
 
 
 @pytest.mark.parametrize("case", PINNED)
@@ -205,6 +270,6 @@ def test_no_sentence_of_any_case_gives_advice_a_verdict_or_an_outcome(case):
     r, t = reading(case), teller(case)
     head, lines = status(r, t)
     links = [link for s in stretches(case).values() for link in t.chain(s)[0]]
-    everything = [head, *lines, *facts(r, t.names), *assumptions(r, t.names, {}, run.ENGINE),
+    everything = [head, *lines, growing(r), lined(r), *facts(r, t.names), *assumptions(r, t.names, {}, run.ENGINE),
                   *map(t.label, stretches(case).values()), *(x for link in links for x in (link.head, *link.lines))]
-    assert not [x for x in everything if NEVER.search(x)]
+    assert not [x for x in everything if never(x, r)]

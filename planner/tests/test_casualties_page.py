@@ -361,7 +361,7 @@ def test_a_drawn_list_is_saved_and_opened_again_with_no_generator(streams, monke
     fresh = app("casualties")
     fresh.selectbox(key="casualties/file").set_value("Day-one.toml").run()
     quiet(fresh.button(key="casualties/open it").click().run())
-    assert in_hand(fresh) == in_hand(at) and not go(fresh, "read").warning
+    assert in_hand(fresh) == in_hand(at) and len(go(fresh, "read").table) == 3  # and it is played
 
 
 @pytest.mark.parametrize("figures, why", [
