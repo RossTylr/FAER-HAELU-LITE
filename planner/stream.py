@@ -26,7 +26,7 @@ from planner.catalogue import BIGGEST
 from planner.words import count, number, written as wrote
 
 DAY = 24 * 60
-MOST = 200  # the most casualties a draw may ask for: the pages draw a mark or a row to each
+MOST = 300  # the most casualties a draw may ask for: the pages are read, and quick, for so many and no more tried
 PRIORITIES = ("T1", "T2", "T3")
 SELF = ("id", "arrives_min", "priority")  # what a draw makes of each casualty, and so no part of its kind
 # The numbers a draw is asked for, beside its kinds: what each is called, and the least it may be
@@ -163,8 +163,8 @@ def faults(spec: dict, called: Callable[[str], str] = str) -> list[str]:
     out = [f"{what}: {why}" for what, least, n in asked if (why := amiss(n, least))]
     if not out and spec["per_day"] * spec["days"] > MOST:
         out.append(f"You wrote {wrote(spec['per_day'])} casualties a day and {wrote(spec['days'])} for the days. That is "
-                   f"{number(spec['per_day'] * spec['days'])} casualties, and a draw asks for {MOST} at the most: the "
-                   "pages draw a mark or a row to each.")
+                   f"{number(spec['per_day'] * spec['days'])} casualties, and a draw asks for {MOST} at the most: "
+                   "for more than that the pages have not been tried.")
     if not any(spec["priority"].values()):
         out.append("The mix by priority: every weight is 0, so no priority can be drawn.")
     if not spec["kind"]:

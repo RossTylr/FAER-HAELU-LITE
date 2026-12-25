@@ -6,7 +6,7 @@ from engine.contract import digest
 from engine.readback import inspect
 import pytest
 
-from planner.account import STATES, Holding, Reading, Unbalanced, account, read, runs
+from planner.account import STATES, Holding, Reading, Unbalanced, account, read, runs, shares
 from planner.tests.support import LOCKED, PINNED, arriving, by_hand, cut, drawn, facing, played, queued, reading
 
 # Ruling R26. For each case of ten casualties or more: the minute halfway from the first arrival to the last and how
@@ -224,3 +224,43 @@ def test_runs_join_what_does_not_change_and_keep_nothing_empty_but_the_last():
     steps = [(0, 10, {"a": 1}), (10, 20, {"a": 1, "b": 1}), (20, 20, {"a": 2, "b": 1})]
     assert runs(steps) == [("a", 1, 0, 20), ("b", 1, 10, 20), ("a", 2, 20, 20)]
     assert runs([(0, 5, {"a": 1}), (5, 5, {"a": 2}), (5, 9, {"a": 1})]) == [("a", 1, 0, 5), ("a", 1, 5, 9)]
+
+
+def cut_up(r: Reading, length: int, start: int, end: int) -> None:
+    """The shares of some minutes of a run, held to its waits, its intervals and what the facility has."""
+    found = shares(r, length, start, end)
+    assert [one.start for one in found] == [*range(start, end, length)] and [one.end for one in found] == [
+        *(one.start for one in found[1:]), end]
+    for one in found:
+        minutes = range(one.start, one.end)
+        for q, have in r.have.items():
+            assert sum(one.minutes[q][state] for state in STATES) == have * len(minutes)
+            assert 0 <= one.minutes[q]["wanted"] <= one.minutes[q]["free"]
+        for p in {*r.priority.values()}:
+            theirs = [w for w in r.waits if r.priority[w.who] == p]
+            assert one.waited[p] == sum(max(0, min(w.end, one.end) - max(w.start, one.start)) for w in theirs)
+            at = [one.start, *(w.start for w in theirs if w.start in minutes or w.start == one.end == r.end)]
+            assert one.most[p] == max(sum(w.start <= t < w.end or w.open and t == w.end for w in theirs) for t in at)
+
+
+@pytest.mark.parametrize("case", PINNED)
+def test_a_run_cut_into_intervals_loses_nothing(case):
+    """However long they are: over them the states of each resource sum to the account's own row, and in each to what the
+    facility has times its length; and the waits are the waits. The same holds of some minutes of the run alone."""
+    r = reading(case)
+    for length in (50, 60, r.end):
+        found = shares(r, length)
+        cut_up(r, length, 0, r.end)
+        for q, row in r.rows.items():
+            assert {state: sum(one.minutes[q][state] for one in found) for state in STATES} == row.states
+            assert sum(one.minutes[q]["wanted"] for one in found) == row.wanted
+    cut_up(r, 35, r.end // 3, 2 * r.end // 3)
+
+
+def test_a_day_s_stream_cut_into_intervals_loses_nothing_and_counts_those_who_begin_to_wait_as_it_locks():
+    raw = facing(*drawn(1, 25, 2), case="l1_two_bays_one_nurse")
+    r = raw.reading
+    assert r.status == "locked" and len(r.waits) > 40
+    cut_up(r, 30, 0, r.end)
+    cut_up(r, r.end, 0, r.end)
+    assert shares(r, 30)[-1].most.total() >= len(r.record["state"]["waiting"])

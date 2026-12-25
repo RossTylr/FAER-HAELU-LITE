@@ -12,7 +12,7 @@ import pytest
 from planner import account, charts, compare, design, run, store, words
 from planner.account import STATES
 from planner.compare import Line, Side
-from planner.tests.support import PLAYED, drawn, facing, locked_at_once
+from planner.tests.support import PLAYED, drawn, facing, locked_at_once, told
 from planner.tests.test_facts import never
 from planner.words import WANTED
 
@@ -21,11 +21,16 @@ NEVER_HERE = re.compile(r"\b(fix\w*|bottleneck\w*|efficien\w*|under-used|needed|
                         r"faster|slower|gain\w*|lost|loses)\b", re.I)
 
 
+def named(name: str, raw: dict) -> Side:
+    """A design that goes by this name, played and read."""
+    t = told(raw)
+    return Side(name, t.reading, t.names)
+
+
 @cache
-def side(case: str, casualties: str = ONE) -> tuple[str, dict, dict[str, int], words.Names]:
+def side(case: str, casualties: str = ONE) -> Side:
     """One case's facility played against one case's casualties."""
-    raw = run.world(case, run.load(case)["facility"], casualties, run.load(casualties)["casualty"])
-    return case, run.play(raw), run.capacities(raw), words.names(run.pools(), raw["facility"])
+    return named(case, run.world(case, run.load(case)["facility"], casualties, run.load(casualties)["casualty"]))
 
 
 def beside(*cases: str) -> list[Side]:
@@ -35,14 +40,14 @@ def beside(*cases: str) -> list[Side]:
 def against(people: list[dict], *cases: str) -> list[Side]:
     """Some cases' facilities, each played against these casualties."""
     found = {case: facing(*people, case=case) for case in cases}
-    return compare.beside([(case, t.reading.record, t.reading.have, t.names) for case, t in found.items()])
+    return compare.beside([Side(case, t.reading, t.names) for case, t in found.items()])
 
 
-def cut_short(ready: int) -> tuple[str, dict, dict[str, int], words.Names]:
+def cut_short(ready: int) -> Side:
     """The opening case with ambulances that open at a minute the engine never plays to, or plays last of all."""
     raw = deepcopy(run.load(ONE))
     raw["facility"]["platform"][0]["ready_min"] = ready
-    return "mine", run.play(raw), run.capacities(raw), words.names(run.pools(), raw["facility"])
+    return named("mine", raw)
 
 
 def figures(lines: list[Line]) -> dict[tuple[str, str], tuple]:
@@ -82,7 +87,8 @@ def test_what_is_told_of_a_design_is_what_its_own_record_says_whatever_stands_be
     """Ruling R29, over every pair of the cases' facilities, and over three: the end, the rows, the waits and the
     holdings are those of the record read alone. Each account sums to what the design has times its own length."""
     every = [*pairs(), (ONE, TWO, LOCKS), (LOCKS, ONE, TWO)]
-    alone = {case: account.read(*side(case)[1:3]) for case in {case for cases in every for case in cases}}
+    alone = {case: account.read(run.play(side(case).reading.record["input"]), side(case).reading.have)
+             for case in {case for cases in every for case in cases}}
     assert len({r.end for r in alone.values()}) > 20 and {r.status for r in alone.values()} == {"drained", "locked"}
     for cases in every:
         for s in beside(*cases):
@@ -123,8 +129,7 @@ def test_a_thing_that_did_the_same_is_left_out_only_where_each_design_has_as_man
     """Three ambulances do what two did, and the third stands free throughout: how many there are is a difference."""
     raw = deepcopy(run.load(ONE))
     raw["facility"]["platform"][0]["count"] = 3
-    more = "more", run.play(raw), run.capacities(raw), words.names(run.pools(), raw["facility"])
-    assert compare.alike(compare.beside([side(ONE), more])) == ["table", "team", "bay", "vent"]
+    assert compare.alike(compare.beside([side(ONE), named("more", raw)])) == ["table", "team", "bay", "vent"]
 
 
 def test_what_did_as_much_for_other_casualties_or_differs_in_the_third_design_alone_is_not_left_out():
@@ -135,13 +140,12 @@ def test_what_did_as_much_for_other_casualties_or_differs_in_the_third_design_al
     assert compare.alike(beside(ONE, ONE, LOCKS)) == ["vent"]
 
 
-def variant(name: str, people: list[dict], changes: dict[tuple, object]) -> tuple[str, dict, dict[str, int], words.Names]:
+def variant(name: str, people: list[dict], changes: dict[tuple, object]) -> Side:
     """The opening case's facility with some of its figures changed, played against these casualties."""
     facility = run.load(ONE)["facility"]
     for path, value in changes.items():
         facility = design.put(facility, path, value)
-    raw = run.world(name, facility, "x", people)
-    return name, run.play(raw), run.capacities(raw), words.names(run.pools(), facility)
+    return named(name, run.world(name, facility, "x", people))
 
 
 THEATRES = {("module", 0, "places"): 2, ("module", 0, "staff", "surgical_team"): 2}
@@ -180,11 +184,8 @@ def plenty(**bay) -> list[Side]:
     ample = raw["facility"] | {"module": [theatre | {"places": 4, "staff": {"surgical_team": 4}},
                                           unit | {"places": 4, "staff": {"nurse": 4, "doctor": 4}} | bay],
                                "platform": [raw["facility"]["platform"][0] | {"count": 4}]}
-    played = []
-    for name, facility in (("ample", ample), (ONE, raw["facility"])):
-        one = run.world(name, facility, ONE, people)
-        played.append((name, run.play(one), run.capacities(one), words.names(run.pools(), facility)))
-    return compare.beside(played)
+    return compare.beside([named(name, run.world(name, facility, ONE, people))
+                           for name, facility in (("ample", ample), (ONE, raw["facility"]))])
 
 
 def test_nobody_waited_is_said_only_if_it_is_so_of_every_design():
@@ -230,12 +231,12 @@ def test_the_facts_of_a_design_beside_itself_say_that_nothing_differs():
 
 
 def test_a_place_goes_by_the_planner_s_own_name_and_by_both_if_two_designs_name_it_apart():
-    one, (_, record, have, _) = side(ONE), side(TWO)
+    one, two = side(ONE), side(TWO).reading
     facility = run.load(TWO)["facility"]
     facility["module"][1]["name"] = "ICU Pod"
-    sides = compare.beside([one, ("two", record, have, words.names(run.pools(), facility))])
+    sides = compare.beside([one, Side("two", two, words.names(run.pools(), facility))])
     assert "short of itu bay or ICU Pod (bay): 1,320 in 01_110 and 300 in two." in compare.facts(sides)[1]
-    alone = compare.beside([("one", record, have, words.names(run.pools(), facility)), one])
+    alone = compare.beside([Side("one", two, words.names(run.pools(), facility)), one])
     assert compare.called(alone, "bay") == "ICU Pod or itu bay (bay)"
 
 
@@ -289,6 +290,18 @@ def test_two_designs_that_swap_the_names_of_two_things_have_them_told_apart_by_w
     assert ("south or north (platform), vehicles", ["1", "2"]) in apart
 
 
+def test_what_each_of_two_things_is_is_said_once_where_one_design_calls_them_alike():
+    """The bay is called Pod in both designs, and in the second the platform too."""
+    people = run.load(ONE)["casualty"]
+    sides = compare.beside([variant(name, people, {("module", 1, "name"): "Pod", ("platform", 0, "name"): van,
+                                                   ("module", 1, "places"): n})
+                            for n, (name, van) in enumerate((("first", "Truck"), ("second", "Pod")), 1)])
+    assert [compare.called(sides, r) for r in ("bay", "vehicle")] == ["Pod (bay)", "Truck or Pod (vehicle)"]
+    assert "Casualty-minutes waited short of Pod (bay): 1,320 in first" in compare.facts(sides)[1]
+    assert words.together({"bay": ["Pod (bay)"] * 2, "vehicle": ["Truck"] * 2}, {}) == {
+        "bay": "Pod (bay)", "vehicle": "Truck"}  # as the planner wrote it, where they agree
+
+
 def test_what_a_facility_a_place_or_a_platform_is_called_is_no_figure_that_differs():
     one = run.load(ONE)["facility"]
     place = one | {"module": [one["module"][0], one["module"][1] | {"name": "High care"}]}
@@ -298,9 +311,8 @@ def test_what_a_facility_a_place_or_a_platform_is_called_is_no_figure_that_diffe
 
 
 def test_two_resources_that_would_go_by_the_same_names_are_told_apart():
-    _, record, have, _ = side(ONE)
     called = [words.Names(dict(bay=bay, vehicle="a or b"), {}) for bay in ("a", "b")]
-    sides = compare.beside([(name, record, have, names) for name, names in zip("xy", called)])
+    sides = compare.beside([Side(name, side(ONE).reading, names) for name, names in zip("xy", called)])
     assert [compare.called(sides, r) for r in ("bay", "vehicle", "vent")] == [
         "a or b (bay)", "a or b (vehicle)", "vent"]
 
@@ -356,13 +368,14 @@ def test_each_design_is_drawn_to_its_own_last_minute_with_a_line_there_and_nothi
     assert heads(fig) == " ".join(f"{s.name}: {s.stop}" for s in sides)
 
 
-@pytest.mark.parametrize("cases, people, anchor", [((LOCKS, ONE), ONE, "right"), (("r_l02", "r_w21"), "r_w14", "left")])
+@pytest.mark.parametrize("cases, people, anchor", [
+    ((LOCKS, ONE), ONE, "right"), ((LOCKS, "r_w21"), ONE, "left"), (("r_l02", "r_w21"), "r_w14", "left")])
 def test_the_words_for_a_wait_that_begins_as_the_run_locks_never_hide_whose_it_is(cases, people, anchor):
-    """They end at the run's last minute; or begin there if that is early on the axis, 312 of 6,870 minutes: before it
-    they would lie over the casualty's name at the side."""
+    """They end at the run's last minute; or begin there if that is in the first half of the axis, at 780 minutes of
+    2,220 or 312 of 6,870: before it they would lie over the casualty's name at the side."""
     sides = against(run.load(people)["casualty"], *cases)
     fig = charts.beside([(s.name, s.stop, s.reading, s.names) for s in sides], ["bay"], "x")
-    late = [a for a in fig.layout.annotations if a.text.startswith("still waiting, from minute")]
+    late = [a for a in fig.layout.annotations if a.text.startswith("still waiting,<br>from minute")]
     assert late and {(a.x, a.xanchor) for a in late} == {(sides[0].reading.end, anchor)}
 
 
@@ -394,13 +407,42 @@ def test_a_design_whose_capacity_was_exceeded_has_its_own_line_and_words_and_the
 
 def test_a_wait_is_labelled_by_the_room_it_has_on_the_axis_and_not_in_its_own_run():
     """C's 420 minutes are over a quarter of 01_110's run, and too few of the 5,593 beside it for the longer words."""
-    long, one = facing(*drawn(3, 4, 3)).reading, side(ONE)
-    reading = account.read(*one[1:3])
-    fig = charts.beside([(ONE, "", reading, one[3]), ("long", "", long, one[3])], ["bay"], "x")
+    long, (reading, names) = facing(*drawn(3, 4, 3)).reading, (side(ONE).reading, side(ONE).names)
+    fig = charts.beside([(ONE, "", reading, names), ("long", "", long, names)], ["bay"], "x")
     waits = next(trace for trace in fig.data if trace.name == "waiting")
     assert {*waits.text[:2]} == {"900 min", "420 min"}
-    assert {*next(t for t in charts.lanes(reading, one[3], "").data if t.name == "waiting").text} == {
+    assert {*next(t for t in charts.lanes(reading, names, "").data if t.name == "waiting").text} == {
         "surgery: 900 min", "surgery: 420 min"}
+
+
+def test_if_one_run_is_too_full_to_be_drawn_as_it_is_all_are_drawn_by_shares_of_one_length_to_their_own_ends():
+    """Two days of casualties: with eight of everything too few wait to matter, and with one of each many do."""
+    raw, people = run.load(ONE), drawn(1, 12, 2)
+    theatre, unit = raw["facility"]["module"]
+    ample = raw["facility"] | {"module": [theatre | {"places": 8, "staff": {"surgical_team": 8}},
+                                          unit | {"places": 8, "ventilators": 8, "staff": {"nurse": 8, "doctor": 8}}],
+                               "platform": [raw["facility"]["platform"][0] | {"count": 8}]}
+    sides = compare.beside([named("ample", run.world("ample", ample, "x", people)),
+                            named(ONE, run.world(ONE, raw["facility"], "x", people))])
+    things = compare.resources(sides, staff=False)
+    assert [bool(charts.whole(s.reading, things).step) for s in sides] == [False, True]
+    views = charts.together([s.reading for s in sides], things)
+    assert [v.end for v in views] == [s.reading.end for s in sides] and {(v.step, v.who) for v in views} == {
+        (charts.cut(max(s.reading.end for s in sides)), None)}
+    fig = charts.beside([(s.name, s.stop, s.reading, s.names) for s in sides], things, "x")
+    queue = next(trace for trace in fig.data if trace.name == "queue")  # one height to a casualty, whichever run it is of
+    told_ = [(high, float(mark[5].split(": ")[1].split()[0])) for high, mark in zip(queue.width, queue.customdata)
+             if "under" not in mark[5]]
+    assert max(queue.width) == pytest.approx(1.4) and all(abs(high / 1.4 * views[0].top - n) < 0.051 for high, n in told_)
+    assert views[0].top == views[1].top > 3 * max(high / 1.4 * views[0].top for high, y in zip(queue.width, queue.y)
+                                                  if y < min(x.y0 for x in fig.layout.shapes if x.name == ONE))
+    ends = [shape for shape in fig.layout.shapes if shape.line.dash == "dot"]
+    assert [x.x0 for x in ends] == [s.reading.end for s in sides]
+    for line in ends:
+        drawn_to = [start + long for trace in fig.data for y, start, long in zip(trace.y, trace.base, trace.x)
+                    if line.y0 < y < line.y1]
+        assert max(drawn_to) == line.x0
+    assert not any(v.step for v in charts.together([side(ONE).reading, side(TWO).reading], things))
 
 
 LAST = "in the last minute each run is read to"
@@ -415,8 +457,7 @@ def test_a_lock_in_the_minute_its_first_waits_begin_is_told_by_what_still_stands
         nurses, stood, still):
     """Nothing has waited or stood blocked for a minute, so no minutes tell the lock: beside a design in which nobody
     ever waits, which is not said to be no different; and beside another such lock, which is not."""
-    sides = compare.beside([(name, t.reading.record, t.reading.have, t.names)
-                            for name, t in zip("xy", map(locked_at_once, nurses))])
+    sides = compare.beside([Side(name, t.reading, t.names) for name, t in zip("xy", map(locked_at_once, nurses))])
     assert not any(any(x.figures) for x in compare.waited(sides)) and not any(
         any(x.figures) for x in compare.things(sides) if x.what in ("blocked", WANTED))
     assert compare.facts(sides)[:2] == [stood, f"Casualties still waiting {LAST}: short of nurse, {still}."]
@@ -439,16 +480,16 @@ def ending(record: dict) -> tuple[dict[str, int], dict[str, int]]:
 def test_whoever_still_waits_as_a_run_stops_is_told_by_what_they_lack_in_every_lock_and_in_a_run_cut_short():
     """Beside 01_110 what differs most in casualty-minutes for l1 is the bay, and what its two wait for is the nurse."""
     stops = [one for one in map(side, dict.fromkeys(case for pair in pairs() for case in pair))
-             if one[1]["state"]["status"] == "locked"] + [cut_short(10**9 + 1)]
-    assert len(stops) > 4 and ending(side(LOCKS)[1]) == ({"nurse": 2}, {"bay": 2})
+             if one.reading.status == "locked"] + [cut_short(10**9 + 1)]
+    assert len(stops) > 4 and ending(side(LOCKS).reading.record) == ({"nurse": 2}, {"bay": 2})
     for one in stops:
-        sides, (waiting, blocked) = compare.beside([side(ONE), one]), ending(one[1])
+        sides, (waiting, blocked) = compare.beside([side(ONE), one]), ending(one.reading.record)
         assert waiting and {x.of: x.figures for x in compare.lacking(sides)} == {r: (0, n) for r, n in waiting.items()}
         assert {x.of: x.figures for x in compare.things(compare.still(sides)) if x.what == "blocked" and any(
             x.figures)} == {r: (0, n) for r, n in blocked.items()}
         _, _, told = compare.short(sides).partition(f" Casualties still waiting {LAST}: ")
         for r, n in waiting.items():
-            assert f"short of {compare.called(sides, r)}, 0 in 01_110 and {n} in {one[0]}" in told, one[0]
+            assert f"short of {compare.called(sides, r)}, 0 in 01_110 and {n} in {one.name}" in told, one.name
     assert not compare.lacking(beside(ONE, TWO)) and "still" not in " ".join(compare.facts(beside(ONE, TWO)))
 
 

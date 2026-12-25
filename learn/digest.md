@@ -3,6 +3,26 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## A7
+
+Round 1, fresh skeptic: **VERDICT: PASS**. No findings. The reviewer counted who waits, by priority, and every state's
+unit-minutes from the raw events, minute by minute, for every played case and 12 drawn runs of 95 to 327 casualties: no
+difference. 48 cases drawn against HEAD differ only in the note of the 7 that lock. 76 stretches of one run of 200
+casualties showed the right waits, in the right order, with the right count. The page took 1.15 s for 216 casualties,
+and the slowest of 720 chains 0.096 s. A6's F1 to F3, given to this turn as its first work, are fixed, each held by a
+test; the reviewer tried F1 and F2 again and read F3 in the code.
+- U1: SIZE — 2,915 working lines against 2,739 at HEAD, 176 more. The reviewer had not seen the builder's report, which
+  gives the count by file and the reason: a long run needs a second way of being drawn beside the one small cases keep.
+  It made none of the cuts of `app-code.md` section 6.
+- U2: Unknown — whether "there" in the page's "Nobody was held up there" (`planner/pages/read.py:52`) means the free
+  share that was clicked or its whole interval, in which somebody may have been short of the thing at another minute.
+- U3: not reached — a real browser (cells, the opened list, a window 390 pixels wide, labels by eye); A6's F3 tried and
+  not only read; three designs on the Compare page; the words "N min in all"; the page's time at 300 casualties. Since
+  then the seat that ran the loop typed `1_5`, `0,500`, `59.99999999999999999`, `1234,567` and `.5` in a real browser
+  (each refused as it was typed), and looked at Compare 390 pixels wide.
+- U4: not reached — any mutation beyond the three tried (each failed a test). The whole suite was run by the builder and
+  not by the reviewer.
+
 ## A6
 
 Round 2, fresh skeptic, on the revised build: **VERDICT: REVISE**. F1 to F3 STAND: there is no second revision. They are

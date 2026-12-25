@@ -11,7 +11,7 @@ from planner.account import Interval, Reading, read
 from planner.chain import Teller, opening, picked
 from planner.charts import blocks
 from planner.facts import facts
-from planner.tests.support import LOCKED, PINNED, PLAYED, cut, played, reading, stretches, teller
+from planner.tests.support import LOCKED, PINNED, PLAYED, cut, drawn, facing, played, reading, stretches, teller
 from planner.tests.support import told as played_and_read
 from planner.words import Names, number
 
@@ -299,3 +299,27 @@ def test_every_idle_or_blocked_block_drawn_leads_to_a_stretch_of_its_own(case):
         s = picked(r, found, [b.state, b.resource, b.who, b.start, b.end])
         if b.state in ("wanted", "blocked"):
             assert (s.kind, s.of, s.who) == (b.state, b.resource, b.who) and s.start <= b.start and b.end <= s.end
+
+
+def test_a_day_s_stream_is_told_in_a_few_names_and_a_few_lines_and_how_many_more_there_are():
+    """A hundred and more wait behind a lock: the first in the order they go by, and the rest counted and not lost."""
+    t = facing(*drawn(1, 100, 2), case="l1_two_bays_one_nurse")
+    waiting = [w for w in t.reading.waits if w.open]
+    lines = t.locked()
+    assert t.reading.status == "locked" and len(waiting) > 150 and len(lines) == 12
+    assert lines[-1] == f"{len(waiting) - 11} more" and lines[0].startswith(min(waiting, key=lambda w: (
+        t.reading.priority[w.who], w.start, w.who)).who)
+    for s in [*t.found[::40], *(s for s in t.found if s.open)]:
+        links, closing = t.chain(s)
+        assert all(len(link.lines) <= 12 and len(line) < 900 for link in links for line in link.lines), s
+        assert len(closing) < 600
+    s = next(s for s in t.found if s.open and s.kind == "blocked")
+    *_, last = t.chain(s)[0]
+    many = int(re.fullmatch(r"([\d,]+) casualties waited", last.head)[1].replace(",", ""))
+    assert many > 12 and last.lines[-1] == f"{many - 11} more"
+
+
+def test_what_a_run_is_told_by_is_worked_out_once():
+    t = played_and_read(run.load("r_l03"))
+    s = t.found[0]
+    assert t.found is t.found and t.chain(s) is t.chain(s)

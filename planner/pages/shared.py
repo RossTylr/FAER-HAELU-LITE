@@ -56,13 +56,13 @@ def labelled(*said: str) -> None:
         st.caption(f"**{plain(line)}**")
 
 
-def table(rows: dict[str, dict], width: int, alt: str) -> None:
+def table(rows: dict[str, dict], alt: str) -> None:
     """A ruled table, a row to each name: figures to the right with their thousands marked, a nought printed but greyed.
-    On a window narrower than width it scrolls sideways under its names."""
+    It is as wide as its figures, and in a window with less room than that it scrolls sideways under its names."""
     frame = pd.DataFrame.from_dict({plain(name): row for name, row in rows.items()}, orient="index")
     figures = list(frame.select_dtypes("number"))
     st.table(frame.style.format(number, subset=figures).map(lambda n: "" if n else "color: #66797d", subset=figures),
-             border="horizontal", width=width, alt=alt)
+             border="horizontal", width=1000, alt=alt)  # a number of pixels, or the names do not stay as it scrolls
 
 
 def key_to_states(stood: set[str], none: str = "none in this run") -> None:

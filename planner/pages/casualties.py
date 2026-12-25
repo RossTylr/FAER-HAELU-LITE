@@ -144,7 +144,7 @@ def compared(one: Casualties) -> None:
         now = "in the list as it is now" if one.changed else "drawn"
         cared = {name: len(who) for name, who in roster.cared(one.casualty, store.catalogue()).items()}
         shared.table({name: {"asked for": asked, now: there} for name, asked, there in stream.against(
-            one.asked, one.casualty, cared)}, 480, "What was asked for beside what was drawn")
+            one.asked, one.casualty, cared)}, "What was asked for beside what was drawn")
         st.caption("There may be more casualties or fewer than were asked for, because each arrival is drawn after the "
                    "one before until the days are over; and the shares of a short list may lie far from those asked "
                    "for." + (" The list was changed by hand after it was drawn." if one.changed else ""))
@@ -154,10 +154,10 @@ def kinds(one: Casualties, given: list[dict], key: str, filled: dict) -> None:
     """The kinds of a draw in a grid, a row to each. What is written stands beside the kind it was written for, so the
     grid is begun again if the kinds change."""
     place = roster.place(given)
-    now, shown = f"{key}/{place}", filled.get(place) or roster.kinds(given)
+    now, shown = f"{key}/{place}", roster.standing(given, filled)
 
     def keep() -> None:
-        filled[place] = [cell | st.session_state[now]["edited_rows"].get(n, {}) for n, cell in enumerate(shown)]
+        filled[place] = given, [cell | st.session_state[now]["edited_rows"].get(n, {}) for n, cell in enumerate(shown)]
 
     frame = framed(shown, [*shown[0]] if shown else ["weight"])
     # each as wide as the widest, because a browser sorts text from its first letter on, and would put 10 before 9

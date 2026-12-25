@@ -1,15 +1,17 @@
 """The drawing: that it draws the account and nothing else, and that no state is told by colour alone."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from copy import deepcopy
+from functools import cache
 from itertools import combinations, pairwise
 
 import pytest
 
-from planner import charts, run, words
-from planner.account import STATES, read
+from planner import chain, charts, run, words
+from planner.account import STATES, read, shares
 from planner.facts import lined
-from planner.tests.support import PINNED, locked_at_once, played, reading, stretches, teller, told
+from planner.tests.support import (PINNED, PLAYED, arriving, drawn as listed, facing, locked_at_once, played, reading,
+                                   stretches, teller, told)
 
 LARGEST = max(PINNED, key=lambda case: len(played(case)[1]["events"]))
 
@@ -102,7 +104,7 @@ def test_a_casualty_whose_wait_begins_as_the_run_ends_has_a_row_of_its_own():
     said = [a.text for a in fig.layout.annotations]
     assert "<b>Casualties waiting</b>" in said and not [text for text in said if "Nobody" in text]
     assert {*fig.layout.yaxis.ticktext} >= {"B · T2", "C · T2"}
-    assert sum("still waiting, from minute 300" in text for text in said) == 2
+    assert sum("still waiting,<br>from minute 300" in text for text in said) == 2
     assert "2 casualties waiting" in charts.described(t.reading, t.names)
 
 
@@ -273,3 +275,187 @@ def test_a_label_on_a_pattern_stands_on_a_plate_and_no_label_or_block_changes_af
                 -4, 4, -5, 5)
             assert max(b - a for a, b in pairwise(sorted(across))) <= 2
             assert max(b - a for a, b in pairwise(sorted(down))) <= 2.5
+
+
+# ---- a run too long to be drawn as it is
+
+
+def viewed(t: chain.Teller) -> charts.View:
+    return charts.whole(t.reading, charts.lanes_of(t.reading, t.names))
+
+
+@cache
+def day(case: str = "01_110") -> chain.Teller:
+    """Two days of some 25 casualties each, against one case's facility."""
+    return facing(*listed(1, 25, 2), case=case)
+
+
+def test_every_case_is_drawn_wait_by_wait_and_block_by_block():
+    for case in PLAYED:
+        r = reading(case)
+        assert viewed(teller(case)) == charts.View(0, r.end, charts.waited(r)), case
+
+
+def test_a_run_of_more_than_fifteen_waits_or_of_more_blocks_on_a_row_than_sixty_is_drawn_by_its_shares():
+    few, many = arriving(*[0] * 16), arriving(*[0] * 17)
+    assert len(charts.waited(few.reading)) == 15 and viewed(few).who and not viewed(few).step
+    assert len(charts.waited(many.reading)) == 16 and viewed(many).who is None and viewed(many).step
+    ends = []
+    for people in range(10, 40):  # each alone: nobody waits, and the rows of the lanes fill with blocks
+        t = arriving(*range(0, 1500 * people, 1500))
+        rows = Counter((b.resource, b.row) for b in charts.blocks(t.reading, charts.lanes_of(t.reading, t.names)))
+        assert not t.reading.waits and bool(viewed(t).step) == (max(rows.values()) > 60)
+        ends.append(bool(viewed(t).step))
+    assert {*ends} == {True, False}
+
+
+@pytest.mark.parametrize("minutes, length", [(1, 15), (1500, 15), (1501, 30), (3000, 30), (12_001, 240), (72_000, 720),
+                                             (72_001, 1440), (144_001, 2880), (10**9, 1440 * 6945)])
+def test_a_long_run_is_cut_into_a_hundred_intervals_or_fewer_of_a_round_length(minutes, length):
+    assert charts.cut(minutes) == length and minutes <= 100 * length
+
+
+@pytest.mark.parametrize("case", ["01_110", "l1_two_bays_one_nurse"])
+def test_the_whole_of_a_long_run_draws_the_account_by_the_height_of_its_bars(case):
+    """Each lane is full in every interval, from working at its foot to free at its top, and over the run a state fills
+    of it what the account gives; no bar is written on, and each says its figures when a pointer is held over it."""
+    t = day(case)
+    r, fig, by = t.reading, charts.lanes(t.reading, t.names, "x"), viewed(t).step
+    assert by and len({trace.name for trace in fig.data}) == len(fig.data)
+    assert not any("".join(trace.text) for trace in fig.data) and not [x for x in fig.data if x.name == "waiting"]
+    found, area = defaultdict(list), defaultdict(float)
+    for trace in fig.data:
+        for y, start, long, high, mark in zip(trace.y, trace.base, trace.x, trace.width, trace.customdata):
+            if trace.name != "queue":
+                found[mark[1], start].append((y + high / 2, y - high / 2, trace.name))
+                area[mark[1], trace.name] += long * high
+                how = {"wanted": "free but wanted", "free": "free and not wanted"}.get(mark[0], mark[0])
+                full = r.have[mark[1]] * long
+                assert f", {how}: {full * high / 1.5:,.0f} of {full:,} unit-minutes<br>minutes {start:,} to " in mark[5]
+    frames = [(x.x0, x.x1, x.y1 - x.y0) for x in fig.layout.shapes if x.name == "lane"]  # what is free is white
+    assert frames == [(0, r.end, pytest.approx(1.5))] * len(charts.lanes_of(r, t.names))
+    order = [*STATES[:-1], "wanted", "free"]
+    for (q, start), bars in found.items():
+        bars.sort(reverse=True)
+        assert bars[0][0] - bars[-1][1] == pytest.approx(1.5) and all(
+            a[1] == pytest.approx(b[0]) for a, b in pairwise(bars))
+        assert [order.index(state) for *_, state in bars] == sorted(order.index(state) for *_, state in bars)
+    for q in charts.lanes_of(r, t.names):
+        row, full = r.rows[q], 1.5 / r.have[q]
+        assert len({start for one, start in found if one == q}) == len(range(0, r.end, by))
+        for state in order:
+            units = {"wanted": row.wanted, "free": row.states["free"] - row.wanted}.get(state) or row.states.get(state, 0)
+            assert area[q, state] == pytest.approx(units * full), (q, state)
+
+
+def test_above_the_lanes_of_a_long_run_stands_how_many_of_each_priority_waited():
+    """On one scale, the average in each interval as a height; and at the side the most at once, the run's end counted."""
+    t = day("l1_two_bays_one_nurse")
+    r, fig = t.reading, charts.lanes(t.reading, t.names, "x")
+    queue = next(trace for trace in fig.data if trace.name == "queue")
+    found, area = {one.start: one for one in shares(r, viewed(t).step)}, Counter()
+    for start, long, high, mark in zip(queue.base, queue.x, queue.width, queue.customdata):
+        p, one = r.priority[mark[1]], found[start]
+        assert mark[0] == "waiting" and mark[5].startswith(
+            f"{p}: {one.waited[p] / long:.1f} waiting on average, {one.most[p]:,} at most<br>minutes {start:,} to ")
+        area[p] += long * high
+    waits = Counter()
+    for w in r.waits:
+        waits[r.priority[w.who]] += w.end - w.start
+    assert len({round(area[p] / waits[p], 9) for p in waits}) == 1
+    side = [text for text in fig.layout.yaxis.ticktext if "at most" in text]
+    assert [text.partition("<br>")[0] for text in side] == sorted({*r.priority.values()})
+    still = Counter(r.priority[who] for _, _, who in r.record["state"]["waiting"])
+    assert side == [f"{p}<br>{still[p]} at most" for p in sorted(still)]
+
+
+def test_an_average_too_small_to_print_is_not_told_as_nought():
+    t = facing(*listed(2, 8, 6), case="s0_110_two_bays")
+    queue = next(trace for trace in charts.lanes(t.reading, t.names, "x").data if trace.name == "queue")
+    told = [mark[5] for mark in queue.customdata]
+    assert any("under 0.1 waiting on average, 1 at most" in words for words in told)
+    assert not any(" 0.0 waiting" in words for words in told)
+
+
+def test_the_stretch_chosen_of_a_long_run_is_drawn_by_itself_with_those_it_is_about_and_no_others_and_says_so():
+    t = day()
+    r, things = t.reading, charts.lanes_of(t.reading, t.names)
+    for s in t.found:
+        part, whose = charts.near(r, things, s), chain.those(chain.held_up(r, s))
+        assert part.start <= max(0, s.start - 60) and part.end >= min(r.end, s.end + 60)
+        assert {*part.who} <= {*whose} and len(part.who) == min(15, len(whose)) and s.of in {*part.who, *things}
+        assert part.who == sorted(whose, key=lambda who: (r.priority[who], who))[:15]
+        assert part.about.startswith(f"Minutes {part.start:,} to {part.end:,}, for one stretch of the run") and (
+            f"the waits of 15 of the {len(whose)} casualties" in part.about) == (len(whose) > 15)
+    s, part = next((s, part) for s in t.found if s.kind == "waiting" and (part := charts.near(r, things, s)).start
+                   and part.end < r.end and not part.step)  # in the midst of the run, and block by block
+    fig = charts.lanes(r, t.names, "x", s, part)
+    assert part.about in fig.layout.title.text.replace("<br>", " ") and "<b>Casualties waiting</b>" not in [
+        x.text for x in fig.layout.annotations]
+    for trace in fig.data:
+        assert all(part.start <= start and start + long <= part.end for start, long in zip(trace.base, trace.x))
+    rows = [(start, long, mark) for trace in fig.data for start, long, mark in zip(trace.base, trace.x, trace.customdata)]
+    past = [(start, long, mark) for start, long, mark in rows if mark[3] < part.start or mark[4] > part.end]
+    assert past and all(f"minutes {mark[3]:,} to {mark[4]:,}" in mark[5] for *_, mark in past)
+    ring, = (shape for shape in fig.layout.shapes if shape.type == "rect")
+    assert (ring.x0, ring.x1) == (s.start, s.end)
+
+
+def test_a_wait_that_goes_on_past_the_minutes_drawn_gives_its_whole_length_and_says_that_it_does():
+    t, seen = day(), set()
+    r, things = t.reading, charts.lanes_of(t.reading, t.names)
+    for s, part in [(s, charts.near(r, things, s)) for s in t.found if s.kind == "wanted"][:12]:
+        waits, = (trace for trace in charts.lanes(r, t.names, "x", s, part).data if trace.name == "waiting")
+        for words, mark in zip(waits.text, waits.customdata):
+            past = mark[3] < part.start or mark[4] > part.end
+            assert words.endswith(f"{mark[4] - mark[3]:,} min" + " in all" * past)
+            seen.add(past)
+    assert seen == {True, False}
+
+
+def test_a_stretch_with_too_many_blocks_of_its_own_is_drawn_by_shares_cut_from_its_own_minutes():
+    t = facing(*listed(1, 100, 2))
+    r, things = t.reading, charts.lanes_of(t.reading, t.names)
+    parts = {s: charts.near(r, things, s) for s in sorted(t.found, key=lambda s: s.end - s.start)[::25]}
+    long, part = next((s, part) for s, part in parts.items() if part.step)
+    assert part.step == charts.cut(part.end - part.start) < viewed(t).step and part.who
+    fig = charts.lanes(r, t.names, "x", long, part)
+    assert {round(sum(high for trace in fig.data if trace.name not in ("waiting", "queue") for start, high, mark in zip(
+        trace.base, trace.width, trace.customdata) if (mark[1], start) == ("table", part.start)), 6)} == {1.5}
+
+
+def test_the_stretch_chosen_is_ringed_on_the_whole_run_too_a_wait_on_the_row_of_its_priority():
+    t = day()
+    for kind in ("waiting", "wanted"):
+        s = next(s for s in t.found if s.kind == kind)
+        fig = charts.lanes(t.reading, t.names, "x", s)
+        ring, = (shape for shape in fig.layout.shapes if shape.type == "rect" and shape.name != "lane")
+        side = {words.partition("<br>")[0]: y for y, words in zip(fig.layout.yaxis.tickvals, fig.layout.yaxis.ticktext)}
+        row = side[t.reading.priority[s.of] if kind == "waiting" else charts.lane(t.names, s.of, t.reading.have[s.of])]
+        assert (ring.x0, ring.x1) == (s.start, s.end) and ring.y0 < row < ring.y1
+
+
+def test_the_line_from_which_capacity_was_exceeded_stands_on_the_long_run_s_figures_as_on_a_short_one_s():
+    t = day()
+    since = t.reading.exceeded
+    assert since is not None
+    for fig in (charts.lanes(t.reading, t.names, "x"), charts.staff(t.reading, t.names, "x")):
+        assert [(x.x0, x.line.dash) for x in fig.layout.shapes if x.name == "exceeded"] == [(since, "dash")]
+        assert lined(t.reading) in " ".join(fig.layout.title.text.split("<br>"))
+
+
+@pytest.mark.parametrize("case", ["01_110", "l1_two_bays_one_nurse"])
+def test_a_click_on_the_whole_of_a_long_run_leads_to_what_stood_so_in_that_interval(case):
+    t = day(case)
+    for trace in charts.lanes(t.reading, t.names, "x").data:
+        for *mark, _ in trace.customdata if trace.name in ("blocked", "wanted", "queue") else ():
+            s = chain.picked(t.reading, t.found, mark)
+            assert (s.kind, s.of) == (mark[0], mark[1]) and s.start < mark[4] and mark[3] < s.end, mark
+
+
+def test_a_click_on_a_share_that_was_free_and_not_wanted_leads_nowhere_though_somebody_was_short_of_it_in_that_interval():
+    t = day()
+    free = [mark for trace in charts.lanes(t.reading, t.names, "x").data if trace.name == "free" for *mark, _ in trace.customdata]
+    assert any(i.start < end and start < i.end and of in i.short.get(line, ()) for _, of, _, start, end in free
+               for i in t.reading.intervals for line in i.lines)
+    assert not any(chain.picked(t.reading, t.found, mark) for mark in free)

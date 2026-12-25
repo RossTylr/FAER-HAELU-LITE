@@ -108,9 +108,34 @@ def capital(name: str) -> str:
     return name[:1].upper() + name[1:]
 
 
+SPARE = ("Free but wanted is worked out from the record's own lines on what each waiting casualty was short of; it is part "
+         "of free.")
+MOST = 12  # the names or the lines given in one place, "2 more" counted as one of them
+
+
+def lanes(step: int, queue: bool) -> str:
+    """How the lanes of a figure are read, which are drawn block by block or, if step is a length, by the shares of
+    intervals so long; and the bars over them, if they are of how many waited."""
+    if not step:
+        return ("A lane is a pool, not a bed or a vehicle: the record says how many units are held and by whom, never "
+                "which one, so the row a block sits on is a drawing convention. The letters in a block are the casualty "
+                "it is held for.")
+    above = ("The height of a bar under Casualties waiting is how many of that priority were waiting, on average over the "
+             "interval. " if queue else "")
+    return (f"There are too many waits or blocks here for each to be drawn, so time is cut into intervals of {number(step)} "
+            f"minutes. {above}A lane is a pool, not a bed or a vehicle, and is filled from its foot with the shares of its "
+            "unit-minutes in each state.")
+
+
+def brief(lines: Iterable[str]) -> list[str]:
+    """These lines; of more than MOST, the first of them, and how many more there are."""
+    lines = [*lines]
+    return lines if len(lines) <= MOST else [*lines[:MOST - 1], f"{number(len(lines) - MOST + 1)} more"]
+
+
 def listed(things: Iterable[str]) -> str:
-    """a, b and c."""
-    *most, last = list(things) or ["nothing"]
+    """a, b and c; of more than MOST, a, b and 189 more."""
+    *most, last = brief(things) or ["nothing"]
     return f"{', '.join(most)} and {last}" if most else last
 
 
@@ -192,9 +217,12 @@ def told_apart(found: dict[str, str], known: dict[str, str], unlike: Iterable[st
 
 def together(names: dict[str, list[str]], known: dict[str, str]) -> dict[str, str]:
     """What each thing goes by where several designs name it: the one name, or, where they do not agree, every name it
-    has and then what it is, so that two things whose names are swapped are not taken for each other."""
-    return told_apart({r: " or ".join(dict.fromkeys(each)) for r, each in names.items()}, known,
-                      {r for r, each in names.items() if len({*each}) > 1})
+    has and then what it is, so that two things whose names are swapped are not taken for each other. A design that
+    calls two things alike has said already what each is; it is said here once, after all the names."""
+    unlike = {r for r, each in names.items() if len({*each}) > 1}
+    bare = {r: [name.removesuffix(f" ({known.get(r, r)})") if r in unlike else name for name in each]
+            for r, each in names.items()}
+    return told_apart({r: " or ".join(dict.fromkeys(each)) for r, each in bare.items()}, known, unlike)
 
 
 def request(line: str) -> str:

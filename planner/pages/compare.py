@@ -7,7 +7,7 @@ if "asked for" not in st.session_state:  # opened at its own address, and app.py
     st.session_state["asked for"] = "pages/compare.py"
     st.switch_page("app.py")
 
-from planner import account, charts, chain, compare, design, facts, run, store, words
+from planner import account, charts, chain, compare, design, facts, store, words
 from planner.compare import Line, Side
 from planner.pages.shared import REFUSED, bullets, in_hand, key_to_states, labelled, own_words, played, table, told
 from planner.words import count, number, plain
@@ -44,7 +44,8 @@ def runs() -> tuple[list[Side], bool]:
     for name in now.compared():
         raw, record, why = played(now.laydowns[name])
         if record:
-            found.append((name, record, run.capacities(raw), words.names(run.pools(), raw["facility"])))
+            teller = store.teller(raw)
+            found.append(Side(name, teller.reading, teller.names))
         else:
             refused = True
             st.warning(f"**{plain(name)} is not compared: it is not played against these casualties.** "
@@ -61,7 +62,7 @@ def designs(sides: list[Side]) -> None:
     if not found:
         st.markdown("No figure differs: these laydowns are the same but for names.")
         return
-    table({figure: dict(zip(map(plain, names), map(plain, values))) for figure, values in found}, 700,
+    table({figure: dict(zip(map(plain, names), map(plain, values))) for figure, values in found},
           "Each figure that differs")
     st.markdown(plain(compare.apart(names, found, same)))
 
@@ -77,7 +78,7 @@ def tabled(sides: list[Side], title: str, lines: list[Line], unit: str) -> None:
 
     st.subheader(title)
     if differ:
-        table({label(x): dict(zip(heads, [*x.figures, *x.differences])) for x in differ}, 900, title)
+        table({label(x): dict(zip(heads, [*x.figures, *x.differences])) for x in differ}, title)
     else:
         st.markdown("Every figure is the same in every design.")
     left_out = "; ".join(f"{label(x)} ({number(x.figures[0])})" for x in same)
@@ -95,7 +96,10 @@ def drawn(sides: list[Side], casualties: str) -> None:
                                   f"{words.listed(side.name for side in sides)} against casualties {casualties}"),
                     theme=None, key="compare/lanes", config=dict(displaylogo=False),
                     alt=f"The lanes of {count(len(sides), 'design')} on one time axis")
-    st.caption(f"{words.FLOW} A lane is a pool, not a bed or a vehicle. The axis runs to the longest run's last "
+    step = charts.together([side.reading for side in sides], things)[0].step
+    lane = words.lanes(step, any(side.reading.waits for side in sides)) if step else (
+        "A lane is a pool, not a bed or a vehicle.")
+    st.caption(f"{words.FLOW} {lane} The axis runs to the longest run's last "
                "minute. The dotted line is a design's own last minute, and nothing it did is drawn after that. "
                + (plain("Not drawn, because apart from standing free each did the same in every design, minute by "
                         f"minute: {words.listed(compare.called(sides, r) for r in left_out)}.") if left_out else ""))

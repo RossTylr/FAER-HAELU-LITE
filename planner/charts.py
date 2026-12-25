@@ -18,9 +18,9 @@ from textwrap import wrap
 
 import plotly.graph_objects as go
 
-from planner.account import Reading, runs
-from planner.chain import Stretch
-from planner.facts import lined
+from planner.account import STATES, Reading, Share, runs, shares
+from planner.chain import Stretch, held_up, those
+from planner.facts import growing, lined
 from planner.stream import PRIORITIES
 from planner.words import WANTED, Names, count, number, request, still
 
@@ -29,6 +29,8 @@ FONT = dict(family="system-ui, -apple-system, 'Segoe UI', sans-serif", size=12, 
 LABEL = "Synthetic model output, not a forecast"
 GIVEN = "Synthetic input to a model, not a forecast"  # for what the planner asks for, which no model has yet played
 ROW = 29  # pixels to a row
+WAITS, BLOCKS = 15, 60  # a run is drawn wait by wait and block by block up to so many waits, and blocks on one row
+CUTS = 100  # and one with more, by its shares in this many intervals or fewer
 FEW = 8  # a pool of this many units or fewer is drawn whole; of a larger one, the rows ever held or wanted and one more
 # The letters of a label many times over in the colour of the paper, a little to each side, so that they stand on a
 # plate that hides the pattern of the block behind them
@@ -55,6 +57,8 @@ LOOKS = {
     "free": Look(PAPER, "", RULE),
     "wanted": Look(PAPER, ".", "#973519", 6, 0.25),
 }
+# Who waits stands over the lanes, on the ground of free: a wait as an outline, and how many waited as a plain solid.
+OVER = {"waiting": dict(line=dict(color=INK, width=1.3)), "queue": dict(color="#7d8f92", pattern=dict(shape=""))}
 
 
 @dataclass(frozen=True)
@@ -111,6 +115,57 @@ def blocks(reading: Reading, resources: list[str]) -> list[Block]:
     return out
 
 
+@dataclass(frozen=True)
+class View:
+    """What of a run a figure draws: some minutes of it, block by block or, if step is a length, by the shares of its
+    intervals; the casualties whose waits are drawn, or None for how many waited of each priority; if it is not the
+    whole, what it is; and how many waiting the tallest bar of the figure stands for, if other runs are in it too."""
+
+    start: int
+    end: int
+    who: list[str] | None
+    step: int = 0
+    about: str = ""
+    top: float = 0
+
+
+def lanes_of(reading: Reading, names: Names) -> list[str]:
+    """The places and things a facility has: each has a lane, and staff have none."""
+    return [r for r, n in reading.have.items() if n and not names.staff(r)]
+
+
+def step(reading: Reading, things: list[str], start: int, end: int) -> int:
+    """How long the intervals are that these minutes are cut into, a round length: 0 if no row of the lanes has too many
+    blocks in them to be drawn one by one."""
+    rows = Counter((b.resource, b.row) for b in blocks(reading, things) if b.start < end and b.end > start)
+    if max(rows.values(), default=0) <= BLOCKS:
+        return 0
+    return cut(end - start)
+
+
+def cut(minutes: int) -> int:
+    return next((n for n in (15, 30, 60, 120, 240, 480, 720) if minutes <= CUTS * n),
+                1440 * -(-minutes // (CUTS * 1440)))
+
+
+def whole(reading: Reading, things: list[str]) -> View:
+    """The whole of a run: as it is, or by priority and by shares if it has too many waits or blocks to be read so."""
+    who, by = waited(reading), step(reading, things, 0, reading.end)
+    return View(0, reading.end, who) if len(who) <= WAITS and not by else View(0, reading.end, None, cut(reading.end))
+
+
+def near(reading: Reading, things: list[str], s: Stretch) -> View:
+    """The minutes of one stretch and some on either side of it, with the waits of those it is about."""
+    room = max(60, (s.end - s.start) // 4)
+    start, end = max(0, s.start - room), min(reading.end, s.end + room)
+    who = sorted(those(held_up(reading, s)), key=lambda w: (reading.priority[w], w))
+    whose = f"{WAITS} of the {number(len(who))}" if len(who) > WAITS else "the"
+    first = ", those most needed first" if len(who) > WAITS else ""
+    return View(start, end, who[:WAITS], step(reading, things, start, end),
+                f"Minutes {number(start)} to {number(end)}, for one stretch of the run, with the waits of {whose} casualties "
+                f"it is about{first}. No other wait is drawn.")
+
+
 def ticks(until: int) -> int:
     """The minutes between marks on the time axis: a round number of hours, for six marks or fewer after nought."""
     return next((step for step in (30, 60, 120, 180, 240, 360, 480, 720) if until <= 6 * step),
@@ -118,11 +173,13 @@ def ticks(until: int) -> int:
 
 
 def laid_out(fig: go.Figure, reading: Reading, names: Names, rows: float, places: dict[float, str],
-             title: str) -> go.Figure:
+             title: str, view: View) -> go.Figure:
     """A figure of one run, with the same width kept for the names at its side whatever it draws, so that one minute
     falls at one place in every figure of the run; and the line for capacity exceeded, if it was."""
-    upright(fig, reading.exceeded, 0, rows, "exceeded", "dash")
-    return framed(fig, reading.end, margin([(reading, names)]), rows, places, title, note=lined(reading))
+    there = reading.exceeded is not None and view.start <= reading.exceeded <= view.end
+    upright(fig, reading.exceeded if there else None, 0, rows, "exceeded", "dash")
+    return framed(fig, (view.start, view.end), margin([(reading, names)]), rows, places, title,
+                  note=" ".join(filter(None, [view.about, lined(reading) if there else growing(reading)])))
 
 
 def upright(fig: go.Figure, minute: int | None, top: float, foot: float, name: str, dash: str) -> None:
@@ -138,13 +195,13 @@ def margin(of: list[tuple[Reading, Names]]) -> int:
     return 14 + 7 * max(len(row) for reading, names in of for r, n in reading.have.items() for row in side(names, r, n))
 
 
-def framed(fig: go.Figure, end: int, left: int, rows: float, places: dict[float, str], title: str,
+def framed(fig: go.Figure, over: tuple[int, int], left: int, rows: float, places: dict[float, str], title: str,
            label: str = LABEL, note: str = "") -> go.Figure:
     """The frame every figure has: minutes along, a place to each row with room for the letters of its name, and at the
     head the label that every figure carries and what is to be known of this one, in a saved picture too."""
     # short lines, for a window as small as a phone's
     head = [label, *wrap(title, 58, max_lines=2, placeholder=" ..."), *wrap(note, 58)]
-    top = 18 + 14 * len(head)
+    top, room = 18 + 14 * len(head), (over[1] - over[0]) / 250
     fig.update_layout(
         barmode="overlay", bargap=0, height=int(ROW * rows) + top + 60,
         margin=dict(l=left, r=22, t=top, b=60),
@@ -154,7 +211,7 @@ def framed(fig: go.Figure, end: int, left: int, rows: float, places: dict[float,
         uniformtext=dict(minsize=11, mode="hide"),  # one size for all: a label with no room for it is left to the hover
         hoverlabel=dict(bgcolor=PAPER, font=FONT, align="left"),
         xaxis=dict(title=dict(text="minutes from the start of the run", font=dict(size=11, color=MUTED)),
-                   range=[-end / 250, end * 251 / 250], tick0=0, dtick=ticks(end),
+                   range=[over[0] - room, over[1] + room], tick0=0, dtick=ticks(over[1] - over[0]),
                    tickformat=",d", gridcolor=RULE, zeroline=False),
         yaxis=dict(tickvals=list(places), ticktext=list(places.values()), range=[rows, 0], showgrid=False,
                    zeroline=False, fixedrange=True, ticks="outside", ticklen=5, tickcolor=PAPER))
@@ -178,7 +235,7 @@ def lane(names: Names, r: str, have: int) -> str:
     return "<br>".join(escape(line) for line in side(names, r, have))
 
 
-def bars(state: str, rows: list[tuple], text: list[str], width: float) -> go.Bar:
+def bars(state: str, rows: list[tuple], text: list[str], width: float | list[float], edge: float = 1) -> go.Bar:
     """One trace for all the blocks of one state. A row is (place, start, end, mark, words): the mark is what a click
     gives back, and the words are what a pointer held over the block shows."""
     look, letters = LOOKS[state], dict(color=PAPER if state == "working" else INK)
@@ -187,22 +244,23 @@ def bars(state: str, rows: list[tuple], text: list[str], width: float) -> go.Bar
         customdata=[[*r[3], r[4]] for r in rows], width=width, text=text, textposition="inside", textangle=0,
         insidetextanchor="middle", hovertemplate="%{customdata[5]}<extra></extra>", cliponaxis=True,
         textfont=letters | dict(size=12) | (dict(shadow=PLATE) if look.shape else {}),
-        marker=dict(color=look.fill, line=dict(color=look.ink, width=1), pattern=dict(
+        marker=dict(color=look.fill, line=dict(color=look.ink, width=edge), pattern=dict(
             shape=look.shape, bgcolor=look.fill, fgcolor=look.ink, size=look.size, solidity=look.weight)),
         # a click fades every block and label it is not on, unless each is told to stay as it is
         **{how: dict(marker=dict(opacity=1), textfont=letters) for how in ("selected", "unselected")})
 
 
-def waiting(reading: Reading, places: dict[str, float], end: int) -> list[tuple]:
+def waiting(reading: Reading, places: dict[str, float], view: View, end: int) -> list[tuple]:
     """The waits as rows for bars() on an axis to this end, each with the words written in it last."""
     rows = []
     for w in reading.waits:
-        if w.end > w.start:
+        if w.end > w.start and w.who in places and w.start < view.end and w.end > view.start:
             what = f"{w.who} ({reading.priority[w.who]}) waiting for {escape(request(w.line))}"
-            rows.append((places[w.who], w.start, w.end, ["waiting", w.who, "", w.start, w.end],
+            start, stop = max(w.start, view.start), min(w.end, view.end)
+            rows.append((places[w.who], start, stop, ["waiting", w.who, "", w.start, w.end],
                          f"{what}<br>{span(w.start, w.end, still(reading.cut) if w.open else '')}",
-                         f"{escape(request(w.line)) + ': ' if 4 * (w.end - w.start) > end else ''}"
-                         f"{number(w.end - w.start)} min"))
+                         f"{escape(request(w.line)) + ': ' if 4 * (stop - start) > end - view.start else ''}"
+                         f"{number(w.end - w.start)} min{' in all' if (start, stop) != (w.start, w.end) else ''}", 0.8))
     return rows
 
 
@@ -239,42 +297,103 @@ class Rows:
 
     places: dict[float, str]  # what is written at the side, by height
     heads: list[tuple[float, str]]
-    spots: dict[str, float]  # the height of each casualty who waited
+    spots: dict[str, float]  # the height of each casualty who waited, or of each priority
     first: dict[str, float]  # where the lane of each resource begins, and how many rows it has
-    tall: dict[str, int]
-    drawn: dict[str, list[tuple]]  # by state, the blocks, as bars() takes them, each with its words at the end
+    tall: dict[str, float]
+    drawn: dict[str, list[tuple]]  # by state or place over the lanes: rows for bars(), each with its letters and height
     end: float
 
 
-def stacked(reading: Reading, names: Names, things: list[str], end: int, at: float = 0.0) -> Rows:
+def stacked(reading: Reading, names: Names, things: list[str], view: View, end: int, at: float = 0.0) -> Rows:
     """The rows of one run from a height down, for these of its places and things, on an axis to this end."""
-    who, found, drawn = waited(reading), blocks(reading, things), defaultdict(list)
-    spots = {w: at + k + 1.4 for k, w in enumerate(who)}
-    places = {spot: f"{w} · {reading.priority[w]}" for w, spot in spots.items()}
-    heads = [(at + 0.45, "Casualties waiting" if who else "Nobody waited")]
-    at += len(who) + 1.8
-    heads += [(at - 0.45, "Places and things")] if things else []
-    first, tall = {}, {r: max((b.row + 1 for b in found if b.resource == r), default=0) for r in things}
+    laid = Rows({}, [], {}, {}, {}, defaultdict(list), at)
+    if view.who is None:
+        queued(laid, reading, view)
+    else:
+        laid.spots = {w: at + k + 1.4 for k, w in enumerate(view.who)}
+        laid.places = {spot: f"{w} · {reading.priority[w]}" for w, spot in laid.spots.items()}
+        laid.heads = [(at + 0.45, "The casualties it is about" if view.about else
+                       "Casualties waiting" if view.who else "Nobody waited")]
+        laid.drawn["waiting"] = waiting(reading, laid.spots, view, end)
+        laid.end += len(view.who) + 1.8
+    laid.heads += [(laid.end - 0.45, "Places and things")] if things else []
+    (divided if view.step else blocked)(laid, reading, names, things, view)
+    return laid
+
+
+def blocked(laid: Rows, reading: Reading, names: Names, things: list[str], view: View) -> None:
+    """A lane to each place or thing, a row to each unit, a block to each stretch in one state. One that goes on past
+    the minutes viewed is drawn as far as they go, and says its own when a pointer is held over it."""
+    found = [b for b in blocks(reading, things) if b.start < view.end and b.end > view.start]
     for r in things:
-        first[r], places[at + tall[r] / 2] = at, lane(names, r, reading.have[r])
-        at += tall[r] + 0.35
+        tall = laid.tall[r] = max((b.row + 1 for b in found if b.resource == r), default=0)
+        laid.first[r], laid.places[laid.end + tall / 2] = laid.end, lane(names, r, reading.have[r])
+        laid.end += tall + 0.35
     for b in found:
-        drawn[b.state].append((first[b.resource] + b.row + 0.5, b.start, b.end, [
-            b.state, b.resource, b.who, b.start, b.end], told(b, names), marked(b, names, reading.end)))
-    drawn["waiting"] = waiting(reading, spots, end)
-    return Rows(places, heads, spots, first, tall, drawn, at)
+        laid.drawn[b.state].append((
+            laid.first[b.resource] + b.row + 0.5, max(b.start, view.start), min(b.end, view.end),
+            [b.state, b.resource, b.who, b.start, b.end], told(b, names), marked(b, names, reading.end), 0.86))
 
 
-def filled(fig: go.Figure, laid: list[Rows]) -> None:
-    """One trace to a state for all these rows, whatever run they are of; and one to the waits, an outline and no fill,
-    so that they are read beside the states and not as one."""
-    for state in LOOKS:
+def tallest(found: list[Share]) -> float:
+    """The most casualties of one priority that waited in any of these intervals, on average over it."""
+    return max((n / (one.end - one.start) for one in found for n in one.waited.values()), default=0)
+
+
+def queued(laid: Rows, reading: Reading, view: View) -> None:
+    """How many casualties waited, a row to each priority, on one scale: the average in each interval. A click on one
+    chooses the longest wait of its priority in it."""
+    found = shares(reading, view.step, view.start, view.end)
+    top = view.top or tallest(found)
+    laid.heads = [(laid.end + 0.45, "Casualties waiting" if reading.waits else "Nobody waited")]
+    laid.end += 1
+    for p in sorted(set(reading.priority.values())):
+        most, floor = max(one.most[p] for one in found), laid.end + 1.4
+        laid.spots[p], laid.places[floor - 0.7] = floor - 0.7, f"{p}<br>{number(most)} at most"
+        theirs = [w for w in reading.waits if reading.priority[w.who] == p]
+        for one in found:
+            if n := one.waited[p] / (one.end - one.start):
+                w = max((w for w in theirs if w.start < one.end and w.end > one.start), key=lambda w: w.end - w.start)
+                laid.drawn["queue"].append((
+                    floor - 0.7 * n / top, one.start, one.end, ["waiting", w.who, "", w.start, w.end],
+                    f"{p}: {f'{n:.1f}' if n >= 0.05 else 'under 0.1'} waiting on average, {number(one.most[p])} at most"
+                    f"<br>{span(one.start, one.end)}",
+                    "", 1.4 * n / top))
+        laid.end = floor + 0.2
+    laid.end += 1
+
+
+def divided(laid: Rows, reading: Reading, names: Names, things: list[str], view: View) -> None:
+    """A lane of one height to each place or thing, filled in each interval with the shares of its unit-minutes in each
+    state: working at the foot, and free at the top."""
+    found = shares(reading, view.step, view.start, view.end)
+    for r in things:
+        laid.first[r], laid.tall[r], floor = laid.end, 1.5, laid.end + 1.5
+        laid.places[laid.end + 0.75] = lane(names, r, reading.have[r])
+        for one in found:
+            have, foot = reading.have[r] * (one.end - one.start), floor
+            for state in (*STATES[:-1], "wanted", "free"):
+                units = one.minutes[r][state] - (one.minutes[r]["wanted"] if state == "free" else 0)
+                if units:
+                    high = 1.5 * units / have
+                    how = {"wanted": WANTED, "free": "free and not wanted"}.get(state, state)
+                    laid.drawn[state].append((
+                        foot - high / 2, one.start, one.end, [state, r, "", one.start, one.end],
+                        f"{escape(names.of(r))}, {how}: {number(units)} of {number(have)} unit-minutes<br>"
+                        f"{span(one.start, one.end)}", "", high))
+                    foot -= high
+        laid.end = floor + 0.35
+
+
+def filled(fig: go.Figure, laid: list[Rows], shared: bool) -> None:
+    """One trace to a state for all these rows, whatever run they are of; and one to the waits, so that they are read
+    beside the states and not as one. The shares of an interval have heights of their own, and no outline."""
+    for state in (*LOOKS, *OVER):
         if rows := [row for one in laid for row in one.drawn.get(state, ())]:
-            fig.add_trace(bars(state, [r[:5] for r in rows], [r[5] for r in rows], 0.86))
-    if any(one.spots for one in laid):
-        rows = [row for one in laid for row in one.drawn["waiting"]]
-        fig.add_trace(bars("free", [r[:5] for r in rows], [r[5] for r in rows], 0.8).update(
-            name="waiting", marker=dict(line=dict(color=INK, width=1.3))))
+            high = [row[6] for row in rows]
+            trace = bars(state if state in LOOKS else "free", [row[:5] for row in rows], [row[5] for row in rows],
+                         high if shared else high[0], 0 if shared else 1)
+            fig.add_trace(trace.update(name=state, marker=OVER[state]) if state in OVER else trace)
 
 
 def headed(fig: go.Figure, heads: list[tuple[float, str]], size: int = 12, back: int = 0) -> None:
@@ -284,48 +403,69 @@ def headed(fig: go.Figure, heads: list[tuple[float, str]], size: int = 12, back:
                            xanchor="left", bgcolor=PAPER, font=dict(size=size, color="#006c67"))
 
 
-def noted(fig: go.Figure, reading: Reading, laid: Rows, end: int) -> None:
-    """The headings of one run's rows; and beside a casualty whose wait has no length to draw, since when it waits: up
-    to the run's last minute, or on from it where that comes so early on the axis that the words would hide the name."""
+def noted(fig: go.Figure, reading: Reading, laid: Rows, end: int, view: View) -> None:
+    """The headings of one run's rows; a frame round each lane drawn by shares, for what is free at its top is white; and
+    beside a casualty whose wait has no length to draw, since when it waits: on whichever side of the run's last minute
+    has more of the axis, in lines short enough for it on a phone's window."""
     headed(fig, laid.heads)
+    for r, top in laid.first.items() if view.step else ():
+        fig.add_shape(type="rect", x0=view.start, x1=view.end, y0=top, y1=top + laid.tall[r], name="lane",
+                      line=dict(color=MUTED, width=1))
     for w in reading.waits:
-        if w.end == w.start:
-            fig.add_annotation(text=f"still waiting, from minute {number(w.start)}", x=reading.end, showarrow=False,
-                               y=laid.spots[w.who], xanchor="right" if 4 * reading.end > end else "left", bgcolor=PAPER)
+        if w.end == w.start and w.who in laid.spots:
+            fig.add_annotation(text=f"still waiting,<br>from minute {number(w.start)}", x=reading.end, showarrow=False,
+                               y=laid.spots[w.who], xanchor="right" if 2 * reading.end > end else "left",
+                               font=dict(size=10), bgcolor=PAPER)
 
 
-def lanes(reading: Reading, names: Names, title: str, shown: Stretch | None = None) -> go.Figure:
+def lanes(reading: Reading, names: Names, title: str, shown: Stretch | None = None,
+          view: View | None = None) -> go.Figure:
     """The casualties who waited, most needed first, over a lane for each place or thing the facility has, on one time
     axis. The stretch shown below the chart is ringed."""
-    laid = stacked(reading, names, [r for r, n in reading.have.items() if n and not names.staff(r)], reading.end)
+    things = lanes_of(reading, names)
+    view = view or whole(reading, things)
+    laid = stacked(reading, names, things, view, view.end)
     fig = go.Figure()
-    filled(fig, [laid])
-    noted(fig, reading, laid, reading.end)
+    filled(fig, [laid], bool(view.step))
+    noted(fig, reading, laid, reading.end, view)
     if shown and shown.end > shown.start:
-        top, high = (laid.spots[shown.of] - 0.46, 0.92) if shown.kind == "waiting" else (
-            laid.first[shown.of], laid.tall[shown.of])
+        spot = laid.spots.get(shown.of if view.who is not None else reading.priority.get(shown.of), 0)
+        half = 0.46 if view.who is not None else 0.7
+        top, high = (spot - half, 2 * half) if shown.kind == "waiting" else (laid.first[shown.of], laid.tall[shown.of])
         fig.add_shape(type="rect", x0=shown.start, x1=shown.end, y0=top, y1=top + high, line=dict(color=INK, width=3))
-    return laid_out(fig, reading, names, laid.end, laid.places, title)
+    return laid_out(fig, reading, names, laid.end, laid.places, title, view)
+
+
+def together(readings: list[Reading], things: list[str]) -> list[View]:
+    """What several runs are drawn by on one time axis: if any has too much in it to be drawn as it is, all of them by
+    their shares, in intervals of one length, and with how many waited on one scale."""
+    views = [whole(reading, [r for r in things if reading.have[r]]) for reading in readings]
+    if not any(view.step for view in views):
+        return views
+    long = cut(max(view.end for view in views))
+    top = max(tallest(shares(reading, long)) for reading in readings)
+    return [View(0, view.end, None, long, top=top) for view in views]
 
 
 def beside(sides: list[tuple[str, str, Reading, Names]], things: list[str], title: str) -> go.Figure:
     """Several runs on one time axis, one under another, in the looks and the rows of lanes(): each under what it goes
     by, to its own last minute, with a line there and nothing after it, and the words for its lines at its head."""
     left, end = margin([side[2:] for side in sides]), max(reading.end for _, _, reading, _ in sides)
+    views = together([reading for _, _, reading, _ in sides], things)
     fig, laid, at = go.Figure(), [], 0.0
-    for name, stop, reading, names in sides:
+    for (name, stop, reading, names), view in zip(sides, views):
         head = wrap(". ".join(filter(None, [f"{name}: {stop}", lined(reading)])), 40)  # as short as in framed()
         headed(fig, [(at + 0.5 + 0.7 * n, escape(line)) for n, line in enumerate(head)], 14, left - 8)
         top = at + 0.2 + 0.7 * len(head)
-        one = stacked(reading, names, [r for r in things if reading.have[r]], end, top)
-        noted(fig, reading, one, end)
+        one = stacked(reading, names, [r for r in things if reading.have[r]], view, end, top)
+        noted(fig, reading, one, end, view)
         upright(fig, reading.exceeded, top + 0.1, one.end - 0.2, "exceeded", "dash")
         upright(fig, reading.end, top + 0.1, one.end - 0.2, name, "dot")
         laid.append(one)
         at = one.end + 0.7
-    filled(fig, laid)
+    filled(fig, laid, bool(views[0].step))
     places = {y: words for one in laid for y, words in one.places.items()}
-    return framed(fig, end, left, at, places, title)
+    return framed(fig, (0, end), left, at, places, title)
 
 
 def staff(reading: Reading, names: Names, title: str) -> go.Figure:
@@ -350,7 +490,7 @@ def staff(reading: Reading, names: Names, title: str) -> go.Figure:
                          marker=dict(color=LOOKS["working"].fill, line_width=0)))
     fig.add_trace(go.Scatter(name="present", x=[p[0] for p in present], y=[p[1] for p in present], mode="lines",
                              line=dict(color=INK, width=1.5, dash="dash"), hoverinfo="skip"))
-    return laid_out(fig, reading, names, 1.5 * len(kinds) + 0.2, places, title)
+    return laid_out(fig, reading, names, 1.5 * len(kinds) + 0.2, places, title, View(0, reading.end, None))
 
 
 def placed(rows: list[dict]) -> list[dict]:
@@ -377,14 +517,13 @@ def arrivals(rows: list[dict], level: Callable[[dict], str], shapes: dict[str, s
         hovertemplate="%{customdata}<extra></extra>", cliponaxis=False, marker=dict(
             symbol=shapes[name], size=11, color="rgba(11, 95, 90, 0.45)", line=dict(color=INK, width=1.2)))
         for name, marks in found.items()])
-    return framed(fig, max(end, 60), 28, 1.4 * len(place), {y: p for p, y in place.items()}, title, GIVEN)
+    return framed(fig, (0, max(end, 60)), 28, 1.4 * len(place), {y: p for p, y in place.items()}, title, GIVEN)
 
 
 def described(reading: Reading, names: Names) -> str:
     """The lanes in words, for a reader who cannot see them. The tables below the chart hold every figure it draws."""
-    things = [r for r, n in reading.have.items() if n and not names.staff(r)]
-    return (f"{LABEL}. {count(len(waited(reading)), 'casualty')} waiting, over one lane each for {names.all(things)}, "
-            f"from minute 0 to {number(reading.end)}.")
+    return (f"{LABEL}. {count(len(waited(reading)), 'casualty')} waiting, over one lane each for "
+            f"{names.all(lanes_of(reading, names))}, from minute 0 to {number(reading.end)}.")
 
 
 def swatch(state: str) -> str:

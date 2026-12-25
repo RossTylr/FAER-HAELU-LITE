@@ -20,7 +20,7 @@ from uuid import uuid4
 
 import streamlit as st
 
-from planner import design, roster, run, stream, tomlio, words
+from planner import account, chain, design, roster, run, stream, tomlio, words
 from planner.catalogue import Catalogue
 from planner.design import Casualties, Laydown, Path
 from planner.words import count, written
@@ -127,6 +127,19 @@ def played(key: str, engine: str, _raw: dict) -> dict:
 def record(raw: dict) -> dict:
     """The run of an input. Raises run.Refused, in the engine's words, if the engine does not play it."""
     return played(run.key(raw), run.ENGINE, raw)
+
+
+@st.cache_resource(max_entries=8, show_spinner=False)
+def worked_out(key: str, engine: str, _raw: dict) -> chain.Teller:
+    """What the pages say of a run, worked out once for it and never changed: its reading, its stretches and, as each
+    is asked for, its chains."""
+    return chain.Teller(account.read(record(_raw), run.capacities(_raw)),
+                        words.names(run.pools(), _raw["facility"]))
+
+
+def teller(raw: dict) -> chain.Teller:
+    """A run read. Raises account.Unbalanced if its record does not add up."""
+    return worked_out(run.key(raw), run.ENGINE, raw)
 
 
 def choose(laydown: str = "", casualties: str = "") -> None:
@@ -387,10 +400,16 @@ def lost(one: Kept) -> str:
 
 
 def undrawn(one: Casualties) -> bool:
-    """Whether figures are filled in to draw another list from this one, and no list in hand was drawn from them."""
-    begin = one.asked or stream.begun(one.casualty)
-    form, as_begun = (list(roster.drafted(begin, filled)) for filled in (hand().forms[one.name][1], {}))
-    return not (tomlio.same(form, as_begun) or any(tomlio.same(form[0], x.asked) for x in hand().lists.values()))
+    """Whether a name or figures are filled in to draw another list from this one, and no list in hand was drawn from
+    them. What was filled in for its kinds before a row was changed is kept too, and comes back if the row does."""
+    begin, (_, filled) = one.asked or stream.begun(one.casualty), hand().forms[one.name]
+    drawn = [x.asked for x in hand().lists.values() if x.asked]
+    form, as_begun = (list(roster.drafted(begin, some)) for some in (filled, {}))
+    if filled.get("name", "").strip() or not (tomlio.same(form, as_begun) or any(tomlio.same(form[0], x) for x in drawn)):
+        return True
+    kinds = [(given, *roster.asked(cells, given)) for given, cells in (v for v in filled.values() if type(v) is tuple)]
+    return any(faults or not any(tomlio.same(asks, x) for x in (given, *(x["kind"] for x in drawn)))
+               for given, asks, faults in kinds)
 
 
 def take(one: Kept, over: bool = False) -> None:

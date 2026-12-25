@@ -51,22 +51,31 @@ class Interval:
         """What a waiting casualty's request is short of now. Never empty: a sweep refuses a wait for nothing."""
         return self.short[self.asks[who]]
 
-    def unusable(self, who: str) -> set[str]:
-        """What a waiting casualty's request asks for and is not short of. It is short of something else, so it cannot
-        use them."""
-        return bill(self.asks[who]).keys() - self.lacks(who).keys()
+    @cached_property
+    def spare(self) -> dict[str, set[str]]:
+        """By request, what it asks for and is not short of. It is short of something else, so whoever waits in it
+        cannot use them."""
+        return {line: bill(line).keys() - self.short[line].keys() for line in self.lines}
 
     @cached_property
     def wanted(self) -> dict[str, dict[frozenset[str], int]]:
         """Free but wanted (ruling R23), by resource: its free units, handed out in the order the queue serves to the
         waiting casualties whose request asks for it, is not short of it and is short of something else. They are
         counted by what the casualty each unit would go to is short of."""
-        found = defaultdict(Counter)
-        for who, line in self.asks.items():
-            for r in sorted(self.unusable(who)):
-                units = min(bill(line)[r], self.free[r] - found[r].total())
-                found[r][frozenset(self.lacks(who))] += units
-        return {r: dict(+shares) for r, shares in found.items() if +shares}
+        found, left = defaultdict(Counter), dict(self.free)
+        spare = {line: [(r, bill(line)[r]) for r in sorted(rs)] for line, rs in self.spare.items()}
+        lacks = {line: frozenset(self.short[line]) for line in self.lines}
+        for line in self.asks.values():
+            for r, n in spare[line]:
+                if units := min(n, left[r]):
+                    found[r][lacks[line]] += units
+                    left[r] -= units
+        return {r: dict(shares) for r, shares in found.items()}
+
+    @cached_property
+    def lines(self) -> Counter:
+        """How many casualties wait in each request."""
+        return Counter(self.asks.values())
 
 
 @dataclass
@@ -183,8 +192,8 @@ def account(intervals: list[Interval], have: dict[str, int]) -> dict[str, Row]:
             for lacks, units in shares.items():
                 wanted[r] += units * i.length
                 wants[r].update(dict.fromkeys(lacks, units * i.length))
-        for who in i.asks:
-            waited.update(dict.fromkeys(i.lacks(who), i.length))
+        for line, many in i.lines.items():
+            waited.update(dict.fromkeys(i.short[line], many * i.length))
     end = intervals[-1].end
     for r, n in have.items():
         total = sum(minutes[r].values())
@@ -335,3 +344,36 @@ def read(record: dict, have: dict[str, int]) -> Reading:
     """Read a record against what the facility has. Raises Unbalanced, and gives no figure, if it does not add up."""
     intervals = sweep(record, have)
     return Reading(record, have, intervals, account(intervals, have), waits(record), holdings(intervals))
+
+
+@dataclass(frozen=True)
+class Share:
+    """The minutes from start to end taken together."""
+
+    start: int
+    end: int
+    minutes: dict[str, Counter]  # by resource: its unit-minutes in each state; and "wanted", the part of free that was
+    waited: Counter  # by priority: the casualty-minutes waited
+    most: Counter  # by priority: the most casualties waiting at once
+
+
+def shares(reading: Reading, length: int, start: int = 0, end: int | None = None) -> list[Share]:
+    """A run, or some minutes of it, cut into stretches of one length, the last as long as what is left. In each, the
+    states of a resource sum to what the facility has of it times the minutes. How the run ends is part of the last."""
+    end = reading.end if end is None else end
+    out = [Share(a, min(a + length, end), {r: Counter() for r in reading.have}, Counter(), Counter())
+           for a in range(start, end, length)]
+    for i in reading.over(start, end, end == reading.end):
+        queue = Counter(reading.priority[who] for who in i.asks)
+        now = {r: Counter(free=n, wanted=sum(i.wanted.get(r, {}).values())) for r, n in i.free.items()}
+        for r, by in i.held.items():
+            for state, units in by.values():
+                now[r][state] += units
+        first = min((max(i.start, start) - start) // length, len(out) - 1)
+        for one in out[first:-(-(min(i.end, end) - start) // length)]:
+            minutes = min(i.end, one.end) - max(i.start, one.start)
+            one.waited.update({p: n * minutes for p, n in queue.items()})
+            one.most.update(queue - one.most)
+            for r, stood in now.items():
+                one.minutes[r].update({state: units * minutes for state, units in stood.items()})
+    return out

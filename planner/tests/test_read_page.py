@@ -1,18 +1,21 @@
 """The Read page, driven as a reader drives it: what it opens on, what it says of each kind of run, what it leaves
 out."""
 
+from collections import Counter
 from copy import deepcopy
 from functools import cache
 import json
 import re
+from time import process_time
 
 import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from planner import run, store, words
+from planner import account, chain, charts, design, run, store, words
 from planner.facts import facts, growing, lined, status
-from planner.tests.support import LOCKED, PLAYED, app, by_hand, cut, go, played, quiet, reading, stretches, teller, text
+from planner.tests.support import (LOCKED, PLAYED, app, by_hand, cut, drawn, facing, go, played, quiet, reading,
+                                   stretches, teller, text)
 from planner.tests.test_account import QUEUES
 from planner.words import plain
 
@@ -227,12 +230,14 @@ def test_a_record_that_does_not_add_up_shows_no_figure(monkeypatch):
     record["events"][1]["changes"][0][2] = 2  # one more table than there is
     monkeypatch.setattr(run, "play", lambda raw: record)
     st.cache_data.clear()
+    st.cache_resource.clear()
     try:
         at = opened()
         assert "does not add up" in at.error[0].value and not at.exception
         assert not at.info and not at.table and not at.main.get("plotly_chart")
     finally:
         st.cache_data.clear()
+        st.cache_resource.clear()
 
 
 def test_a_name_in_a_case_file_is_shown_as_it_is_written(monkeypatch):
@@ -252,7 +257,11 @@ def test_the_read_page_is_found_by_its_own_name():
 def test_the_account_of_a_run_cut_short_is_said_to_be_for_the_minutes_it_is_read_for_and_not_for_its_length(monkeypatch):
     assert plain("= have × 1,440 minutes, the length of the run.").replace("\\", "") in said_of(opened("01_110"))
     monkeypatch.setattr(store, "record", lambda raw: cut("01_110", 100)[0])
-    told = said_of(opened("01_110"))
+    st.cache_resource.clear()  # where the run is kept as it was read above
+    try:
+        told = said_of(opened("01_110"))
+    finally:
+        st.cache_resource.clear()
     assert "= have × 100 minutes, which the run is read for." in told and "length of the run" not in told
 
 
@@ -264,3 +273,104 @@ def test_the_page_says_for_whom_free_but_wanted_is_counted_in_its_key_and_beside
     at = opened("01_110")
     assert said_of(at).lower().count(words.TOGETHER) == 2 and words.TOGETHER in words.WANTED_MEANS
     assert "Free but wanted is part of free: table, 570 unit-minutes" in said_of(at)
+
+
+# ---- a day's stream
+
+
+def streamed(per_day: int, case: str = "") -> AppTest:
+    """The page with two days of casualties in hand, drawn from the opening case's list."""
+    at = opened(case)
+    at.session_state[store.HAND].put(design.Casualties("stream", drawn(1, per_day, 2)))
+    return quiet(at.run())
+
+
+def figures(at: AppTest) -> list[dict]:
+    return [json.loads(chart.proto.spec) for chart in at.main.get("plotly_chart")]
+
+
+def test_a_day_s_stream_is_drawn_whole_and_under_it_the_stretch_that_is_chosen():
+    at, small = streamed(25), opened()
+    whole, part, staff = figures(at)
+    assert len(figures(small)) == 2 and "cut into intervals of" not in text(small) and "Minutes " not in text(small)
+    assert "too many waits or blocks here for each to be drawn, so time is cut into intervals of 240 minutes" in text(at)
+    under = [x.value for x in at.caption if "A lane is a pool" in x.value]
+    assert ["The height of a bar under Casualties waiting" in x for x in under] == [True, False]
+    assert ["The letters in a block" in x for x in under] == [False, True]
+    assert "click a bar on either chart." in stretch(at).label and "or a wait on the chart." in stretch(small).label
+    found = facing(*drawn(1, 25, 2)).found
+    for _ in range(2):
+        s = next(s for s in found if s.id == stretch(at).value)
+        said = f"Minutes {max(0, s.start - max(60, (s.end - s.start) // 4)):,} to "
+        assert said in figures(at)[1]["layout"]["title"]["text"] and said in at.main.get("plotly_chart")[1].proto.alt
+        ring, = (x for x in figures(at)[1]["layout"]["shapes"] if x["type"] == "rect" and x.get("name") != "lane")
+        assert (ring["x0"], ring["x1"]) == (s.start, s.end) and figures(at)[0]["layout"]["xaxis"] == whole["layout"]["xaxis"]
+        quiet(stretch(at).set_value(next(o.id for o in found if o.end < s.start or o.start > s.end)).run())
+    assert figures(at)[1]["layout"]["xaxis"] != part["layout"]["xaxis"] and at.main.get("plotly_chart")[0].proto.alt
+
+
+def test_under_a_stretch_drawn_by_shares_of_its_own_minutes_the_page_says_how_long_its_intervals_are():
+    t = facing(*drawn(1, 100, 2))
+    things = charts.lanes_of(t.reading, t.names)
+    long, step = next((s, part.step) for s in sorted(t.found, key=lambda s: s.end - s.start)[::25]
+                      if (part := charts.near(t.reading, things, s)).step)
+    at = streamed(100)
+    quiet(stretch(at).set_value(long.id).run())
+    whole, own = (x.value for x in at.caption if "A lane is a pool" in x.value)
+    assert f"cut into intervals of {step:,} minutes" in own and "under Casualties waiting" not in own
+    assert "cut into intervals of" in whole and f"intervals of {step:,} minutes" not in whole
+
+
+def test_a_run_is_read_once_whatever_is_looked_at_and_on_whichever_page(monkeypatch):
+    st.cache_resource.clear()
+    found = facing(*drawn(1, 25, 2), case="s0_110_two_bays").found
+    read, told_, times = account.read, chain.Teller.waited, Counter()
+    monkeypatch.setattr(account, "read", lambda *given: times.update(["read"]) or read(*given))
+    monkeypatch.setattr(chain.Teller, "waited", lambda *given: times.update(["chain"]) or told_(*given))
+    at = streamed(25, "s0_110_two_bays")
+    first, before = stretch(at).value, Counter(times)
+    other = next(s.id for s in found if s.id != first)
+    quiet(stretch(at).set_value(other).run())
+    assert times - before == {"chain": 1}
+    quiet(stretch(at).set_value(first).run())
+    assert times - before == {"chain": 1}
+    go(at, "compare")  # which reads the two runs it has not seen, or fewer
+    after = Counter(times)
+    go(at, "read"), go(at, "compare")
+    assert times == after and (after - before)["read"] == len(at.multiselect(key="compare/laydowns").value) - 1
+
+
+@pytest.mark.parametrize("case", ["01_110", "r_w14"])
+def test_a_day_s_stream_is_read_told_and_drawn_well_within_the_time_a_planner_waits(case):
+    """220 casualties. Loosely: on the machine this was written on, half a second in all and a tenth to a chain, the one
+    the page opens on, of 80 casualties over 50,000 minutes, among them."""
+    raw = run.load(case) | {"casualty": drawn(1, 110, 2)}
+    record, have = run.play(raw), run.capacities(raw)
+    begun = process_time()
+    t = chain.Teller(account.read(record, have), words.names(run.pools(), raw["facility"]))
+    charts.lanes(t.reading, t.names, "", t.found[0])
+    charts.staff(t.reading, t.names, "")
+    assert len(raw["casualty"]) > 200 and process_time() - begun < 3
+    for s in [chain.opening(t.reading, t.found), *t.found[::60]]:
+        begun = process_time()
+        t.chain(s)
+        assert process_time() - begun < 0.4, s
+
+
+def test_of_a_long_run_in_which_nobody_waited_nothing_is_explained_that_is_not_drawn():
+    at, one = opened(), next(c for c in run.load("01_110")["casualty"] if c["id"] == "B")
+    at.session_state[store.HAND].put(design.Casualties("apart", [
+        one | {"id": f"{n:02}", "arrives_min": 3000 * n} for n in range(70)]))
+    at = quiet(at.run())
+    said, = (x.value for x in at.caption if "A lane is a pool" in x.value)
+    assert "cut into intervals of" in said and "Casualties waiting" not in said and "letters in a block" not in said
+    assert "<b>Nobody waited</b>" in [x["text"] for x in figures(at)[0]["layout"]["annotations"]]
+
+
+def test_every_table_is_given_the_width_of_the_page_whatever_its_figures_come_to(monkeypatch):
+    """At 340 pixels the last digits of a long run's waits were cut through. A table takes no more than it needs."""
+    given, table = [], st.table
+    monkeypatch.setattr(st, "table", lambda *of, **how: given.append(how["width"]) or table(*of, **how))
+    at = streamed(25)
+    go(at, "compare")
+    assert len(given) > 5 and {*given} == {1000}

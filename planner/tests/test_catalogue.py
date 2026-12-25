@@ -98,7 +98,8 @@ def test_what_no_box_can_hold_is_found_and_named(path, value, takes):
 
 
 @pytest.mark.parametrize("value, there", [(2.0, 2), (1e5, 100000), (1.5, 1.5), (-1.0, -1), (0.0, 0), (5e9, 5 * 10**9),
-                                          (float("inf"), float("inf")), (3, 3), ("3", "3"), (None, None), (True, True)])
+                                          (float("inf"), float("inf")), (3, 3), ("3", "3"), (None, None), (True, True),
+                                          (1e23, 10**23)])
 def test_what_is_typed_is_handed_over_as_it_is_written_and_a_whole_number_is_an_int(value, there):
     assert typed(value) == there and type(typed(value)) is type(there)
 
@@ -107,8 +108,11 @@ def test_what_is_typed_is_handed_over_as_it_is_written_and_a_whole_number_is_an_
     ("30", 30), (" 45 ", 45), ("0", 0), ("-7", -7), ("+5", 5), ("007", 7), ("1.5", 1.5), ("2.0", 2), ("1e5", 100000),
     ("1,440", 1440), ("12,345,678", 12345678), ("5000000000", 5 * 10**9), (30, 30), (1.5, 1.5), ("", None), ("  ", None),
     (None, None), ("9007199254740992", 2**53), ("9007199254740993", 2**53 + 1),
-    ("12345678901234567890", 12345678901234567890),
-    *((words, words) for words in ("abc", "1,5", "1,5000", "30 to 60", "nan", "inf", "1e400", "9" * 400))])
+    ("12345678901234567890", 12345678901234567890), ("1e23", 10**23), ("-1,440.5", -1440.5),
+    *((words, words) for words in ("abc", "1,5", "1,5000", "30 to 60", "nan", "inf", "1e400", "9" * 400, "0" * 5000,
+                                   "1_5", "30_60", "0,500", "1234,567", "\uff11\uff15", "1e1000000",
+                                   "59.99999999999999999", "1.00000000000000001", "0.1000000000000000055"))])
 def test_what_a_cell_of_text_holds_is_read_to_its_last_digit_and_what_is_no_number_stands_as_it_is(cell, there):
-    """1,5 may be meant for 1.5 or for 15, so it is neither. A chart takes no number that is too large for a float."""
+    """1,5 may be meant for 1.5 or for 15, so it is neither. A chart takes no number that is too large for a float, and
+    a number that a float would round is not the one that was written."""
     assert read(cell) == there and type(read(cell)) is type(there)

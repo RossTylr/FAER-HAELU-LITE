@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import suppress
 from dataclasses import dataclass, field
+from fractions import Fraction
 from itertools import pairwise
 from math import isfinite
 import re
@@ -19,7 +20,8 @@ from planner import words
 from planner.design import Path, at, differs
 from planner.tomlio import same
 
-THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")  # the comma of 1,440, and not that of 1,5
+# A number as a planner writes one: 1440, 1,440 or 1.5, and not 1_5, 1,5 or 0,500, each of which may be meant for another
+NUMBER = re.compile(r"[+-]?(\d+|[1-9]\d{0,2}(,\d{3})+)(\.\d*)?(e[+-]?\d{1,3})?", re.ASCII | re.IGNORECASE)
 BIGGEST = 10**9  # the greatest figure a box or a cell takes: the last minute the engine plays to (engine/case.py, FAR)
 # The settings of the policy a planner may change, and for a choice the values the engine plays. Every other setting is
 # told in words: the engine plays one value of it, or, for who goes first, the owner has ruled (HC-12).
@@ -190,17 +192,21 @@ class Catalogue:
 def typed(value: object) -> object:
     """What is written in a box or a cell, just as it is written: a whole number as one, whatever else is written as
     it is, and nothing rounded or cut to what the engine takes, which is the engine's to refuse."""
-    return int(value) if isinstance(value, float) and value.is_integer() else value
+    return int(Fraction(str(value))) if isinstance(value, float) and value.is_integer() else value
 
 
 def read(cell: object) -> object:
     """What is written in a cell for a figure, which a grid hands over as text: the number, by the same rule and to its
-    last digit; None for a blank; and what is no number, or has more digits than one can have, as it stands."""
+    last digit; None for a blank; and what is no number, or is one that would be rounded to be held, as it stands."""
     text = "" if cell is None else str(cell).strip()
-    bare = THOUSANDS.sub("", text)
-    with suppress(ValueError):
-        if isfinite(number := float(bare)):
-            return int(bare) if bare.lstrip("+-").isdigit() else typed(number)
+    bare = text.replace(",", "")
+    with suppress(ValueError):  # of more digits than Python reads
+        if NUMBER.fullmatch(text) and isfinite(near := float(bare)):
+            exact = Fraction(bare)
+            if exact.denominator == 1:
+                return int(exact)
+            if exact == Fraction(str(near)):
+                return near
     return text or None
 
 

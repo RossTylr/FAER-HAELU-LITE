@@ -115,12 +115,16 @@ def place(given: list[dict]) -> str:
     return f"kinds/{design.digest(given)}"
 
 
+def standing(given: list[dict], filled: dict) -> list[dict]:
+    """The cells that stand in the grid of these kinds: as they are filled in, or as the grid begins."""
+    return filled.get(place(given), (given, None))[1] or kinds(given)
+
+
 def drafted(begin: dict, filled: dict) -> tuple[dict, list[str]]:
     """The specification that a form for a draw asks for, begun from one and filled in, field by field; and a sentence
     for each cell of it that asks for nothing a draw can give."""
-    given, flat = begin["kind"], numbers(begin) | filled
-    kind, faults = asked([cell | {"weight": read(cell["weight"])} for cell in filled.get(place(given)) or kinds(given)],
-                         given)
+    flat = numbers(begin) | filled
+    kind, faults = asked(standing(begin["kind"], filled), begin["kind"])
     return {f: flat[f] for f in ("seed", "per_day", "days")} | {
         "priority": {p: flat[p] for p in PRIORITIES}, "kind": kind}, faults
 
@@ -135,6 +139,7 @@ def asked(cells: list[dict], given: list[dict]) -> tuple[list[dict], list[str]]:
     grid does not show of a kind stays as it was given."""
     out, faults = [], []
     for n, (cell, kind) in enumerate(zip(cells, given), 1):
+        cell = cell | {"weight": read(cell["weight"])}
         hidden = {f: v for f, v in kind.items() if f not in cell}
         found = {f: kind[f] for f in fixed(cells) if f in kind}
         for f, text in cell.items():

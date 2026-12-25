@@ -308,6 +308,30 @@ def test_opening_a_file_over_figures_filled_in_and_not_drawn_says_so_and_takes_t
     assert form(at) == before != form(fill(at, seed=42)) and weights(at) == [1, 1, 1]
 
 
+@pytest.mark.parametrize("drawn", [False, True])
+def test_opening_a_file_says_what_was_filled_in_before_a_row_was_changed_unless_a_list_was_drawn_from_it(drawn, streams):
+    """It is held until the file is opened: the row put back brings it back."""
+    at = begun()
+    quiet(at.button(key="casualties/save it").click().run())
+    sent(at, 1, edited_rows={1: {"weight": "5", "surgery_min": "30 to 60"}})
+    if drawn:
+        ask(at)
+        quiet(at.selectbox(key="casualties/in hand").set_value("mine").run())
+    sent(at, 0, edited_rows={0: {"surgery_min": "151"}})
+    assert weights(at) == [1, 1, 1] and (FILLED in reopen(at, "mine.toml")) is not drawn
+    if not drawn:
+        sent(at, 0, edited_rows={0: {"surgery_min": "150"}})
+        assert weights(at) == [1, 5, 1] and at.dataframe[1].value["surgery_min"][2] == "30 to 60"
+
+
+@pytest.mark.parametrize("name, said_so", [("later", True), ("  ", False)])
+def test_opening_a_file_says_that_a_name_filled_in_for_the_next_list_goes_too(name, said_so, streams):
+    at = begun()
+    quiet(at.button(key="casualties/save it").click().run())
+    quiet(next(b for b in at.text_input if b.key.endswith("/name")).set_value(name).run())
+    assert (FILLED in reopen(at, "mine.toml")) is said_so
+
+
 def test_opening_a_file_over_a_list_drawn_from_other_figures_says_so_though_no_row_would_be_lost(streams):
     """The same rows in the file, and in hand as they were drawn: what they were drawn from is in the hand alone."""
     at = ask(app("casualties"), "day", seed=7, per_day=12, days=2)
@@ -395,6 +419,8 @@ def test_figures_are_sorted_as_figures_wherever_a_browser_sorts():
 @pytest.mark.parametrize("typed, wrote, needs", [
     ("1.5", "1.5", "needs a whole number, 1 or more"), ("-7", "-7", "needs a whole number, 1 or more"),
     ("about an hour", "about an hour", "needs a whole number, 1 or more"),
+    ("1_5", "1_5", "needs a whole number, 1 or more"), ("0,500", "0,500", "needs a whole number, 1 or more"),
+    ("59.99999999999999999", "59.99999999999999999", "needs a whole number, 1 or more"),
     ("5000000000", "5,000,000,000", "takes no figure over 1,000,000,000"),
     ("9007199254740992", "9,007,199,254,740,992", "takes no figure over 1,000,000,000"),
     ("9007199254740993", "9,007,199,254,740,993", "takes no figure over 1,000,000,000"),
@@ -407,6 +433,17 @@ def test_a_cell_typed_with_what_the_model_does_not_take_is_refused_in_words_and_
     assert f"{CASUALTY[field]}: the model {needs}" in said_ and f"You wrote {wrote}" in said_ and not at.info
     assert [row[field] for row in in_hand(at).casualty[:2]] == [read(typed), 45] and not go(at, "read").table
     assert go(at, "casualties").dataframe[0].value[field][0] == typed
+
+
+def test_a_figure_typed_in_the_short_way_is_quoted_as_the_figure_it_is():
+    at = sent(begun(), 0, edited_rows={0: {"surgery_min": "1e23"}})
+    assert "You wrote 100,000,000,000,000,000,000,000" in at.warning[0].value.replace("\\", "") and not at.info
+
+
+@pytest.mark.parametrize("weight", ["1_5", "0,500", "59.99999999999999999"])
+def test_a_weight_that_is_no_whole_number_is_refused_in_words_and_nothing_is_drawn(weight):
+    at = ask(sent(begun(), 1, edited_rows={0: {"weight": weight}}))
+    assert f"You wrote {weight}" in said(at) and in_hand(at).name == "mine"
 
 
 def test_a_figure_put_right_a_blank_and_a_row_added_by_hand_reach_the_run_from_cells_of_text():
@@ -516,7 +553,7 @@ def test_a_drawn_list_is_saved_and_opened_again_with_no_generator(streams, monke
 
 @pytest.mark.parametrize("figures, why", [
     ({"per_day": 0}, "Casualties a day: 1 or more is asked for. You wrote 0."),
-    ({"per_day": 101, "days": 2}, "a draw asks for 200 at the most"), ({"T1": 0, "T2": 0}, "every weight is 0"),
+    ({"per_day": 151, "days": 2}, "a draw asks for 300 at the most"), ({"T1": 0, "T2": 0}, "every weight is 0"),
     ({"per_day": 1, "seed": 8}, "Nobody arrives in the time asked for"),
     ({"per_day": 1.5}, "Casualties a day: a whole number is asked for. You wrote 1.5."),
     ({"seed": 5e9}, "Seed: no figure over 1,000,000,000 is taken. You wrote 5,000,000,000."),

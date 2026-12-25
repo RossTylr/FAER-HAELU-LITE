@@ -54,14 +54,14 @@ class Line:
         return max(self.figures) - min(self.figures)
 
 
-def beside(played: list[tuple[str, dict, dict[str, int], Names]]) -> list[Side]:
-    """The designs side by side: each given by its name, the record of its run, what it has, and what its resources are
-    called. Refused if their casualties are not the same, for no difference would then be the design's."""
-    lists = {digest(record["input"]["casualty"]): name for name, record, _, _ in played}
+def beside(sides: list[Side]) -> list[Side]:
+    """These designs side by side. Refused if their casualties are not the same, for no difference would then be the
+    design's."""
+    lists = {digest(side.reading.record["input"]["casualty"]): side.name for side in sides}
     if len(lists) > 1:
         raise Unlike(f"{listed(lists.values())} were not played against the same casualties, so a difference between "
                      "them could be the casualties' and not the design's. They are not compared.")
-    return [Side(name, account.read(record, have), names) for name, record, have, names in played]
+    return sides
 
 
 def called(sides: list[Side], r: str) -> str:

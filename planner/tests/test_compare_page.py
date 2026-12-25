@@ -263,3 +263,12 @@ def test_the_names_a_planner_gives_are_no_markup_in_any_table():
     assert [*differ.columns] == [plain("01_110"), plain(name)] and [*went.columns][1:] == [
         plain(name), f"{plain(name)} less {plain('01_110')}"] == [*waited.columns][1:]
     assert [*differ.index] == [plain(f"itu bay or *ICU* [1](x) (critical care place), {what}") for what in ("bays", "nurses")]
+
+
+def test_runs_too_full_to_be_drawn_as_they_are_are_all_drawn_by_shares_and_the_page_says_what_a_bar_s_height_is():
+    at = go(two_bays(), "compare")
+    assert "cut into intervals of" not in text(at)
+    at = go(ask(go(at, "casualties"), "Two days", seed=1, per_day=25, days=2), "compare")
+    assert "time is cut into intervals of 240 minutes. The height of a bar under Casualties waiting is" in text(at)
+    traces = json.loads(at.main.get("plotly_chart")[0].proto.spec)["data"]
+    assert {trace["name"] for trace in traces} >= {"queue", "working"} and "waiting" not in [t["name"] for t in traces]

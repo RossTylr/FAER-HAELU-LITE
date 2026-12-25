@@ -297,3 +297,8 @@ def test_no_sentence_of_any_case_gives_advice_a_verdict_or_an_outcome(case):
     everything = [head, *lines, growing(r), lined(r), *facts(r, t.names), *assumptions(r, t.names, {}, run.ENGINE),
                   *map(t.label, stretches(case).values()), *(x for link in links for x in (link.head, *link.lines))]
     assert not [x for x in everything if never(x, r)]
+
+
+def test_a_list_gives_the_first_names_of_more_than_twelve_and_how_many_more_there_are():
+    assert words.listed(map(str, range(12))) == "0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11"
+    assert words.listed(map(str, range(200))) == "0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 189 more"
