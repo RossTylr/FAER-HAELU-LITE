@@ -275,6 +275,36 @@ needs_engine = true
 files = ["engine/readback.py", "engine/engine.py", "engine/flow.py", "engine/contract.py", "engine/case.py", "engine/__main__.py"]
 gone = ["check_action"]
 
+# ---- The run of 25 December, afternoon (owner). App turns first; the one engine turn last, because it moves pins and
+# the loop then waits for the owner's re-pin.
+
+[[turn]]
+id = "A8"
+title = "Planner app: capacity exceeded as amended, and the faults left"
+mechanism = "Ruling R26 as amended in AGENTS.md (midpoint by time; those waiting counted just before the last arrival; one-minute lists too short to judge; a locked run not also judged; the words 'a queue that only grows' replaced). The faults the last run left: a saved list whose seed is too large opens with its draw settings or says why not; weights typed in the grid of kinds sort as numbers at once; clicking a free share says what is true of that share only. The four rules no planner test holds (A6 U1 to U4 in learn/digest.md) each get a test that fails without them. Nothing outside planner/ changes."
+rule = "identical"
+
+[[turn]]
+id = "A9"
+title = "Planner app: the account survives staff that are measured"
+mechanism = "Ruling R18 is about to be built: a staff pool may then be drawn beyond those present. design/reviews/app-code.md finding 4. The account's sweep accepts a holding above what the facility has, for pools whose row in data/pools.toml says limits = false (no row says so yet; turn E1 adds it for nurse and doctor points), and gains a column 'short': at each instant free is what is left above nought and short is what is drawn above those present, so that working + blocked + reserved + turnaround + off + free - short equals present times run length. Shortages are keyed by pool, not by request line. Read shows staff as load against those present with the shortfall in unit-minutes and its peak, and says that staff never held a casualty back once the engine says so. Until a row says limits = false the page reads as it does now. Only planner/run.py reads the table. Tests use records written by hand with a pool overdrawn, and the identity holds on every pinned case as before. Nothing outside planner/ changes."
+rule = "identical"
+
+[[turn]]
+id = "A10"
+title = "Planner app: the same app in fewer lines"
+mechanism = "design/reviews/app-code.md section 6. Behaviour, wording and pages do not change, and every planner test still passes without being weakened. Working lines fall from where A9 leaves them to 2,600 or fewer by the cuts that section names: duplication removed, wrappers around wrappers folded, defensive code for cases that cannot occur taken out, messages and store brought toward their allowance. Tests that restate the implementation or cannot fail are removed; no test that holds a figure, a ruling or a refusal is. A cut that would change what a page says is not made. Nothing outside planner/ changes."
+rule = "identical"
+
+[[turn]]
+id = "E1"
+title = "Staff measured, never limiting"
+mechanism = "Ruling R18. A pool may be marked in data/pools.toml with limits = false, which the app already reads (turn A9): its units are recorded as drawn, no request waits for it, it is never the cause of a barrier, and the reader accepts it drawn beyond what the facility has. Nurse and doctor points are so marked. The report prints, for each measured pool, those present, the peak drawn and the shortfall in unit-minutes. Places and things limit as before, and the surgical team is a thing that limits. Hand case 11_staff_measured (two bays, one nurse) plays as the signed rows of s0_110_two_bays and drains. Pins move on purpose, about 19 of 42: the seven cases that state a locked status drain, and read MOVED. The builder lists every moved pin with one line of cause; a pin that moves for any reason but a staff wait is a finding. The engine ends at 1,185 code lines or fewer (it is 1,159). design/prototype/ and design/engine-any-laydown.md (T-g) show one way."
+rule = "cases"
+cases = ["11_staff_measured"]
+moves_pins = true
+needs_engine = true
+
 # ---- Parked by the owner on 24 December, no date: T06, T07 and the rules of care behind case 02.
 
 [[turn]]

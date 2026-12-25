@@ -293,3 +293,22 @@ R29. A run that locks or is cut short is compared only up to its own last minute
 - The pin-moving states added on 24 December (MOVED, REPINNED, AHEAD) are too loose, and gate E6 has never been
   armed. The kit is to be cut back, on the owner's word, not grown.
 
+### After the run of 25 December (turns A5 to A7 and L1)
+
+R26, amended (still provisional). The midpoint is the minute halfway between the first and the last arrival. Those
+   waiting are counted just before the last arrival, so the last casualty is not counted against the run it joins. A
+   list whose casualties all arrive in one minute is too short to judge. A run that locks is reported as locked and is
+   not also judged. The words "a queue that only grows" go: after the marked minute the page says that arrivals
+   outran the facility from that minute, which is all the test shows.
+R30. In a run that locks, a casualty still waiting may be recorded as holding what its step would have given back.
+   The reader accepts it. This is part of what R21 gave up.
+
+Debt after L1 (not work until a turn names it):
+- What a step takes, keeps and gives back, a wrong timer and a wrong leaving record are held only by the pins and
+  the hand cases. In a planner's own run nothing checks them. This is the trade R21 made.
+- Nine of the reader's rules can be taken out with no evaluator line failing. It is closed when the kit is cut back,
+  by one check that feeds the reader broken records, in place of weight removed elsewhere.
+- Each pool that opens late needs step names of its own; the scheduler accepts shared names and the reader refuses
+  them.
+- Debts H04 U2 and U3 are closed by L1 (the reader refuses holdings left open and spans not joined).
+
