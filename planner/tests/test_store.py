@@ -4,6 +4,7 @@ from copy import deepcopy
 from dataclasses import replace
 import os
 from pathlib import Path
+import shutil
 from string import ascii_letters, digits
 import tomllib
 
@@ -13,6 +14,7 @@ from planner import run, store
 from planner.catalogue import BIGGEST, Catalogue
 from planner.design import Casualties, Laydown, at, copied, edited
 from planner.store import Declined
+from planner.tests.support import app
 from planner.tomlio import dumps, same
 
 CATALOGUE = Catalogue(run.forms(), run.pools())
@@ -240,3 +242,19 @@ def test_a_note_that_is_not_as_the_app_writes_it_does_not_stop_a_laydown_being_o
     (designs / "x.toml").write_text(dumps({"planner": note, "facility": MINE.facility}), encoding="utf-8")
     one = store.opened("x.toml")
     assert same(one.facility, MINE.facility) and one.copied is None
+
+
+def test_the_app_opens_with_the_worked_examples_that_are_kept_and_each_is_played(designs, streams):
+    """The files in the repository's own designs/ and streams/, copied to where a test may look for them."""
+    for kept, folder in ((run.ROOT / "designs", designs), (run.ROOT / "streams", streams)):
+        shutil.copytree(kept, folder)
+    at = app()
+    now = at.session_state[store.HAND]
+    assert [*now.laydowns] == ["one bay", "two bays", "two bays, one ambulance"] and [*now.lists] == ["three days"]
+    assert now.laydown == "one bay" and now.compared() == ["one bay", "two bays"]
+    assert not any(one.own for one in (*now.laydowns.values(), *now.lists.values()))
+    people = now.lists["three days"].casualty
+    for name, one in now.laydowns.items():
+        assert run.play(run.world(name, one.facility, "three days", people))["state"]["status"] == "drained"
+    (streams / "three-days.toml").unlink()  # with any of them gone, the app opens on the hand case, as it did
+    assert [*app().session_state[store.HAND].laydowns] == [store.OPENS_ON]

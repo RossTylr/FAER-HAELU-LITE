@@ -26,6 +26,7 @@ from planner.design import Casualties, Laydown, Path
 from planner.words import count, written
 
 OPENS_ON = "01_110"
+EXAMPLES = ("one-bay.toml", "two-bays.toml", "two-bays-one-ambulance.toml"), "three-days.toml"  # designs, and a list
 DESIGNS, STREAMS = run.ROOT / "designs", run.ROOT / "streams"
 HAND = "in hand"  # where the session keeps it
 Kept = Laydown | Casualties  # what is kept in files, each sort in a folder of its own
@@ -88,10 +89,18 @@ class Hand:
 
 
 def hand() -> Hand:
-    """What is in hand. A session begins with one hand case, its laydown and its casualties both."""
+    """What is in hand. A session begins with the worked examples, the first design spoken of; or, if any of their files
+    cannot be opened, with one hand case, its laydown and its casualties both."""
     if HAND not in st.session_state:
         st.session_state[HAND] = Hand()
-        open_case(OPENS_ON)
+        try:
+            found = [*map(opened, EXAMPLES[0]), recalled(EXAMPLES[1])]
+        except Declined:
+            open_case(OPENS_ON)
+        else:
+            for one in found:
+                hand().put(one)
+            choose(laydown=found[0].name)
     return st.session_state[HAND]
 
 

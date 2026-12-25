@@ -1,0 +1,103 @@
+# The planner app
+
+This app shows how one medical treatment facility spends its time against a list of casualties. You set out the
+facility, you write or draw the casualties, and the app plays the one against the other and shows what every table,
+team, bay, ventilator and ambulance was doing in each minute, who waited, and what they waited for. It runs in a
+browser on your own computer. The playing is done by the engine in this repository; the app adds nothing to it.
+
+Every figure it shows is synthetic model output. It never chooses, ranks or recommends a facility, it says nothing
+about what happens to a patient, and it measures no wait against a time standard.
+
+## Starting it
+
+From the top folder of the repository, with Python 3.11 or later:
+
+```sh
+pip install -r planner/requirements.txt
+streamlit run planner/app.py
+```
+
+## What it opens with
+
+It opens with a worked example: three laydowns and one list, kept in `designs/` and `streams/` like any you save
+yourself. The list, *three days*, is twelve casualties drawn at four a day for three days, with seed 3.
+
+*One bay* is one table, one critical care bay with one nurse, one ventilator and two ambulances. Three casualties
+are waiting when the last one arrives, against two at the minute halfway there, so the page says that capacity was
+exceeded. *Two bays* adds a second bay and a second nurse, and nobody is waiting when the last one arrives. *Two
+bays, one ambulance* takes one ambulance away and shows what "blocked" looks like: four times a casualty is ready
+to leave while the ambulance is out, and the bay cannot be used until it is back, for 315 minutes in all.
+
+Compare opens with the first two side by side, and the third can be added there. None of the three is a
+recommendation. If the files are not there, the app opens on the hand case `01_110` instead.
+
+## The four pages
+
+**Read** plays the laydown in hand against the casualties in hand and shows the run. At the top it says how the run
+ended. Below that are the lanes: a row for each unit of each place and thing, coloured and patterned by what it was
+doing, with the casualties who waited above them. Click a block or a wait, or choose a stretch from the list, and
+the page sets out the chain behind it: what was full and who held it, what stood idle because of it, and who
+waited. Under the chart is the account, where the minutes of every resource add up to what the facility has of it
+times the length of the run.
+
+A run with too much in it for that, such as a few days of casualties, is drawn by its shares. Time is cut into
+equal intervals. In each, a lane is filled from its foot with how the minutes of its units were spent, and above
+the lanes stands how many casualties of each priority were waiting. The stretch you choose is then drawn by itself
+underneath, with the waits of the casualties it is about, fifteen of them at the most.
+
+**Laydown** holds every figure of the facility: tables, bays, staff, ventilators, ambulances and their round trip,
+turnarounds, and the policy it is run by. The laydowns of the hand cases are the owner's and cannot be changed.
+Copy one under a name of your own and change that. If what you have set out cannot be played, the page says which
+figure is at fault and why. What you type is never changed for you.
+
+**Casualties** holds the list. You can write it a row at a time, or draw it: say how many a day, for how many days,
+in what mix of priorities and kinds, and give a seed. A draw makes up to 300 casualties. The same figures and the
+same seed always draw the same list. Priority says who goes first when two casualties want the same thing. The
+level of care says what kind of place a casualty needs after surgery. Neither is worked out from the other.
+
+**Compare** puts two or three laydowns side by side against one list. It says which figures differ between them,
+how the time of each resource differs, and what the waits in each were short of. When two laydowns differ in more
+than one figure, it says that a difference between their runs cannot be put down to one of them alone.
+
+## What it says of a run
+
+A run is told in one of five ways. It is **complete** when every casualty has left. It is **locked** when
+casualties are still waiting and nothing further is due to happen, so that nothing will ever come free; the page
+names who waits for what, and who holds it. It is **cut short** when it is read to a minute at which it was still
+going. **Capacity exceeded** is said when more casualties were waiting when the last one arrived than at the minute
+halfway from the first arrival to the last; the page gives the minute from which somebody was always waiting, and
+figures after that minute describe a queue and not a facility that keeps up. And a list of fewer than ten
+casualties is called **too short to judge**.
+
+## The words on the lanes
+
+A place is **working** while care or work goes on in it, and **reserved** while it is held for a casualty who is
+not there yet. It is **blocked** when the casualty in it is ready to move on and cannot, because what comes next is
+not free. **Turnaround** is being made ready with nobody in it, and **off** is not yet open. What is left is
+**free**. Part of that is **free but wanted**: a waiting casualty has asked for it, and is short of something else,
+so it stands idle all the same. A request is given whole or not at all, which is why one full bay can leave a table
+and a team idle.
+
+A lane is a pool and not a particular bed. The record says how many bays are held and for whom, never which.
+
+## What to bear in mind
+
+Staff can still hold a casualty back in the engine as it stands, and a facility with few staff can lock. The plan
+is that staff will be measured and never limiting, but that is not built. A facility is one theatre, one critical
+care module and one kind of platform for now; there is no ward and no resuscitation. Durations and needs are
+planning placeholders, and a type of casualty is only a label on a row of them.
+
+## Where your work is kept
+
+"Save" writes a laydown to `designs/` and a list to `streams/`, each as one TOML file that can be read, copied and
+sent to somebody else. Nothing else is kept: what you have not saved is gone when the browser tab is closed. The
+app never writes in `cases/`, where the owner's hand cases stand.
+
+## Its tests
+
+```sh
+python3 -m pytest planner/tests -q
+```
+
+They need pytest beside what is in `planner/requirements.txt`. One of them checks, for every pinned case, that the
+minutes of each resource add up; others count the figures again from the record, a minute at a time.

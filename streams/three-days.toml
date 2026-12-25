@@ -1,0 +1,210 @@
+name = "three days"
+
+[planner]
+drawn = "e45069316300"
+changed_since_drawn = false
+
+[planner.asked]
+seed = 3
+per_day = 4
+days = 3
+
+[planner.asked.priority]
+T1 = 2
+T2 = 1
+T3 = 0
+
+[[planner.asked.kind]]
+weight = 1
+type = "D1 blast polytrauma"
+arrives_resuscitated = true
+surgery_min = 150
+ventilated_after_surgery = true
+critical_care_need_min = 5760
+ward_need_min = 8640
+return_to_theatre_due_min = 1440
+packaging_min = 45
+handover_min = 15
+
+[[planner.asked.kind]]
+weight = 1
+type = "D3 limb gunshot wound"
+arrives_resuscitated = true
+surgery_min = 60
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 4320
+packaging_min = 15
+handover_min = 15
+
+[[planner.asked.kind]]
+weight = 1
+type = "D1 blast polytrauma"
+arrives_resuscitated = true
+surgery_min = 150
+ventilated_after_surgery = false
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "01"
+type = "D1 blast polytrauma"
+arrives_min = 132
+priority = "T1"
+arrives_resuscitated = true
+surgery_min = 150
+ventilated_after_surgery = false
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "02"
+type = "D3 limb gunshot wound"
+arrives_min = 316
+priority = "T2"
+arrives_resuscitated = true
+surgery_min = 60
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 4320
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "03"
+type = "D3 limb gunshot wound"
+arrives_min = 1153
+priority = "T1"
+arrives_resuscitated = true
+surgery_min = 60
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 4320
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "04"
+type = "D1 blast polytrauma"
+arrives_min = 1245
+priority = "T1"
+arrives_resuscitated = true
+surgery_min = 150
+ventilated_after_surgery = true
+critical_care_need_min = 5760
+ward_need_min = 8640
+return_to_theatre_due_min = 1440
+packaging_min = 45
+handover_min = 15
+
+[[casualty]]
+id = "05"
+type = "D1 blast polytrauma"
+arrives_min = 1375
+priority = "T2"
+arrives_resuscitated = true
+surgery_min = 150
+ventilated_after_surgery = true
+critical_care_need_min = 5760
+ward_need_min = 8640
+return_to_theatre_due_min = 1440
+packaging_min = 45
+handover_min = 15
+
+[[casualty]]
+id = "06"
+type = "D1 blast polytrauma"
+arrives_min = 1655
+priority = "T2"
+arrives_resuscitated = true
+surgery_min = 150
+ventilated_after_surgery = true
+critical_care_need_min = 5760
+ward_need_min = 8640
+return_to_theatre_due_min = 1440
+packaging_min = 45
+handover_min = 15
+
+[[casualty]]
+id = "07"
+type = "D1 blast polytrauma"
+arrives_min = 1907
+priority = "T1"
+arrives_resuscitated = true
+surgery_min = 150
+ventilated_after_surgery = true
+critical_care_need_min = 5760
+ward_need_min = 8640
+return_to_theatre_due_min = 1440
+packaging_min = 45
+handover_min = 15
+
+[[casualty]]
+id = "08"
+type = "D3 limb gunshot wound"
+arrives_min = 2842
+priority = "T2"
+arrives_resuscitated = true
+surgery_min = 60
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 4320
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "09"
+type = "D3 limb gunshot wound"
+arrives_min = 3038
+priority = "T1"
+arrives_resuscitated = true
+surgery_min = 60
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 4320
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "10"
+type = "D1 blast polytrauma"
+arrives_min = 3181
+priority = "T1"
+arrives_resuscitated = true
+surgery_min = 150
+ventilated_after_surgery = false
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "11"
+type = "D1 blast polytrauma"
+arrives_min = 3282
+priority = "T1"
+arrives_resuscitated = true
+surgery_min = 150
+ventilated_after_surgery = true
+critical_care_need_min = 5760
+ward_need_min = 8640
+return_to_theatre_due_min = 1440
+packaging_min = 45
+handover_min = 15
+
+[[casualty]]
+id = "12"
+type = "D3 limb gunshot wound"
+arrives_min = 4132
+priority = "T1"
+arrives_resuscitated = true
+surgery_min = 60
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 4320
+packaging_min = 15
+handover_min = 15

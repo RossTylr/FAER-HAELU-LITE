@@ -1,0 +1,79 @@
+name = "two bays"
+
+[planner]
+assumed = ["policy.queue", "policy.admission", "policy.ward_nurse_points", "policy.nonvent_packaging_points", "policy.transfer", "platform.0.ready_min"]
+
+[planner.copied]
+name = "s0_110_two_bays"
+
+[planner.copied.facility]
+name = "1/1/0, two ITU bays"
+
+[[planner.copied.facility.module]]
+kind = "theatre"
+places = 1
+staff = { surgical_team = 1 }
+turnaround_min = 30
+
+[[planner.copied.facility.module]]
+kind = "critical_care"
+name = "itu bay"
+places = 2
+ventilators = 1
+staff = { nurse = 2, doctor = 1 }
+patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, doctor_cover = 4, doctor_packaging = 2 }
+stands_in_for = ["ward"]
+turnaround_min = 30
+
+[planner.copied.facility.policy]
+fit_to_move_min = 240
+send_on_when_fit = true
+surgery_reserves_itu_bay = true
+queue = "priority_age"
+admission = "coverage"
+ward_nurse_points = 30
+nonvent_packaging_points = 60
+transfer = "single"
+
+[[planner.copied.facility.platform]]
+name = "ambulance"
+count = 2
+round_trip_min = 180
+places = { critical_care = 1, stretcher = 2 }
+ready_min = 0
+
+[facility]
+name = "two bays"
+
+[[facility.module]]
+kind = "theatre"
+places = 1
+staff = { surgical_team = 1 }
+turnaround_min = 30
+
+[[facility.module]]
+kind = "critical_care"
+name = "itu bay"
+places = 2
+ventilators = 1
+staff = { nurse = 2, doctor = 1 }
+patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, doctor_cover = 4, doctor_packaging = 2 }
+stands_in_for = ["ward"]
+turnaround_min = 30
+
+[facility.policy]
+fit_to_move_min = 240
+send_on_when_fit = true
+surgery_reserves_itu_bay = true
+queue = "priority_age"
+admission = "coverage"
+ward_nurse_points = 30
+nonvent_packaging_points = 60
+transfer = "single"
+
+[[facility.platform]]
+name = "ambulance"
+count = 2
+round_trip_min = 180
+places = { critical_care = 1, stretcher = 2 }
+ready_min = 0
