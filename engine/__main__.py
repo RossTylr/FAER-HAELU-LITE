@@ -16,8 +16,8 @@ def write(path: Path, value: dict) -> None:
 
 
 def summary(report: dict) -> str:
-    """The report as text: each pool's minutes by class, then each casualty with every step the report holds for
-    it, at the minute it was written, and what an open request waits for."""
+    """The report as text: each pool's minutes by class, then how far each measured pool was drawn, then each casualty
+    with every step the report holds for it, at the minute it was written, and what an open request waits for."""
     columns = ("working", "reserved", "blocked", "turnaround", "free", "off")
     lines = [
         f"Minute {report['until']}  {report['status']}  "
@@ -27,6 +27,9 @@ def summary(report: dict) -> str:
     ]
     for pool, totals in sorted(report["totals"].items()):
         lines.append(f"{pool:>10}" + "".join(f"{totals[k]:>12}" for k in columns))
+    for pool, m in sorted(report["measured"].items()):
+        lines.append(f"{pool:>10}  measured, never limiting: {m['present']} present, peak drawn {m['peak_drawn']}, "
+                     f"shortfall {m['shortfall']} unit-minutes")
     lines.append(f"Waiting  {report['wait_total']} patient-minutes")
     for who, p in sorted(report["people"].items(), key=lambda x: (min(x[1]["times"].values()), x[0])):
         steps = sorted(p["times"].items(), key=lambda s: s[1])

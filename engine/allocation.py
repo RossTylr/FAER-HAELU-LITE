@@ -1,4 +1,4 @@
-"""Finite pools. Validate the entire replacement before changing any holding."""
+"""Finite pools; only a measured one may be overdrawn. Validate the entire replacement before changing any holding."""
 
 from __future__ import annotations
 from .contract import require
@@ -6,8 +6,8 @@ from .flow import Edit
 
 
 class Bank:
-    def __init__(self, capacity: dict[str, int], held: dict | None = None) -> None:
-        self.capacity = capacity
+    def __init__(self, capacity: dict[str, int], measured: tuple[str, ...], held: dict | None = None) -> None:
+        self.measured = measured
         self.held = {k: {} for k in capacity}
         self.free = dict(capacity)
         if held is not None:
@@ -33,7 +33,7 @@ class Bank:
                 f"Unowned release or invalid holding {who} {name}",
             )
             proposal[name] = self.free[name] + old - units
-            require(proposal[name] >= 0, f"Over-allocation {name}")
+            require(proposal[name] >= 0 or name in self.measured, f"Over-allocation {name}")
         for name, mode, units in edits:
             self.free[name] = proposal[name]
             if units:

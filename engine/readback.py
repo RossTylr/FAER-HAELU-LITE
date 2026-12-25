@@ -6,14 +6,16 @@ are written at minute 0, before anything else, for whoever holds a pool that ope
 case's own arrival minute.
 """
 # The rules held here are those every record must keep, whatever its route says (the owner's ruling R21). Nothing is
-# held twice and no pool is overdrawn (change). A holding is given back only by whoever has it (change), and not kept by
-# anybody who has no step still to come (summed). Each line is served in its order (grant). Whatever falls due is
-# written on its minute (read_action, read_minute, summed). No request that could be met is left waiting, and each
-# barrier gives its true cause (read_minute). What a step asks for, what it takes and what a casualty leaves with are
-# read as the record writes them: the pins and the hand cases hold those.
+# held twice and no pool that limits is overdrawn (change). A holding is given back only by whoever has it (change), and
+# not kept by anybody who has no step still to come (summed). Each line is served in its order (grant). Whatever falls
+# due is written on its minute (read_action, read_minute, summed). No request that could be met is left waiting, and
+# each barrier gives its true cause (read_minute). A pool that is measured never limits (ruling R18): it may be drawn
+# beyond what there is (change), no request waits for it and no barrier names it (join), and what it was short is
+# counted (stood, sums). What a step asks for, what it takes and what a casualty leaves with are read as the record
+# writes them: the pins and the hand cases hold those.
 
 from __future__ import annotations
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from heapq import heapify, heappop, heappush
@@ -77,12 +79,14 @@ def figure(plan: Plan, j: Person | None, whose: str, which: str) -> int:
 
 @dataclass
 class Holdings:
-    """Summing spans: what is spare of each resource, who has what of it and from what minute, and the spans so far."""
+    """Summing spans: what is spare of each resource, who has what of it and since when, the spans and loads so far."""
 
-    free: dict[str, int]
+    free: dict[str, int]  # below nought where more is held of a measured resource than there is
+    measured: tuple[str, ...]  # the resources no request waits for: only of these may more be held than there is
     owners: dict[str, dict[str, list]]
     starts: dict[tuple[str, str], int]
     spans: defaultdict[tuple[str, str], list]
+    loads: defaultdict[str, Counter]  # by resource: its unit-minutes "spare" and "short", and its "peak" drawn at once
 
 
 def close(holdings: Holdings, key: str, who: str, stop: int) -> None:
@@ -114,13 +118,24 @@ def change(holdings: Holdings, pid: str, t: int, changes: list) -> None:
             del holdings.owners[key][pid]
         else:
             holdings.free[key] -= n
-            require(holdings.free[key] >= 0, "Resource overdraw")
+            require(holdings.free[key] >= 0 or key in holdings.measured, "Resource overdraw")
             holdings.owners[key][pid] = [mode, n]
             holdings.starts[key, pid] = t
 
 
-def sums(holdings: Holdings, caps: dict[str, int], until: int) -> tuple[dict, list]:
-    """Every holding written up to the cutoff, and each resource's minutes by mode: what no span covers is spare."""
+def stood(holdings: Holdings, start: int, end: int) -> None:
+    """From start to end everything stood as it is: what was spare of each resource, what was held beyond what there is,
+    and the most drawn at once. What is off is held, and so is not spare, but nobody draws it."""
+    for key, left in holdings.free.items():
+        load = holdings.loads[key]
+        load["spare"] += max(left, 0) * (end - start)
+        load["short"] += max(-left, 0) * (end - start)
+        load["peak"] = max(load["peak"], sum(n for mode, n in holdings.owners[key].values() if mode != "off"))
+
+
+def sums(holdings: Holdings, caps: dict[str, int], until: int) -> tuple[dict, dict, list]:
+    """Every holding written up to the cutoff; each resource's minutes by mode, which less those short must come to what
+    there is; and of each measured resource those present, the most drawn at once and the shortfall."""
     for pool in holdings.owners:
         for owner in holdings.owners[pool]:
             close(holdings, pool, owner, until)
@@ -128,26 +143,26 @@ def sums(holdings: Holdings, caps: dict[str, int], until: int) -> tuple[dict, li
         for who, held in by.items():
             counted = [span[1:] for span in holdings.spans[pool, who][-1:]] == [[until, *held]]
             require(counted or holdings.starts[pool, who] == until, "A holding still open is not counted to the end")
-    totals = {k: dict.fromkeys(STATES, 0) | {"free": v * until} for k, v in caps.items()}
+    totals = {k: dict.fromkeys(STATES, 0) | {"free": holdings.loads[k]["spare"]} for k in caps}
     intervals = []
     for (pool, who), spans in sorted(holdings.spans.items()):
         require(all(a[1] < b[0] or a[2:] != b[2:] for a, b in pairwise(spans)), "One holding written as two")
         for start, end, mode, n in spans:
-            minutes = (end - start) * n
-            totals[pool][mode] += minutes
-            totals[pool]["free"] -= minutes
+            totals[pool][mode] += (end - start) * n
             intervals.append([pool, who, start, end, mode, n])
     for k, row in totals.items():
-        require(min(row.values()) >= 0 and sum(row.values()) == caps[k] * until, "Capacity balance")
-    return totals, intervals
+        require(sum(row.values()) == caps[k] * until + holdings.loads[k]["short"], "Capacity balance")
+    loads = {k: holdings.loads[k] for k in holdings.measured}
+    measured = {k: dict(present=caps[k], peak_drawn=v["peak"], shortfall=v["short"]) for k, v in loads.items()}
+    return totals, measured, intervals
 
 
 @dataclass
 class Queues:
-    """Keeping queues: who waits in each line, what each line costs, what holds each line up and since, every wait."""
+    """Keeping queues: who waits in each line and for what, what holds each line up and since, and every wait."""
 
     lines: defaultdict[str, list]
-    bills: dict[str, dict]
+    bills: dict[str, dict]  # what each line waits for: what it costs, less what is measured
     causes: dict[str, list]
     since: dict[str, int]
     pressure: list[list]
@@ -155,7 +170,7 @@ class Queues:
 
 
 def feasible(queues: Queues, holdings: Holdings) -> list:
-    """The head of each line whose whole cost is spare, with its line."""
+    """The head of each line, with the line, where all that the line waits for is spare."""
     spare = holdings.free
     return [(w[0], k) for k, w in queues.lines.items() if w and all(spare[r] >= n for r, n in queues.bills[k].items())]
 
@@ -169,13 +184,13 @@ def join(queues: Queues, e: dict, j: Person, plan: Plan, t: int, ask: str) -> No
     bill = {k: int(n) for k, _, n in asked if n.isdecimal() and len(n) < 16}  # a longer number int() may not read
     require(name == ask and bill.keys() <= dict(plan.capacities).keys() and all(bill.values()), "Wrong queue")
     require(line == f"{name}/{','.join(f'{k}={n}' for k, n in bill.items())}", "A line not written as its cost is")
-    queues.bills[line] = bill
+    queues.bills[line] = {k: n for k, n in bill.items() if k not in plan.measured}
     rank = 0 if plan.queue == "age" else j.priority
     heappush(queues.lines[line], (rank, t, e["who"], name))
 
 
 def grant(queues: Queues, holdings: Holdings, e: dict, t: int) -> None:
-    """The grant goes to the first head in rank order whose whole cost is spare: off its line, and its wait kept."""
+    """The grant goes to the first in rank order of the heads that can now be met: off its line, and its wait kept."""
     eligible = feasible(queues, holdings)
     require(bool(eligible), "Unfunded grant")
     (_, since_at, winner, phase), line = min(eligible)
@@ -240,14 +255,17 @@ def observe(plan: Plan, events: list[dict], until: int) -> tuple[dict, dict]:
     due = [(j.entry, route.first, pid) for pid, j in jobs.items()]  # the case's own arrival minute, not a route figure
     heapify(due)
     opening = sorted((0, step, who) for step, who, (whose, which, _) in route.late if figure(plan, None, whose, which))
-    holdings = Holdings(dict(plan.capacities), {k: {} for k, _ in plan.capacities}, starts={}, spans=defaultdict(list))
+    holdings = Holdings(dict(plan.capacities), plan.measured, {k: {} for k, _ in plan.capacities}, starts={},
+                        spans=defaultdict(list), loads=defaultdict(Counter))
     queues = Queues(defaultdict(list), bills={}, causes={}, since={}, pressure=[], waits=[])
     r = Reading(plan, route, jobs, due, opening, holdings, queues, seq=0, people={})
     last = -1
     for t, group in groupby(events, key=lambda e: e["t"]):
         require(type(t) is int and last < t <= until, "Invalid journal clock")
+        stood(holdings, max(last, 0), t)
         last = t
         read_minute(r, t, group)
+    stood(holdings, max(last, 0), until)
     return summed(r, until)
 
 
@@ -301,7 +319,7 @@ def summed(r: Reading, until: int) -> tuple[dict, dict]:
     """At the cutoff: what still waits, each resource's minutes, each patient's waits; the report and the checkpoint."""
     require(not r.opening and (not r.due or r.due[0][0] > until), "Truncated history")
     pending = still_waiting(r.queues, until)
-    totals, intervals = sums(r.holdings, dict(r.plan.capacities), until)
+    totals, measured, intervals = sums(r.holdings, dict(r.plan.capacities), until)
     for pid, line, a, b, current in r.queues.waits:
         person = r.people[pid]
         person.setdefault("wait", {})[line.split("/")[0]] = b - a
@@ -316,8 +334,8 @@ def summed(r: Reading, until: int) -> tuple[dict, dict]:
     state = dict(schema=1, world=r.plan.key(), time=until, seq=r.seq, held=r.holdings.owners, waiting=sorted(pending),
                  blocked=r.queues.causes, due=[list(d) for d in sorted(r.due)], status=status)
     report = dict(until=until, status=status, entered=len(r.people), exited=exited, inside=active, totals=totals,
-                  people=r.people, intervals=intervals, waits=r.queues.waits, pressure=r.queues.pressure,
-                  wait_total=sum(end - start for _, _, start, end, _ in r.queues.waits))
+                  measured=measured, people=r.people, intervals=intervals, waits=r.queues.waits,
+                  pressure=r.queues.pressure, wait_total=sum(end - start for _, _, start, end, _ in r.queues.waits))
     return report, state
 
 

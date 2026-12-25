@@ -3,6 +3,39 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## E1
+
+Round 1, fresh skeptic: **VERDICT: PASS**. No findings; none stand. This turn moves pins on purpose: 19 of them, and the stated
+status of seven cases. The owner reviews them.
+- U1: MUTATE — For the owner: no evaluator line holds that the doctor is measured. With `limits = false` taken off the doctor
+  row alone, nothing changes, because every record that moves waited for nurse points at HEAD. The minute a casualty is
+  admitted would have to differ. Case 11 with C ventilated too, two ventilators, `doctor_cover = 1` and
+  `doctor_packaging = 1` tells the two apart: C is admitted at 330 as built and at 450 with the doctor limiting.
+- U2: MUTATE — For the owner: no line reads the printed figures. The shortfall, or those present, written as 0 in the
+  report changes nothing (the builder found the same of the peak). A case would have to state them: case 11 prints nurse 60
+  present, peak 90, shortfall 4,050 (30 over for 330 to 450 and 570 to 585), and doctor 60, 30 and 0.
+- U3: E-LINE — For the owner: five of the kit's own tests in `tests/test_kit.py` now fail. Four expect a run to lock that now
+  drains: `test_page_measures_to_the_cutoff_and_shares_against_the_records_facility`,
+  `test_app_measures_to_the_cutoff_and_shares_against_the_records_facility`,
+  `test_both_viewers_name_the_chain_of_a_lock_and_only_of_a_lock` and `test_e3_holds_a_case_to_the_status_it_expects`. The
+  fifth, `test_pin_then_drift_is_caught`, meets the moved pins. The seat that ran the loop finds the same five, 28 pass,
+  and all 33 passing at HEAD.
+- U4: GENERAL — For the owner: the `admission` setting no longer changes who waits (40 of 40 random worlds the same under both
+  of its values, 16 of 40 at HEAD). The comments at `data/assumptions.toml:9` and `data/route.toml:57` to `:58` still say that
+  admission checks staff cover; this turn may edit neither file.
+- U5: MUTATE — For the owner: two small rules that no line holds. What is off counted as drawn (`engine/readback.py:133`): a
+  pool that opens late would have to be a measured one. The order of `Plan.measured` (`engine/contract.py:288`): the nurse
+  and doctor rows written the other way round would have to give the same plan key.
+- U6: MUTATE — For the owner, older than this turn: no line holds the refusal to overdraw a pool that limits
+  (`engine/allocation.py:36`, `engine/readback.py:121`). A record with a place overdrawn would have to be handed to the
+  reader, which does refuse it: 3 of 2 bays and 2 of 1 team both give "Resource overdraw".
+- For the owner, from the builder: no line holds the refusal of a `limits` that is not true or false; and no case in
+  `cases/` ends locked any more, so none exercises what the kit and the app say of a lock.
+- Found clean: 150 worlds of the reviewer's own with one nurse and one doctor give HEAD's events with fifty of each; all 20
+  records that move part from HEAD at a minute when HEAD's barrier names nurse points; no printed figure is wrong against
+  a count minute by minute, at the end and at random cuts; case 11 resumed and restored from minute 400, with nurse points
+  overdrawn, is the unbroken run; with no pool marked, HEAD's lines.
+
 ## A10
 
 Round 1, fresh skeptic: **VERDICT: PASS**. No findings; none stand.

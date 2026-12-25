@@ -18,6 +18,11 @@
 #           vehicle is one unit; a nurse or a doctor, whose time is drawn in points, is 60 points.
 #   ventilated  optional, true or false (false if left out): whether a casualty ventilated after surgery needs the
 #           facility to give at least one unit of this pool. A facility that gives none is refused that casualty.
+#   limits  optional, true or false (true if left out): whether a request waits until the units it asks for of this
+#           pool are free. A pool with limits = false is measured and never limits (the owner's ruling R18): its units
+#           are recorded as drawn, beyond what the facility has if it comes to that; no request waits for them; and the
+#           report prints those present, the most drawn at once and the shortfall in unit-minutes. least and ventilated
+#           are held as for any pool: a facility that gives too few by them is refused, not short.
 #   drawn   optional. The figures of the facility, by name, that say what a casualty draws of this pool: a ratio of
 #           patients to each one the field counts (patients_per), which gives each casualty scale / ratio units and
 #           must divide scale; or a figure written in this pool's units (points), which may be at most scale. A
@@ -63,6 +68,7 @@ field = ["staff", "nurse"]
 counts = "nurses"
 least = 1
 scale = 60
+limits = false
 drawn = ["ward_nurse_points", "nurse_not_ventilated", "nurse_ventilated", "nonvent_packaging_points"]
 
 [[pool]]
@@ -73,6 +79,7 @@ counts = "doctors"
 least = 0
 scale = 60
 ventilated = true
+limits = false
 drawn = ["doctor_cover", "doctor_packaging"]
 
 [[pool]]

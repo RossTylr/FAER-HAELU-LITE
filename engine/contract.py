@@ -103,6 +103,7 @@ class Plan:
     nursing: tuple[int, int, int]
     medical: tuple[int, int]
     capacities: tuple[tuple[str, int], ...]
+    measured: tuple[str, ...]  # the pools no request waits for: drawn beyond what the facility has if it comes to that
     people: tuple[Person, ...]
     configuration: str
     rules: str  # what each file of TABLES says, its rows in any order, as one digest: the rules it is played by
@@ -117,11 +118,12 @@ def pool_rows(path: Path = POOLS) -> tuple[list[dict], dict[str, int]]:
     schema(raw, "pool", "pools")
     require(isinstance(raw["pool"], list) and len(raw["pool"]) > 0, "Expected a list of pools")
     for row in raw["pool"]:
-        schema(row, "name module field counts least scale", "pool", "ventilated drawn")
+        schema(row, "name module field counts least scale", "pool", "ventilated limits drawn")
         name, drawn = label(row["name"], "pool", "/,="), row.get("drawn", [])
         require([r.get("name") for r in raw["pool"]].count(name) == 1, f"The pool {name} is in two rows")
         require(isinstance(row["field"], list), f"The pool {name} needs field = [name, ...]")
-        require(isinstance(row.get("ventilated", False), bool), f"The pool {name} needs ventilated = true or false")
+        for flag in ("ventilated", "limits"):
+            require(flag not in row or isinstance(row[flag], bool), f"The pool {name} needs {flag} = true or false")
         require(isinstance(drawn, list) and all(type(k) is str for k in drawn), f"The pool {name} needs drawn = [...]")
         number(row["least"], "least", 0), number(row["scale"], "scale"), label(row["counts"], "counts")
     scale = {k: row["scale"] for row in raw["pool"] for k in row.get("drawn", [])}
@@ -283,7 +285,8 @@ def resolve(raw: dict) -> Plan:
               for row in spec["module"]}
     return Plan(
         title, **turned, **figures, ready=number(v["ready_min"], "ready", 0), trip=number(v["round_trip_min"], "trip"),
-        **staff, configuration=digest(raw), people=tuple(sorted(jobs, key=lambda j: j.id)),
+        **staff, measured=tuple(sorted(row["name"] for row in rows if not row.get("limits", True))),
+        configuration=digest(raw), people=tuple(sorted(jobs, key=lambda j: j.id)),
         rules=digest([unordered(read(path)) for path in TABLES]),
     )
 

@@ -12,7 +12,8 @@ from .flow import Action, Route, opening, read_route, route
 @dataclass(frozen=True)
 class Prepared:
     key: str
-    limits: dict
+    capacities: dict
+    measured: tuple[str, ...]  # the pools no request waits for
     late: tuple[tuple[str, str], ...]  # (step, holder) of each pool that opens late, written before anything else
     tasks: dict[str, Route]  # by patient, and by holder of each pool that opens late
     ranks: dict[str, int]
@@ -28,6 +29,7 @@ def prepare(plan: Plan) -> Prepared:
     return Prepared(
         plan.key(),
         dict(plan.capacities),
+        plan.measured,
         tuple(sorted((r.start[1], who) for who, r in held.items())),
         tasks | held,
         {j.id: j.priority if plan.queue == "priority_age" else 0 for j in plan.people},
@@ -50,7 +52,7 @@ class _Clock:
         self.lines = {}
         self.blocked = {}
         self.bills = {}
-        self.bank = Bank(world.limits, None if state is None else state["held"])
+        self.bank = Bank(world.capacities, world.measured, None if state is None else state["held"])
         if state is None:
             self.due = list(world.arrivals)
             for what, who in world.late:
@@ -67,7 +69,7 @@ class _Clock:
     def enqueue(self, when: int, what: str, who: str) -> str:
         bill = self.w.tasks[who].bills[what]
         key = what + "/" + ",".join(f"{k}={v}" for k, v in bill)
-        self.bills[key] = bill
+        self.bills[key] = tuple((k, v) for k, v in bill if k not in self.w.measured)  # what the request waits for
         heappush(self.lines.setdefault(key, []), (self.w.ranks[who], when, who, what))
         return key
 
