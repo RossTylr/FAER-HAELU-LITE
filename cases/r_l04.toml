@@ -4,8 +4,10 @@
 # it states (E3, expect_status = "locked") and by its pin (E2). Added on the owner's instruction 4,
 # 23 December 2026; its pin is recorded with python3 scripts/evaluate.py --pin r_l04 --cases r_l04.
 
+# Since ruling R18 (turn E1, 25 December 2026) staff are measured and never limit, so this run no longer locks on
+# nurse points: it drains. It is kept as a pin of that. What is said above of a lock describes it before R18.
 name = "r_l04"
-expect_status = "locked"
+expect_status = "drained"
 
 [facility]
 name = "generated 512"
