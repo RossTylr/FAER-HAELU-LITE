@@ -2,8 +2,8 @@
 # engine/contract.py, which builds the facility's capacities from these rows and names no pool. The route
 # (data/route.toml) names these pools in its holdings, its bills and its pools that open late. The owner's
 # self-checks (scripts/selfcheck.py, which the evaluator runs as E8) take each casualty alone in its facility with the
-# field that counts one pool written as nought: least and ventilated must refuse it exactly when the engine's laws
-# (engine/laws.py) bill it for some of that pool.
+# field that counts one pool written as nought: least and ventilated must refuse it exactly when a request on the
+# casualty's route asks for some of that pool.
 #
 # [[pool]]  one pool. Each pool is in one row. The order of the rows changes no run: it says only which refusal a
 #           facility that gives two pools wrongly is given, the first in the order written.

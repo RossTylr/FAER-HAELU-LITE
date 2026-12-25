@@ -3,6 +3,32 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## L1
+
+Round 1, fresh skeptic: **VERDICT: PASS**. No findings. The reviewer planted 23 kinds of single fault in a scheduler over
+the 48 cases that play; every kind is refused in words, but for some releases left out in a locked run (U2). It drew 102
+facilities with lists of 20 to 60 and read them whole, cut short and opened at a minute, 3,656 readings: none refused, and
+report and state are HEAD's. No case's record differs from HEAD's by a byte. Planted in the reader, m11 fails 55 lines of
+the evaluator, m12 90 and m26 none (U1).
+- U1: For the owner: MUTATE — nine changes made to `engine/readback.py` at once left the evaluator at 276 pass, 0 fail, and
+  m26 alone the same. Taken out were "A holding is never released", "Resource named twice in one event", the two checks on
+  resource, state and units (`:104`, `:105`), the two on a request's line (`:170`, `:171`), "Wrong owner on release",
+  "Resource overdraw", "Feasible request left waiting", "Missing cause or wrong blocking holder", and the casualty's name in
+  "Queue order or grant owner" (m26). — What would have to differ: a sound record and the same record with one of these
+  rules broken, with a check under E8 that requires the reader to refuse the second. The gap is not new: with five of them
+  taken out of HEAD's reader before this turn, the evaluator had no FAIL either.
+- U2: Unknown — whether "every hold released by its holder" is meant to reach a casualty still waiting when a run locks.
+  With one release left out, 538 of 566 records are refused and 28 are read, all of locked runs. In
+  `l1_two_bays_one_nurse`, B's `admit` at 540 without `["team", "free", 0]` gives the team 360 minutes blocked and 60 free,
+  where the sound record gives 120 and 300. The laws that are gone refused it. It is what a step takes, which R21 gives up,
+  and so no finding: the pins hold it for the pinned cases, and nothing would see it in a planner's own run.
+- U3: Unknown — whether two pools that open late may share the names of their steps. The scheduler (`read_route`) and the
+  comment in `data/route.toml` do not forbid it; the reader refuses it, "A step is written twice" (`:66`, `:67`). Read by the
+  reviewer, and run by the builder before that: so it is. The table has one late pool today, and the old laws knew only `@fleet`.
+- U4: not reached — one figure of a hand case changed and played. Since then the seat that ran the loop moved six figures of
+  `01_110` one at a time (each arrival, two surgeries, one packaging): the record moves each time, and to the same record at
+  HEAD.
+
 ## A7
 
 Round 1, fresh skeptic: **VERDICT: PASS**. No findings. The reviewer counted who waits, by priority, and every state's

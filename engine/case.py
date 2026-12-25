@@ -2,7 +2,7 @@
 
 A hand case is the engine's input plus the owner's expected rows. Only the parts the engine takes are passed on,
 and a setting the case does not state is taken from data/assumptions.toml. Before it is saved, the record is read
-back and checked by the engine's own laws, exactly as a saved run is.
+back and checked by the engine's own reader, exactly as a saved run is.
 """
 
 from __future__ import annotations

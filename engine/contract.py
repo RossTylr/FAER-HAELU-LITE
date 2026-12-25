@@ -67,8 +67,10 @@ def number(value: int, name: str, low: int = 1) -> int:
     return value
 
 
-def label(value: str, name: str) -> str:
-    require(type(value) is str and bool(value.strip()) and value.isprintable(), f"Invalid {name}")
+def label(value: str, name: str, bars: str = "") -> str:
+    """A name: printable, not blank, and with none of bars in it (a line is written "request/pool=n,pool=n")."""
+    named = type(value) is str and bool(value.strip()) and value.isprintable()
+    require(named and not set(value) & set(bars), f"Invalid {name}")
     return value
 
 
@@ -116,7 +118,7 @@ def pool_rows(path: Path = POOLS) -> tuple[list[dict], dict[str, int]]:
     require(isinstance(raw["pool"], list) and len(raw["pool"]) > 0, "Expected a list of pools")
     for row in raw["pool"]:
         schema(row, "name module field counts least scale", "pool", "ventilated drawn")
-        name, drawn = label(row["name"], "pool"), row.get("drawn", [])
+        name, drawn = label(row["name"], "pool", "/,="), row.get("drawn", [])
         require([r.get("name") for r in raw["pool"]].count(name) == 1, f"The pool {name} is in two rows")
         require(isinstance(row["field"], list), f"The pool {name} needs field = [name, ...]")
         require(isinstance(row.get("ventilated", False), bool), f"The pool {name} needs ventilated = true or false")

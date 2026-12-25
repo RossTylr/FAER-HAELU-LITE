@@ -126,7 +126,7 @@ def read_step(row: dict) -> Step:
     require(isinstance(timers, list), "Expected a list of timers")
     require(isinstance(holds, list), "Expected a list of holdings")
     require(isinstance(leave, bool), "Expected leave = true or false")
-    ask = label(row["ask"], "ask") if "ask" in row else ""
+    ask = label(row["ask"], "ask", "/,=") if "ask" in row else ""
     start = read_figure(row["start"], "Start needs [whose, which]") if "start" in row else ()
     timed = tuple(read_timer(t) for t in timers)
     return Step(label(row["name"], "step"), ask, timed, tuple(read_hold(h) for h in holds), start, leave)

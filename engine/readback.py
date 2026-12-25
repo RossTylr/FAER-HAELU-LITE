@@ -1,21 +1,29 @@
 """Read a journal, verify its claims and integrate only the written intervals.
 
 The reader names no step. The route (data/route.toml) says which step each casualty starts at, which step it leaves at,
-which steps join a request once done and which a granted request starts, and which steps are written at minute 0,
-before anything else, for whoever holds a pool that opens late. Each casualty starts at the case's own arrival minute.
+which steps join a request once done and which a granted request starts, which timers each step starts, and which steps
+are written at minute 0, before anything else, for whoever holds a pool that opens late. Each casualty starts at the
+case's own arrival minute.
 """
+# The rules held here are those every record must keep, whatever its route says (the owner's ruling R21). Nothing is
+# held twice and no pool is overdrawn (change). A holding is given back only by whoever has it (change), and not kept by
+# anybody who has no step still to come (summed). Each line is served in its order (grant). Whatever falls due is
+# written on its minute (read_action, read_minute, summed). No request that could be met is left waiting, and each
+# barrier gives its true cause (read_minute). What a step asks for, what it takes and what a casualty leaves with are
+# read as the record writes them: the pins and the hand cases hold those.
 
 from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from heapq import heapify, heappop, heappush
-from itertools import groupby
+from itertools import groupby, pairwise
 from pathlib import Path
 from .contract import Person, Plan, label, read, require, resolve, digest, number, loads, schema, encode
-from .laws import request, check_action
 
 ROUTE = Path(__file__).resolve().parent.parent / "data" / "route.toml"
+# what a resource may be doing; what is free nobody holds
+STATES = ("working", "reserved", "blocked", "turnaround", "off", "free")
 
 
 @dataclass(frozen=True)
@@ -24,32 +32,40 @@ class Roles:
 
     first: str  # the step each casualty starts at, at the minute the case says it arrives
     last: str  # the step at which each casualty leaves; its record carries the leaving record
-    asks: frozenset[str]  # the steps after which the casualty joins a request
-    granted: frozenset[str]  # the steps a granted request starts, each named as its request is
-    late: tuple[tuple[str, str, tuple[str, str]], ...]  # (step, holder, figure) for each pool that opens late
+    asks: dict[str, str]  # by step after which the casualty joins a request: the request, named as the step it starts
+    late: tuple[tuple[str, str, tuple[str, str, str]], ...]  # (step, holder, timer) for each pool that opens late
+    timers: dict[str, list]  # by step, each timer it starts: (whose figure, which figure, the step it starts)
 
 
-def pair(value: object, what: str) -> tuple[str, str]:
-    """One figure as the route writes it: [whose, which]."""
-    require(isinstance(value, list) and len(value) == 2, f"{what} needs [whose, which]")
-    return label(value[0], "whose"), label(value[1], "which")
+def tables(value: object, what: str) -> list[dict]:
+    """The rows the route writes of one kind."""
+    require(isinstance(value, list) and all(isinstance(row, dict) for row in value), f"Expected a list of {what}")
+    return value
+
+
+def timer(row: dict) -> tuple[str, str, str]:
+    """One timer as the route writes it: the figure [whose, which] it runs for, and the step it starts."""
+    after = row.get("after")
+    require(isinstance(after, list) and len(after) == 2, "after needs [whose, which]")
+    return label(after[0], "whose"), label(after[1], "which"), label(row.get("then"), "then")
 
 
 def roles(path: Path = ROUTE) -> Roles:
-    """The roles of the route's steps: exactly one step has a start and exactly one has leave = true."""
+    """The roles of the route's steps: exactly one step has a start and exactly one has leave = true. A pool that opens
+    late has two steps of its own: the one it is shut at, and the one its timer starts."""
     raw = read(path)
-    steps, opens = raw.get("step"), raw.get("late", [])
-    require(isinstance(steps, list) and all(isinstance(s, dict) for s in steps), "Expected a list of steps")
-    require(isinstance(opens, list) and all(isinstance(r, dict) for r in opens), "Expected a list of late pools")
+    steps, opens = tables(raw.get("step"), "steps"), tables(raw.get("late", []), "late pools")
     first = [s for s in steps if "start" in s]
     last = [s for s in steps if s.get("leave") is True]
     require(len(first) == 1 and len(last) == 1, "The route needs one step with a start and one with leave = true")
-    asks = {label(s.get("name"), "step"): label(s["ask"], "ask") for s in steps if "ask" in s}
-    shut = tuple(
-        (label(r.get("step"), "step"), label(r.get("holder"), "holder"), pair(r.get("after"), "after")) for r in opens
-    )
-    begin, end = label(first[0].get("name"), "step"), label(last[0].get("name"), "step")
-    return Roles(begin, end, frozenset(asks), frozenset(asks.values()), shut)
+    timers = {label(s.get("name"), "step"): [timer(x) for x in tables(s.get("timer", []), "timers")] for s in steps}
+    asks = {s["name"]: label(s["ask"], "ask", "/,=") for s in steps if "ask" in s}
+    starts = {*asks.values(), *(then for each in timers.values() for _, _, then in each)}
+    require(starts <= timers.keys(), f"No such step: {sorted(starts - timers.keys())}")
+    late = tuple((label(r.get("step"), "step"), label(r.get("holder"), "holder"), timer(r)) for r in opens)
+    timers |= {step: [opened] for step, _, opened in late} | {opened[2]: [] for _, _, opened in late}
+    require(len(timers) == len(steps) + 2 * len(late), "A step is written twice")
+    return Roles(first[0]["name"], last[0]["name"], asks, late, timers)
 
 
 def figure(plan: Plan, j: Person | None, whose: str, which: str) -> int:
@@ -83,8 +99,10 @@ def close(holdings: Holdings, key: str, who: str, stop: int) -> None:
 
 def change(holdings: Holdings, pid: str, t: int, changes: list) -> None:
     """Each change an event writes: what pid had is written up to t and given back, and what it now has is taken."""
+    require(len({key for key, _, _ in changes}) == len(changes), "Resource named twice in one event")
     for key, mode, n in changes:
-        number(n, key, 0)
+        require(key in holdings.owners and mode in STATES, "Unknown resource or state")
+        require((number(n, key, 0) == 0) == (mode == "free"), "Units of nought held, or units of what is free")
         old = holdings.owners[key].get(pid)
         if old == [mode, n]:
             continue
@@ -106,9 +124,14 @@ def sums(holdings: Holdings, caps: dict[str, int], until: int) -> tuple[dict, li
     for pool in holdings.owners:
         for owner in holdings.owners[pool]:
             close(holdings, pool, owner, until)
-    totals = {k: dict(working=0, reserved=0, blocked=0, turnaround=0, off=0, free=v * until) for k, v in caps.items()}
+    for pool, by in holdings.owners.items():
+        for who, held in by.items():
+            counted = [span[1:] for span in holdings.spans[pool, who][-1:]] == [[until, *held]]
+            require(counted or holdings.starts[pool, who] == until, "A holding still open is not counted to the end")
+    totals = {k: dict.fromkeys(STATES, 0) | {"free": v * until} for k, v in caps.items()}
     intervals = []
     for (pool, who), spans in sorted(holdings.spans.items()):
+        require(all(a[1] < b[0] or a[2:] != b[2:] for a, b in pairwise(spans)), "One holding written as two")
         for start, end, mode, n in spans:
             minutes = (end - start) * n
             totals[pool][mode] += minutes
@@ -137,13 +160,18 @@ def feasible(queues: Queues, holdings: Holdings) -> list:
     return [(w[0], k) for k, w in queues.lines.items() if w and all(spare[r] >= n for r, n in queues.bills[k].items())]
 
 
-def join(queues: Queues, e: dict, j: Person, plan: Plan, t: int) -> None:
-    """The patient joins the line the event asks for, ranked as the plan orders lines, and by the minute of asking."""
-    line, bill = request(e["event"], j, plan)
-    require(line == e["join"], "Wrong queue")
+def join(queues: Queues, e: dict, j: Person, plan: Plan, t: int, ask: str) -> None:
+    """The patient joins the line the event asks for, ranked as the plan orders lines, and by the minute of asking.
+    The line is the request the route gives the step, then what it costs: each resource by name, in order, and units."""
+    line = label(e["join"], "line")
+    name, _, cost = line.partition("/")
+    asked = sorted(item.partition("=") for item in cost.split(",") if item)
+    bill = {k: int(n) for k, _, n in asked if n.isdecimal() and len(n) < 16}  # a longer number int() may not read
+    require(name == ask and bill.keys() <= dict(plan.capacities).keys() and all(bill.values()), "Wrong queue")
+    require(line == f"{name}/{','.join(f'{k}={n}' for k, n in bill.items())}", "A line not written as its cost is")
     queues.bills[line] = bill
     rank = 0 if plan.queue == "age" else j.priority
-    heappush(queues.lines[line], (rank, t, e["who"], line.split("/")[0]))
+    heappush(queues.lines[line], (rank, t, e["who"], name))
 
 
 def grant(queues: Queues, holdings: Holdings, e: dict, t: int) -> None:
@@ -211,7 +239,7 @@ def observe(plan: Plan, events: list[dict], until: int) -> tuple[dict, dict]:
     jobs = {j.id: j for j in plan.people}
     due = [(j.entry, route.first, pid) for pid, j in jobs.items()]  # the case's own arrival minute, not a route figure
     heapify(due)
-    opening = sorted((0, step, who) for step, who, after in route.late if figure(plan, None, *after))
+    opening = sorted((0, step, who) for step, who, (whose, which, _) in route.late if figure(plan, None, whose, which))
     holdings = Holdings(dict(plan.capacities), {k: {} for k, _ in plan.capacities}, starts={}, spans=defaultdict(list))
     queues = Queues(defaultdict(list), bills={}, causes={}, since={}, pressure=[], waits=[])
     r = Reading(plan, route, jobs, due, opening, holdings, queues, seq=0, people={})
@@ -244,18 +272,18 @@ def read_minute(r: Reading, t: int, group: Iterable[dict]) -> None:
 
 
 def read_action(r: Reading, e: dict, t: int) -> None:
-    """One action, as it falls due or as the next grant: the laws say what it takes and what falls due from it."""
+    """One action, as it falls due or as the next grant; what falls due from it is what the route's timers say."""
     what, route = e["event"], r.route
     schema(e, "seq t event changes join take who" + (" onward" if what == route.last else ""), "action")
     pid, j = e["who"], r.jobs.get(e["who"])
-    if what in route.granted:
+    if what in route.asks.values():
         require(not r.opening and (not r.due or r.due[0][0] > t), "Dispatch before due items")
         grant(r.queues, r.holdings, e, t)
     else:
         expect = r.opening.pop(0) if r.opening else heappop(r.due) if r.due else None
         require(e["take"] == "" and expect == (t, what, pid), "Missing or mistimed event")
-    for delay, obligation in check_action(e, j, r.plan):
-        heappush(r.due, (t + delay, obligation, pid))
+    for whose, which, then in route.timers[what]:
+        heappush(r.due, (t + figure(r.plan, j, whose, which), then, pid))
     if j is not None:
         if what == route.first:
             r.people[pid] = {"times": {}}
@@ -264,7 +292,7 @@ def read_action(r: Reading, e: dict, t: int) -> None:
             r.people[pid]["onward"] = e["onward"]
     change(r.holdings, pid, t, e["changes"])
     if what in route.asks:
-        join(r.queues, e, j, r.plan, t)
+        join(r.queues, e, j, r.plan, t, route.asks[what])
     else:
         require(e["join"] == "", "Unexpected queue")
 
@@ -283,6 +311,8 @@ def summed(r: Reading, until: int) -> tuple[dict, dict]:
     active = sum(r.route.last not in p["times"] for p in r.people.values())
     require(len(r.people) == active + exited == sum(j.entry <= until for j in r.jobs.values()), "Person balance")
     status = "pending" if r.due else "locked" if pending else "drained"
+    coming = {who for _, _, who in (*pending, *r.due)}  # whoever has a step still to come
+    require(all(by.keys() <= coming for by in r.holdings.owners.values()), "A holding is never released")
     state = dict(schema=1, world=r.plan.key(), time=until, seq=r.seq, held=r.holdings.owners, waiting=sorted(pending),
                  blocked=r.queues.causes, due=[list(d) for d in sorted(r.due)], status=status)
     report = dict(until=until, status=status, entered=len(r.people), exited=exited, inside=active, totals=totals,
