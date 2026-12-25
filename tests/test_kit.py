@@ -27,6 +27,16 @@ def copy_kit(tmp_path):
     return str(dst)
 
 
+def staff_limit(kit):
+    """In a copied kit, make staff limit again, as before ruling R18: no pool is measured. Since R18 it is the only way
+    a run locks, and the tests of what a lock looks like still need one."""
+    p = os.path.join(kit, "data", "pools.toml")
+    text = open(p).read()
+    assert "\nlimits = false\n" in text
+    open(p, "w").write(text.replace("\nlimits = false\n", "\n"))
+    return kit
+
+
 STANDIN = 'run = "python3 -I reference/standin/run_case.py {case} --save {out} {only} {setting}"'
 
 
@@ -65,7 +75,7 @@ def test_hand_case_01_casualty_A_matches_the_standin(tmp_path):
     case = J.load_case(os.path.join(ROOT, "cases", "01_110.toml"))
     ap = J.planned(case, kit["names"], case["expected"][0])
     matched, missing, _ = J.compare(rows, ap)
-    assert len(ap) == 13 and len(matched) == 13 and not missing and not still_open
+    assert len(ap) == 14 and len(matched) == 14 and not missing and not still_open   # 14 since A was signed in full
 
 
 def test_a_wrong_plan_row_is_caught(tmp_path):
@@ -233,18 +243,27 @@ def test_e1_complete_fails_an_unplanned_row(tmp_path):
 
 def test_a_casualty_with_no_rows_of_its_own_is_waiting(tmp_path):
     """In a hand case each casualty with no expected rows of its own has its own WAITING line and no line that says
-    PASS for it: case 01's B and C do not pass on the record the case is pinned to. The pin itself is still held."""
+    PASS for it. Case 01 is signed for A, B and C (25 December 2026); here C's rows are taken out of a copy, then C's
+    whole block. The pin itself is still held."""
     def lines(cwd):
         done = run("scripts/evaluate.py", "--cases", "01_110", cwd=cwd)
         assert done.returncode == 0
         return done.stdout.splitlines()
     held = lines(ROOT)
-    for who in "BC":                                       # each has an empty block of its own
+    for who in "ABC":                                      # each is signed and passes
         mine = [line for line in held if "01_110[%s]" % who in line]
-        assert mine and all(line.startswith("WAITING") for line in mine)
+        assert mine and all(line.startswith("PASS") for line in mine)
     assert any(line.startswith("PASS    E2  01_110") and "matches the pin" in line for line in held)
     kit = copy_kit(tmp_path)
-    edit_case(kit, "01_110", '[[expected]]   # FOR THE OWNER\ncasualty = "C"\nrows = []\nstate = []\n', "")
+    p = os.path.join(kit, "cases", "01_110.toml")
+    text = open(p).read()
+    block = re.search(r'\[\[expected\]\][^\n]*\ncasualty = "C"\n.*?(?=\n\[\[expected\]\]|\Z)', text, re.S)
+    assert block
+    empty = '[[expected]]\ncasualty = "C"\nrows = []\nstate = []\n'
+    open(p, "w").write(text[:block.start()] + empty + text[block.end():])
+    mine = [line for line in lines(kit) if "01_110[C]" in line]      # C has an empty block of its own
+    assert mine and all(line.startswith("WAITING") for line in mine)
+    open(p, "w").write(text[:block.start()] + text[block.end():])
     mine = [line for line in lines(kit) if "01_110[C]" in line]      # C now has no block at all
     assert len(mine) == 1 and mine[0].startswith("WAITING")
 
@@ -252,8 +271,8 @@ def test_a_casualty_with_no_rows_of_its_own_is_waiting(tmp_path):
 def test_e3_holds_a_case_to_the_status_it_expects(tmp_path):
     """A case may state expect_status: E3 then passes when the record's final status is the one stated and fails
     otherwise. Without the field a run that locks fails E3, as before. Case 01 with two ITU bays and its one nurse
-    locks; here it is kept as a regression pin."""
-    kit = copy_kit(tmp_path)
+    locks where staff limit (as before ruling R18); here it is kept as a regression pin."""
+    kit = staff_limit(copy_kit(tmp_path))
     path = os.path.join(kit, "cases", "zz_lock.toml")
     base = open(os.path.join(kit, "cases", "01_110.toml")).read().split("[[expected]]")[0]
     base = base.replace('name = "01_110"\n', 'name = "zz_lock"\n')
@@ -475,11 +494,13 @@ def toml_of(world):
 def cut_records(tmp_path_factory):
     """Three records saved by `python3 -m engine run` from case 01's world: (a) as the case is written, cut at minute
     300 with B and C still waiting; (b) with two bays and one nurse, cut at minute 1,440, locked; (c) with two bays
-    and two nurses, run to its end at minute 990."""
+    and two nurses, run to its end at minute 990. They are played in a copy where staff limit, as before ruling R18,
+    because (b) locks only there; (a) and (c) are the same either way."""
     tmp = tmp_path_factory.mktemp("cut")
+    played = staff_limit(copy_kit(tmp))
     engine = [sys.executable, "-B", "-m"]
     assert subprocess.run(engine + ["engine.case", "cases/01_110.toml", "--save", str(tmp / "01.json")],
-                          cwd=ROOT).returncode == 0
+                          cwd=played).returncode == 0
     out = {}
     for name, until, bays, nurses in (("a", 300, None, None), ("b", 1440, 2, 1), ("c", 990, 2, 2)):
         world = json.load(open(tmp / "01.json"))["input"]
@@ -488,7 +509,7 @@ def cut_records(tmp_path_factory):
         (tmp / (name + ".toml")).write_text(toml_of(world))
         out[name] = str(tmp / (name + ".json"))
         done = subprocess.run(engine + ["engine", "run", str(tmp / (name + ".toml")), "--until", str(until),
-                                        "--save", out[name]], cwd=ROOT, capture_output=True, text=True)
+                                        "--save", out[name]], cwd=played, capture_output=True, text=True)
         assert done.returncode == 0, done.stderr
     return out
 
@@ -570,12 +591,13 @@ def test_app_measures_to_the_cutoff_and_shares_against_the_records_facility(cut_
 
 def test_both_viewers_name_the_chain_of_a_lock_and_only_of_a_lock(tmp_path):
     """A locked record names who waits on whom, from the record alone, in both viewers: in l1 (two bays, one nurse)
-    B and C each hold half the nurse and wait for the other half. A record that is not locked names no chain."""
-    records = {}
+    B and C each hold half the nurse and wait for the other half. A record that is not locked names no chain. The
+    records are played in a copy where staff limit, as before ruling R18: l1 locks only there."""
+    records, played = {}, staff_limit(copy_kit(tmp_path / "played"))
     for name, case in (("l1", "cases/l1_two_bays_one_nurse.toml"), ("one", "cases/01_110.toml")):
         records[name] = str(tmp_path / (name + ".json"))
         assert subprocess.run([sys.executable, "-B", "-m", "engine.case", case, "--save", records[name]],
-                              cwd=ROOT).returncode == 0
+                              cwd=played).returncode == 0
     sys.path.insert(0, os.path.join(ROOT, "viewer"))
     import page
     built = {n: page.build(records[n], kit_path=os.path.join(ROOT, "kit.toml")) for n in records}
