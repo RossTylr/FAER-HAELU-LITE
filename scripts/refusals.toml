@@ -11,11 +11,15 @@
 #              has the setting, and a list given takes the place of the list. The casualties are all changed alike, so
 #              the first casualty the case writes is the one refused.
 #   says       the words the refusal ends with. A refusal of one casualty begins with its id.
+#              A list of words: the refusal ends with any one of them.
 
 # The module kinds, and how many of each (data/facility.toml [[module]] kind and count).
+# Until turn E3 a facility must have a theatre and a critical care module, and a bare theatre alone is refused for
+# that. From E3 no kind is compulsory, and the same bare theatre is refused for the fields it lacks. Either will do
+# here; once E3 is built the owner strikes the first.
 [[refusal]]
 put.facility.module = [{ kind = "theatre" }]
-says = "Expected theatre + critical_care modules"
+says = ["Expected theatre + critical_care modules", "theatre: missing ['places', 'staff', 'turnaround_min'], unsupported []"]
 
 [[refusal]]
 put.facility.module = [{ kind = "theatre" }, { kind = "resus" }]

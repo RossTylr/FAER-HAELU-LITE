@@ -160,7 +160,10 @@ def scarce(plan: Plan, raw: dict, chart: Chart) -> None:
         else:
             billed = {k for what, a in compiled.actions.items() if a.ask for k in request(what, j, plan)[1]}
         alone = {**raw, "casualty": [given[j.id]]}
+        kinds = {m["kind"] for m in raw["facility"]["module"]} | {"platform"}
         for row in rows:
+            if row["module"] not in kinds:     # the facility has no module of that kind: it has no such pool to lack
+                continue
             pool, played = row["name"], False
             with suppress(ValueError):
                 played = bool(resolve(none_of(alone, row)))
@@ -189,7 +192,8 @@ def refused(raw: dict) -> None:
             said = f"nothing: {resolve(changed).title} is played"
         except ValueError as e:
             said = str(e)
-        require(said.endswith(label(row["says"], "says")), f"{row['put']} put in place: {said!r}, not {row['says']!r}")
+        says = row["says"] if isinstance(row["says"], list) else [row["says"]]    # a list: any one of them will do
+        require(any(said.endswith(label(s, "says")) for s in says), f"{row['put']} put in place: {said!r}, not {says!r}")
 
 
 def opened(plan: Plan, events: list[dict], until: int) -> None:
@@ -405,7 +409,9 @@ def arrivals(raw: dict) -> None:
 
 def checks(path: Path) -> list[tuple[str, object]]:
     raw = world(path)
-    plan, chart, record = resolve(raw), read_route(), {}
+    plan, record = resolve(raw), {}
+    # once a facility names its own route (turn E3) the plan carries it as plan.route; until then there is one route
+    chart = read_route(plan.route) if getattr(plan, "route", None) is not None else read_route()
 
     def events() -> list[dict]:
         """The case played as engine/case.py plays it, once."""
