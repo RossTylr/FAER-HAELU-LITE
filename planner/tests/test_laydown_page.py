@@ -63,14 +63,14 @@ def shown(at: AppTest) -> dict[str, dict]:
 
 
 def headed(at: AppTest) -> dict[tuple[str, str], list[str]]:
-    """The figures of the laydown in hand, by the part of it and the heading within that part each stands under, all as
-    the page calls them."""
+    """The figures of the laydown in hand, by the row each stands in and the section that row is of, all as the page
+    calls them."""
     part, head, found = "", "", defaultdict(list)
     for one in at.main:
         if one.type == "subheader":
-            part, head = one.value, ""
+            part, head = "", one.value
         elif one.type == "markdown" and re.fullmatch(r"[*]{2}[^*]+[*]{2}", one.value):
-            head = one.value.strip("*")
+            part = one.value.strip("*")
         elif one.type in ("number_input", "text_input", "selectbox") and one.key.count("/") == 2:
             found[part, head].append(one.label)
     return found
@@ -90,8 +90,9 @@ def test_a_hand_case_s_own_laydown_is_shown_and_cannot_be_changed():
 def test_surgical_teams_stand_beside_the_tables_and_staff_are_the_nurses_and_the_doctors():
     """Ruling R31. The facility file writes the team in the theatre's staff table; it is a thing, as a table is."""
     found = headed(app("laydown"))
-    assert found["Theatre", ""] == ["Tables", "Surgical teams", plain("Turnaround (minutes)")]
-    assert {part: figures for (part, head), figures in found.items() if head == "Staff"} == {
+    assert found["Theatre", "Places"] == ["Tables", "Surgical teams", plain("Turnaround (minutes)")]
+    assert {part: figures for (part, head), figures in found.items()
+            if head == "Staff" and "patients" not in part} == {
         "itu bay · critical care place": ["Nurses", "Doctors"]}
 
 
@@ -113,9 +114,9 @@ def test_a_pool_added_to_the_tables_falls_on_the_same_side_on_every_page(monkeyp
         now.put(store.Laydown(name, facility))
     at = app("laydown", **{store.HAND: now})
     found = headed(at)
-    assert found["Theatre", "Staff"] == ["Porters"] and "Lifts" in found["itu bay · critical care place", ""]
+    assert found["Theatre", "Staff"] == ["Porters"] and "Lifts" in found["itu bay · critical care place", "Places"]
     assert found["itu bay · critical care place", "Staff"] == ["Nurses", "Doctors"]
-    assert "no casualty waits for a porter: " in text(at).replace("\\", "")
+    assert "no casualty waits for a porter or a nurse or a doctor: " in text(at).replace("\\", "")
     for page, account in (("read", 0), ("compare", 1)):  # which table has places and things; the last has staff
         tables = [" ".join(table.value.index) for table in go(at, page).table]
         lanes, *load = (chart.proto.spec for chart in at.main.get("plotly_chart"))
@@ -178,8 +179,7 @@ def test_a_nought_is_refused_beside_its_box_read_shows_no_figure_and_putting_it_
     sentence = plain("itu bay, bays: the model needs a whole number, 1 or more. You wrote 0.")
     assert sentence in head.value and under.value == sentence and not at.info
     assert text(at).count(plain("bays needs an integer >= 1")) == 2
-    column, = [c for c in at.columns if box_in(c, BAYS)]
-    assert column.warning[0].value == sentence and shown(at)[BAYS] == 0
+    assert under_row(at, BAYS) == sentence and shown(at)[BAYS] == 0
     assert "names one thing at a time" in text(at)
     go(at, "read")
     assert sentence in at.warning[0].value and not at.table and not at.main.get("plotly_chart") and not at.info
@@ -191,15 +191,18 @@ def test_a_nought_is_refused_beside_its_box_read_shows_no_figure_and_putting_it_
     assert plain("Run complete at minute 1,440") in go(at, "read").info[0].value and len(at.table) == 3
 
 
-def box_in(column, path: str) -> bool:
-    return any(b.key.endswith(f"/{path}") for b in column.number_input)
+def under_row(at: AppTest, path: str) -> str:
+    """The warning that stands right under the row a box is in, before any other row."""
+    shown = [one for one in at.main if one.type in ("number_input", "markdown", "subheader", "warning")]
+    after = shown[next(n for n, one in enumerate(shown) if one.type == "number_input" and one.key.endswith(f"/{path}")):]
+    first = next(one for one in after if one.type != "number_input")
+    return first.value if first.type == "warning" else ""
 
 
 def test_a_refusal_about_a_casualty_says_that_both_decide_it():
     at = put(begun(), "module.1.ventilators", 0)
     assert "Whether casualty A can be played depends on both the laydown and the casualties" in text(at)
-    column, = [c for c in at.columns if box_in(c, "module.1.ventilators")]
-    assert "Casualty A is ventilated after surgery" in column.warning[0].value
+    assert "Casualty A is ventilated after surgery" in under_row(at, "module.1.ventilators")
 
 
 def test_a_refusal_the_table_does_not_know_is_shown_word_for_word(monkeypatch):
@@ -346,7 +349,7 @@ def test_a_new_kind_of_place_appears_with_its_figures_under_the_names_the_tables
     store.save(one)
     at = quiet(app("laydown").selectbox(key="laydown/file").set_value("tented.toml").run())
     quiet(at.button(key="laydown/open it").click().run())
-    assert "Holding" in [s.value for s in at.subheader] and (box(at, "module.2.cots").label, 6) == (
+    assert "Cots" in headed(at)["Holding", "Places"] and (box(at, "module.2.cots").label, 6) == (
         "Cots", shown(at)["module.2.cots"])
     put(at, "module.2.staff.porter", 5)
     assert in_hand(at).laydowns["tented"].facility["module"][2]["staff"] == {"porter": 5}

@@ -9,7 +9,7 @@ if "asked for" not in st.session_state:  # opened at its own address, and app.py
 
 from planner import account, charts, chain, compare, design, facts, store, words
 from planner.compare import Line, Side
-from planner.pages.shared import REFUSED, framed, in_hand, key_to_states, labelled, own_words, played, told
+from planner.pages.shared import REFUSED, framed, in_hand, key_to_states, labelled, meanings, own_words, played, told
 from planner.ui import blocks as ui
 from planner.words import count, number, plain
 
@@ -19,7 +19,9 @@ PICKED, MOST = "compare/laydowns", 3
 def chosen() -> None:
     """Which laydowns are put side by side, and the one list all of them are played against."""
     now = store.hand()
-    laydowns, casualties = st.columns([2, 1])
+    name, laydowns, casualties = st.columns([1, 2, 1], vertical_alignment="bottom")
+    with name:
+        ui.title("Compare")
     if st.session_state.get(PICKED) != now.compared():
         st.session_state[PICKED] = now.compared()
 
@@ -79,8 +81,11 @@ def tabled(sides: list[Side], title: str, lines: list[Line], unit: str) -> None:
     else:
         ui.body("Every figure is the same in every design.")
     left_out = "; ".join(f"{label(x)} ({number(x.figures[0])})" for x in same)
-    ui.note(plain(f"In {unit}." + (f" The same in every design, and left out: {left_out}." if left_out else "")))
+    ui.note(plain(f"In {unit}."))
     labelled(*(facts.growing(side.reading, side.name) for side in sides))
+    if left_out:
+        with st.expander("What is the same in every design"):
+            ui.note(plain(f"In {unit}. The same in every design, and left out: {left_out}."))
 
 
 def drawn(sides: list[Side], casualties: str) -> None:
@@ -102,7 +107,6 @@ def drawn(sides: list[Side], casualties: str) -> None:
 
 
 def page() -> None:
-    ui.title("Compare")
     chosen()
     try:
         sides, refused = runs()
@@ -117,15 +121,18 @@ def page() -> None:
         return
     for one in sorted(sides, key=lambda side: side.reading.status != "locked"):  # a lock first
         told(chain.Teller(one.reading, one.names), one.name)
-    designs(sides)
-    ui.section("Three facts")
-    ui.body(ui.bullets(compare.facts(sides)))
+    ui.note(plain(f"In each figure, in this order: {' / '.join(side.name for side in sides)}."))
+    ui.facts(compare.numerals(sides))
     labelled(*(facts.growing(side.reading, side.name) for side in sides))
-    ui.note("They are always these three: of the minutes blocked or free but wanted, those that differ most between "
-               "the designs (if none do, what stands so still); of what the waits were short of, what differs most, "
-               "the largest of the others, and what those still waiting lack; and to which minute each run is read.")
+    with st.expander("The three facts in full"):
+        ui.body(ui.bullets(compare.facts(sides)))
+        ui.note("They are always these three: of the minutes blocked or free but wanted, those that differ most between "
+                "the designs (if none do, what stands so still); of what the waits were short of, what differs most, the "
+                "largest of the others, and what those still waiting lack; and to which minute each run is read.")
+    designs(sides)
     drawn(sides, store.hand().casualties)
-    ui.body(plain(compare.window(sides)))
+    ui.note(plain(compare.window(sides)))
+    meanings()
     tabled(sides, "Where the time went", compare.things(sides), "units for how many there are, and unit-minutes")
     ui.note("Each account sums to what the design has times the minutes its run is read for, so where one is read "
                "for longer, part of a difference in the minutes free comes of that. Free but wanted is part of free: "
@@ -134,7 +141,7 @@ def page() -> None:
     lacking = compare.lacking(sides)
     tabled(sides, "What waiting casualties were short of", [*compare.waited(sides), *lacking],
            "casualty-minutes" + (", and casualties for those still waiting" if lacking else ""))
-    ui.note(f"One wait can be short of several things at once, so the rows do not sum. {words.FLOW}")
+    ui.note("One wait can be short of several things at once, so the rows do not sum.")
     tabled(sides, "Staff drawn", compare.staffed(sides), "people, and person-minutes")
     ui.body("**Not said here:** which design is better, whether a difference is worth having, or what any "
                 "casualty's wait means. The planner decides.")

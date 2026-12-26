@@ -127,10 +127,11 @@ def key(states: dict[str, str]) -> None:
 
 
 @contextmanager
-def row(name: str, key: str, many: int) -> Iterator[list]:
-    """A ruled row of fields: its name at the side, and a column to each of so many fields."""
+def row(name: str, key: str, widths: list[int], whole: int) -> Iterator[list]:
+    """A ruled row of fields: its name at the side, and a column to each, so many parts wide of the whole."""
     with st.container(key=f"ui-row-{key}"):
-        side, *fields = st.columns([1.3, *[1] * many], vertical_alignment="bottom")
-        with side:
-            head(name)
+        rest = [whole - sum(widths)] if whole > sum(widths) else []
+        side, *fields = st.columns([1.3, *widths, *rest], vertical_alignment="bottom")
+        if name:
+            side.markdown(f"**{name}**")
         yield fields

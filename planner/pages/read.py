@@ -10,7 +10,8 @@ if "asked for" not in st.session_state:  # opened at its own address, and app.py
     st.switch_page("app.py")
 
 from planner import account, chain, charts, facts, run, store, words
-from planner.pages.shared import called, declined, framed, in_hand, key_to_states, labelled, played, refused, told, tried
+from planner.pages.shared import (called, declined, framed, in_hand, key_to_states, labelled, meanings, played,
+                                  refused, told, tried)
 from planner.ui import blocks as ui
 from planner.words import number, plain
 
@@ -18,7 +19,9 @@ from planner.words import number, plain
 def chosen() -> None:
     """Which laydown is played against which casualties; and a hand case's two put in hand together. That box goes back
     to blank, so it never says that the case is what is shown."""
-    laydown, casualties, case = st.columns(3)
+    name, laydown, casualties, case = st.columns(4, vertical_alignment="bottom")
+    with name:
+        ui.title("What each resource did")
     in_hand(laydown, "Laydown", "read/laydown", store.laydown)
     in_hand(casualties, "Casualties", "read/casualties", store.casualties)
 
@@ -55,6 +58,7 @@ def drawn(title: str, teller: chain.Teller) -> None:
 
     chart(whole, clicked, charts.described(reading, names))
     ui.note(f"{words.FLOW} {words.lanes(whole.step, bool(reading.waits))} {words.SPARE}")
+    meanings()
     if not found:
         ui.body("Nothing was held up in this run, so there is no chain to show.")
         return
@@ -82,6 +86,8 @@ def tabled(teller: chain.Teller) -> None:
     reading, names = teller.reading, teller.names
     ui.section("Where the time went, in unit-minutes")
     things = {names.of(r): row for r, row in reading.rows.items() if not names.staff(r)}
+    ui.shares({name: {s: row.states[s] for s in account.STATES if s != "free"} | {
+        "wanted": row.wanted, "free": row.states["free"] - row.wanted} for name, row in things.items()})
     ui.ledger({name: {"have": row.have, **row.states, "all states": sum(row.states.values()),
                   "= have × run": f"= {number(row.have)} × {number(reading.end)}", words.WANTED: row.wanted}
            for name, row in things.items()}, "Unit-minutes of each place and thing in each state")
@@ -97,7 +103,7 @@ def tabled(teller: chain.Teller) -> None:
     ui.ledger({names.of(r): {measured: row.waited} for r, row in reading.rows.items()},
           "Casualty-minutes waited short of each resource")
     labelled(facts.growing(reading))
-    ui.note(f"One wait can be short of several things at once, so the rows do not sum. {words.FLOW}")
+    ui.note("One wait can be short of several things at once, so the rows do not sum.")
 
 
 def staffed(teller: chain.Teller, title: str) -> None:
@@ -124,7 +130,6 @@ def staffed(teller: chain.Teller, title: str) -> None:
 
 
 def page() -> None:
-    ui.title("What each resource did")
     chosen()
     raw, record, refusal = played()
     if refusal:
@@ -138,13 +143,19 @@ def page() -> None:
     one = store.laydown()
     title = f"laydown {called(one)} against casualties {store.casualties().name}"
     reading = teller.reading
-    told(teller)
-    ui.body(ui.bullets(facts.facts(reading, teller.names)))
-    labelled(facts.growing(reading))
+    if reading.status == "locked":  # which is said before anything else is
+        told(teller)
+    ui.headline(*map(plain, facts.headline(reading, teller.names)))
+    ui.facts(facts.numerals(reading, teller.names))
+    if reading.status != "locked":
+        told(teller)
     ui.section("The run, minute by minute")
     key_to_states(reading.stood)
     drawn(title, teller)
     tabled(teller)
+    with st.expander("The four facts in full"):
+        ui.body(ui.bullets(facts.facts(reading, teller.names)))
+        labelled(facts.growing(reading))
     staffed(teller, title)
     ui.section("What was assumed")
     ui.body(ui.bullets(facts.assumptions(reading, teller.names, store.assumed(), run.ENGINE)))

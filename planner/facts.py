@@ -120,9 +120,9 @@ def fullest(reading: Reading, names: Names, things: dict[str, Row]) -> str:
     return f"{told}. Casualties waited {number(waited)} casualty-minutes in all, {listed(parts)}."
 
 
-def stood(reading: Reading, names: Names, how: str) -> dict[str, tuple[float, str]]:
+def stood(reading: Reading, names: Names, how: str) -> dict[str, tuple[float, str, str]]:
     """Every resource that stood blocked, or free but wanted, staff among them where a casualty can wait for them: its
-    unit-minutes, one person's counting as one unit's, and in words these and what was lacking. One that came to stand
+    unit-minutes, one person's counting as one unit's; these in words; and in words what was lacking. One that came to stand
     so in the run's last minute, and stands so still, has none, and is told so."""
     found, stood_so = {}, STOOD[how]
     for r, row in reading.rows.items():
@@ -130,7 +130,7 @@ def stood(reading: Reading, names: Names, how: str) -> dict[str, tuple[float, st
         told = names.minutes(r, minutes) if minutes else f"from {last_minute(reading)}"
         lacking = because(names, r, lacked) if minutes else names.all(late)
         if minutes or late:
-            found[r] = minutes / names.scale[r], f"{names.of(r)}, {told}, for want of {lacking}"
+            found[r] = minutes / names.scale[r], told, lacking
     return found
 
 
@@ -142,15 +142,29 @@ def stopped(reading: Reading, names: Names) -> str:
     for how, whose, none in (("blocked", "", "Nothing stood blocked."),
                              (WANTED, f", {TOGETHER}", f"Nothing stood {WANTED}.")):
         found = stood(reading, names, how)
-        largest = most({r: minutes for r, (minutes, _) in found.items()}) or found
-        told.append(f"{capital(how)} most{whose}: {'; '.join(found[r][1] for r in largest)}." if found else none)
+        largest = most({r: minutes for r, (minutes, *_) in found.items()}) or found
+        each = "; ".join(f"{names.of(r)}, {found[r][1]}, for want of {found[r][2]}" for r in largest)
+        told.append(f"{capital(how)} most{whose}: {each}." if found else none)
     return " ".join(told)
 
 
 def idle(reading: Reading, names: Names) -> str:
     """Every resource that stood free but wanted, for how many unit-minutes and for want of what."""
-    found = "; ".join(told for _, told in stood(reading, names, WANTED).values())
+    found = "; ".join(f"{names.of(r)}, {told}, for want of {lacking}"
+                      for r, (_, told, lacking) in stood(reading, names, WANTED).items())
     return f"{found}. {capital(TOGETHER)}." if found else "none in this run."
+
+
+def headline(reading: Reading, names: Names) -> tuple[str, str]:
+    """The largest thing the run shows, in one sentence: what stood blocked, or free but wanted, for the most
+    unit-minutes, and what was lacking; both if two tie. And whom a figure of free but wanted is counted for (R28)."""
+    found = {(r, how): one for how in STOOD for r, one in stood(reading, names, how).items()}
+    if not found:
+        return f"Nothing stood blocked or {WANTED}.", ""
+    top = most({which: minutes for which, (minutes, *_) in found.items()}) or [*found]
+    each = [f"{names.of(r)} stood {how} {'for ' if found[r, how][0] else ''}{found[r, how][1]}, for want of "
+            f"{found[r, how][2]}" for r, how in top]
+    return f"{capital('; '.join(each))}.", f"{capital(TOGETHER)}." if any(how == WANTED for _, how in top) else ""
 
 
 def kinds(reading: Reading, names: Names) -> tuple[str, str]:
@@ -182,6 +196,29 @@ def facts(reading: Reading, names: Names) -> list[str]:
     """Four facts, in one order: how far the run went, what was held and waited for, what stood idle, and the staff."""
     things = {r: row for r, row in reading.rows.items() if not names.staff(r)}
     return [extent(reading, names), fullest(reading, names, things), stopped(reading, names), staffed(reading, names)]
+
+
+def numerals(reading: Reading, names: Names) -> list[tuple[str, str]]:
+    """Four figures, each with one line: the casualties played, the most held place or thing, what was waited, and the
+    staff drawn furthest towards or beyond those present. facts() says the same in full."""
+    at, last = number(reading.end), len(reading.intervals[-1].asks)
+    ended = {"locked": f"the run locked at minute {at}", "drained": f"the run ended at minute {at}",
+             "pending": f"read to minute {at}, still going"}[reading.status]
+    things = {r: row for r, row in reading.rows.items() if not names.staff(r)}
+    held = most({r: row.held / max(1, sum(row.states.values())) for r, row in things.items()})
+    most_held = "0", "unit-minutes held of any place or thing"
+    if held:
+        row, others = things[held[0]], f", and as much of its time {names.all(held[1:])}" if held[1:] else ""
+        most_held = number(row.held), (f"of {number(sum(row.states.values()))} unit-minutes held: "
+                                       f"{names.of(held[0])}, the most held{others}")
+    waited, short = sum(w.end - w.start for w in reading.waits), {r: row.waited for r, row in reading.rows.items()}
+    lacked = f", {number(max(short.values()))} of them short of {names.all(most(short))}" if waited else (
+        f"; {count(last, 'casualty')} began to wait in {last_minute(reading)}" if reading.waits else "")
+    staff = {r: row for r, row in reading.rows.items() if names.staff(r)}
+    drawn = [(number(row.peak / names.scale[r]), f"{names.of(r)} drawn at the most, of {names.amount(r, row.have)} present")
+             for r, row in sorted(staff.items(), key=lambda one: -one[1].peak / max(1, one[1].have))]
+    return [(number(len(reading.priority)), f"{count(len(reading.priority), 'casualty').partition(' ')[2]} played; {ended}"),
+            most_held, (number(waited), f"casualty-minutes waited{lacked}"), *drawn[:1]]
 
 
 def assumptions(reading: Reading, names: Names, filled: dict[str, object], engine: str) -> list[str]:

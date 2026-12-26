@@ -63,7 +63,7 @@ def test_the_fonts_are_the_app_s_own_and_come_from_no_other_place():
 
 
 def test_the_sheet_has_no_shadow_no_gradient_no_side_border_and_only_the_five_sizes():
-    assert not re.search(r"shadow|gradient|border-(left|right)", SHEET)
+    assert not re.search(r"shadow(?!: none)|gradient|border-(left|right)", SHEET)
     sizes = {int(n) for n in re.findall(r"(?:font-size: |font: \d+ )(\d+)px", SHEET)}
     assert sizes <= {tokens.HEADLINE, tokens.TITLE, tokens.SECTION, tokens.BODY, tokens.CAPTION}
     assert {int(n) for n in re.findall(r"border-radius: (\d+)", SHEET)} <= {0, tokens.RADIUS}

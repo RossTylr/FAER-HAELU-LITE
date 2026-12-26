@@ -163,7 +163,7 @@ def drawing(one: Casualties) -> None:
     def keep(field: str, box: str) -> None:
         filled[field] = typed(st.session_state[box])
 
-    for column, (field, value) in zip([*st.columns(3), *st.columns(3)], roster.numbers(begin).items()):
+    for column, (field, value) in zip(st.columns(6, vertical_alignment="bottom"), roster.numbers(begin).items()):
         box = f"{key}/{value}/{field}"  # another when the figure it begins from changes: one not filled in follows it
         shared.figure(column, stream.NUMBERS[field][0], filled.get(field, value), box, on_change=keep, args=(field, box))
     kinds(one, begin["kind"], key, filled)

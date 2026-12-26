@@ -68,7 +68,8 @@ def test_a_surgical_team_is_compared_and_drawn_among_the_things_and_is_not_among
     _, went, _, staff = (t.value for t in at.table)
     assert went.loc["surgical team, free but wanted"].tolist() == [630, 180, -450]
     assert "surgical team" in at.main.get("plotly_chart")[0].proto.spec
-    alike, = (one.value for one in at.caption if one.value.startswith("In people, and person"))  # what is in both
+    alike, = (one.value for one in at.caption if one.value.startswith("In people, and person")
+              and "The same in every design" in one.value)  # what is in both
     assert "nurse, present" in staff.index and "doctor, present" in alike
     assert "team" not in " ".join([*staff.index, alike])
 
@@ -156,12 +157,12 @@ def test_what_did_the_same_in_every_design_is_named_and_has_no_lane():
     assert "surgical team" in drawn and "ventilator:" not in drawn
 
 
-def test_a_wait_is_said_to_be_flow_and_held_to_no_standard_right_under_the_lanes_and_by_the_table_of_waits():
+def test_a_wait_is_said_to_be_flow_and_held_to_no_standard_once_right_under_the_lanes():
     at = go(two_bays(), "compare")
     shown, flow = [*at.main], ("Waits are flow in a model: they are not a clinical result and are measured against no "
                                "time standard.")
     under = shown[next(n for n, one in enumerate(shown) if one.type == "plotly_chart") + 1]
-    assert under.type == "caption" and under.value.startswith(f"{flow} A lane is a pool") and text(at).count(flow) == 2
+    assert under.type == "caption" and under.value.startswith(f"{flow} A lane is a pool") and text(at).count(flow) == 1
     assert "The dotted line is a design's own last minute, and nothing it did is drawn after that." in under.value
 
 
@@ -234,8 +235,8 @@ def test_the_key_of_both_pages_says_of_which_staff_free_but_wanted_is_never_said
     staff_limit(monkeypatch, **limits)
     at, never = two_bays(), f"; never said of {cannot}, because no casualty waits for one" if cannot else ""
     for page in ("compare", "read"):
-        _, _, means = go(at, page).main.get("html")[0].proto.body.partition(f"<b>{words.WANTED}</b>: ")
-        assert re.split(" <i>|</span>", means)[0] == (
+        _, _, means = go(at, page).main.get("html")[1].proto.body.partition(f"<b>{words.WANTED}</b>: ")
+        assert re.split("</span>", means)[0] == (
             f"a waiting casualty asks for it and is short of something else; {words.TOGETHER}{never}"), page
 
 

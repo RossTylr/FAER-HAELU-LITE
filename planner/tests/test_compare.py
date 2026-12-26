@@ -533,3 +533,16 @@ def test_the_figures_that_differ_are_counted_for_each_later_design_against_the_f
     assert told.endswith("c differs from a in 1 of them.")
     assert compare.apart(["a", "a too", "b"], [(f, [v[0], v[0], v[1]]) for f, v in found[:2]], 4).count(
         "a too differs from a in none of them.") == 1
+
+
+def test_the_numerals_are_the_first_figures_of_the_three_facts():
+    sides = beside(ONE, TWO)
+    found, told = compare.numerals(sides), compare.facts(sides)
+    assert found == [("570 / 120", "unit-minutes table stood free but wanted, and 1 more by as much"),
+                     ("1,320 / 300", "casualty-minutes waited short of itu bay"),
+                     ("1,440 / 990", "the last minute each run is read to")]
+    for (figures, _), sentence in zip(found, told):
+        assert all(figure in sentence for figure in figures.split(" / "))
+    same = compare.numerals(beside(ONE, ONE))
+    assert same[0] == ("0", "difference in the unit-minutes anything stood blocked or free but wanted")
+    assert same[1] == ("1,320 / 1,320", "casualty-minutes waited short of itu bay")

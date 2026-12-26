@@ -13,7 +13,7 @@ from streamlit.proto.WidgetStates_pb2 import WidgetState
 from streamlit.testing.v1 import AppTest
 
 from planner import account, chain, charts, design, run, store, words
-from planner.facts import facts, growing, lined, status
+from planner.facts import facts, growing, headline, lined, numerals, status
 from planner.tests.support import (EACH_TABLE, PLAYED, app, by_hand, by_table, cut, drawn, facing, go, played, quiet,
                                    reading, staff_limit, staff_measured, stretches, teller, text)
 from planner.tests.test_account import QUEUES
@@ -141,27 +141,25 @@ def test_the_figures_of_an_exceeded_run_are_labelled_wherever_they_stand_and_no_
 
 
 @pytest.mark.parametrize("case, since", [("r_w07", 0), ("r_w14", 24)])  # in r_w07 somebody waits from the first minute
-def test_the_label_stands_right_after_the_facts_the_chain_and_each_table(case, since):
+def test_the_label_stands_right_after_the_chain_each_table_and_the_facts_in_full(case, since):
     at = opened(case)
     label = f"**{plain(f'Arrivals outran the facility from minute {since}.')}**"
     for one in (stretch(at).value, [*stretches(case)][-1]):  # the chain it opens on, and another that is chosen
         shown = [*quiet(stretch(at).set_value(one).run()).main]
         after = [shown[n - 1] for n, at_it in enumerate(shown) if at_it.type == "caption" and at_it.value == label]
-        assert [found.type for found in after] == ["markdown", "markdown", "table", "table", "table"]
-        assert after[0].value == "\n".join(f"- {plain(x)}" for x in facts(reading(case), teller(case).names))
+        assert [found.type for found in after] == ["markdown", "table", "table", "markdown", "table"]
+        assert after[3].value == "\n".join(f"- {plain(x)}" for x in facts(reading(case), teller(case).names))
         waited = teller(case).chain(stretches(case)[one])[0][-1]
-        assert plain(waited.head) in after[1].value and plain(waited.lines[-1]) in after[1].value
+        assert plain(waited.head) in after[0].value and plain(waited.lines[-1]) in after[0].value
 
 
-def test_a_wait_is_said_to_be_flow_and_held_to_no_standard_under_the_lanes_and_by_the_table_of_waits():
+def test_a_wait_is_said_to_be_flow_and_held_to_no_standard_once_under_the_lanes():
     at = opened()
     shown, flow = [*at.main], ("Waits are flow in a model: they are not a clinical result and are measured against no "
                                "time standard.")
     lanes = next(n for n, one in enumerate(shown) if one.type == "plotly_chart")
     assert shown[lanes + 1].type == "caption" and shown[lanes + 1].value.startswith(f"{flow} A lane is a pool")
-    short = next(n for n, one in enumerate(shown) if one.type == "table" and "itu bay" in one.value.index
-                 and len(one.value.columns) == 1)
-    assert flow in shown[short + 1].value and text(at).count(flow) == 2
+    assert text(at).count(flow) == 1
 
 
 def test_a_case_that_writes_no_laydown_says_why_not_and_what_was_in_hand_stays_and_is_said_to_be_what_is_shown():
@@ -352,9 +350,9 @@ def said_of(at: AppTest) -> str:
     return text(at).replace("\\", "")
 
 
-def test_the_page_says_for_whom_free_but_wanted_is_counted_in_its_key_and_beside_each_figure_of_it():
+def test_the_page_says_for_whom_free_but_wanted_is_counted_under_its_headline_and_beside_each_figure_of_it():
     at = opened("01_110")
-    assert said_of(at).lower().count(words.TOGETHER) == 2 and words.TOGETHER in words.wanted()
+    assert said_of(at).lower().count(words.TOGETHER) == 3 and words.TOGETHER in words.wanted()
     assert "Free but wanted is part of free: table, 570 unit-minutes" in said_of(at)
 
 
@@ -457,3 +455,40 @@ def test_every_table_is_given_the_width_of_the_page_whatever_its_figures_come_to
     at = streamed(25)
     go(at, "compare")
     assert len(given) > 5 and {*given} == {1000}
+
+
+# ---- the head of the page
+
+
+def test_the_page_leads_with_one_sentence_four_numerals_and_then_how_the_run_ended():
+    at = opened()
+    r, names = reading("01_110"), teller("01_110").names
+    shown = [one for one in at.main if one.type in ("markdown", "info", "plotly_chart")][2:]  # after the masthead
+    assert shown[0].value == plain(headline(r, names)[0])
+    assert [one.value for one in shown[1:5]] == [f"**{plain(n)}** {plain(line)}" for n, line in numerals(r, names)]
+    assert [one.type for one in shown[5:7]] == ["info", "plotly_chart"]
+
+
+@pytest.mark.usefixtures("staff_limit")
+def test_a_lock_is_said_before_anything_else():
+    at = opened("l2_c_at_539")
+    assert [one.type for one in at.main if one.type in ("markdown", "error")][:4] == [
+        "markdown", "markdown", "error", "markdown"]
+    assert "Locked at minute 929, 2 waiting" in said_of(at)
+
+
+@pytest.mark.parametrize("page", ["read", "laydown", "casualties", "compare"])
+def test_every_page_has_the_masthead_with_what_is_in_hand_and_how_it_stands_and_the_one_line_under_it_once(page):
+    at = go(opened(), page)
+    assert [one.proto.label for one in at.main.get("page_link")] == ["Read", "Laydown", "Casualties", "Compare"]
+    assert at.markdown[0].value == "HAELU-lite" and at.markdown[1].value.replace("\\", "") == (
+        "01_110 (1/1/0) against 01_110 · **Run complete at minute 1,440**")
+    assert at.caption[0].value == words.SYNTHETIC and text(at).count(words.SYNTHETIC) == 1
+
+
+def test_a_bar_of_shares_says_the_figures_the_table_does_and_they_fill_it():
+    at = opened()
+    bars = next(one.proto.body for one in at.main.get("html") if "ui-bars" in one.proto.body)
+    assert 'aria-label="table: working 360, turnaround 90, free but wanted 570, free 420"' in bars
+    for bar in bars.split("ui-bar\"")[1:]:
+        assert sum(map(float, re.findall(r"width:([\d.]+)%", bar))) == pytest.approx(100, abs=0.01)

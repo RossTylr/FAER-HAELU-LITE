@@ -15,16 +15,16 @@ from planner.pages import shared
 from planner.ui import blocks as ui
 from planner.words import plain
 
-LONG = 34  # a label of more letters than this takes half the width of the page, and not a quarter
+ACROSS, LONG = 6, 70  # fields in a row; and one whose name has more letters than this, or a choice, takes two of them
 
 
 def capital(name: str) -> str:
     return plain(words.capital(name))
 
 
-def box(one: Laydown, b: Box, told: Told | None) -> None:
-    """One figure in its box, and under it what the engine refuses of it. The box takes the figure from the laydown in
-    hand and gives back whatever is written in it, which is the engine's to refuse and not the box's."""
+def box(one: Laydown, b: Box) -> None:
+    """One figure in its box. The box takes the figure from the laydown in hand and gives back whatever is written in it,
+    which is the engine's to refuse and not the box's."""
     key = f"{one.name}/{store.hand().taken}/{'.'.join(map(str, b.path))}"
     value = design.at(one.facility, b.path)
 
@@ -41,43 +41,71 @@ def box(one: Laydown, b: Box, told: Told | None) -> None:
         st.text_input(capital(b.name), value=value, **given)
     else:
         st.selectbox(capital(b.name), [*b.choices], index=[*b.choices].index(b.written(value)), **given)
-    if told and b.path in told.about:
+
+
+def row(one: Laydown, name: str, boxes: list[Box], told: Told | None) -> None:
+    """One row of a table: its name, and its figures side by side; and under it what the engine refuses of any."""
+    lines = [[]]
+    for b in boxes:
+        wide = 2 if len(b.name) > LONG or b.kind == "choice" else 1
+        if sum(w for w, _ in lines[-1]) + wide > ACROSS:
+            lines.append([])
+        lines[-1].append((wide, b))
+    for line in filter(None, lines):
+        with ui.row(name if line is lines[0] else "", ".".join(map(str, line[0][1].path)), [w for w, _ in line],
+                    ACROSS) as fields:
+            for field, (_, b) in zip(fields, line):
+                with field:
+                    box(one, b)
+    if told and any(b.path in told.about for b in boxes):
         ui.notice("warning", plain(told.sentence), icon=shared.REFUSED)
         ui.note(shared.own_words(told))
 
 
-def rows(one: Laydown, boxes: list[Box], told: Told | None) -> None:
-    """Boxes side by side: four to a row, or two if one of them has a long name."""
-    wide = 2 if any(len(b.name) > LONG for b in boxes) else 4
-    for n in range(0, len(boxes), wide):
-        for column, b in zip(st.columns(wide), boxes[n:n + wide]):
-            with column:
-                box(one, b, told)
+def titled(p: Part) -> str:
+    """What a place, a platform or the policy is called: the planner's name for it, and what it is."""
+    kind = words.KINDS.get(p.kind, p.kind)
+    return capital(kind) if p.name == kind else plain(f"{p.name} · {kind}")
 
 
-def part(one: Laydown, p: Part, told: Told | None) -> None:
-    """One place, the platform or the policy: its own figures, the things it has among them; then its staff, and each
-    other table of figures within it."""
-    kind, catalogue = words.KINDS.get(p.kind, p.kind), store.catalogue()
-    offered = [b for b in p.boxes if b.path not in catalogue.moot]
-    with st.container():
-        ui.section(capital(kind) if p.name == kind else plain(f"{p.name} · {kind}"))
-        if not p.boxes:
+def places(one: Laydown, parts: list[Part], told: Told | None) -> None:
+    """The places, a row to each: its own figures, the things it has among them."""
+    ui.section("Places")
+    for p in parts:
+        if p.boxes:
+            row(one, titled(p), [b for b in p.boxes if not b.under], told)
+        else:
+            ui.head(titled(p))
             ui.body(plain("data/facility.toml has no form for a place of this kind, so its figures are not shown."))
-        rows(one, [b for b in offered if not b.under], told)
-        for head in dict.fromkeys(b.under for b in offered if b.under):
-            ui.body(f"**{capital(head)}**")
-            within = [b for b in offered if b.under == head]
-            rows(one, within, told)
-            limits, measured = words.staffing({b.counts: b.scale for b in within if b.counts}, catalogue.measured)
-            if limits or measured:
-                ui.body(plain("Staff do not rise by themselves when places do. As the engine stands, " + "; ".join(
-                    filter(None, [limits and f"a casualty can wait for {limits}, and a run can lock for want of one",
-                                  measured and f"no casualty waits for {measured}: what is drawn beyond those written "
-                                  "here is counted on Read"])) + "."))
-        if p.kind == "policy":
-            ui.body("**What the engine plays today, and no box sets**")
-            ui.body(ui.bullets(catalogue.facts(one.facility)))
+
+
+def staff(one: Laydown, parts: list[Part], told: Told | None) -> None:
+    """The staff of each place, and each other table of figures within it; and whether a casualty waits for any."""
+    ui.section("Staff")
+    for p in parts:
+        for head in dict.fromkeys(b.under for b in p.boxes if b.under):
+            name = titled(p) + (f", {plain(head)}" if head != words.STAFF else "")
+            row(one, name, [b for b in p.boxes if b.under == head], told)
+    counted = {b.counts: b.scale for p in parts for b in p.boxes if b.under and b.counts}
+    limits, measured = words.staffing(counted, store.catalogue().measured)
+    if limits or measured:
+        ui.note(plain("Staff do not rise by themselves when places do. As the engine stands, " + "; ".join(
+            filter(None, [limits and f"a casualty can wait for {limits}, and a run can lock for want of one",
+                          measured and f"no casualty waits for {measured}: what is drawn beyond those written "
+                          "here is counted on Read"])) + "."))
+
+
+def platforms_and_policy(one: Laydown, parts: list[Part], told: Told | None) -> None:
+    """The platforms, a row to each; and the policy, with what the engine plays and no box sets."""
+    ui.section("Platforms")
+    for p in parts:
+        if p.kind == "platform":
+            row(one, titled(p), p.boxes, told)
+    policy, moot = next(p for p in parts if p.kind == "policy"), store.catalogue().moot
+    ui.section("Policy")
+    row(one, "Set by the planner", [b for b in policy.boxes if b.path not in moot], told)
+    ui.head("What the engine plays today, and no box sets")
+    ui.body(ui.bullets(store.catalogue().facts(one.facility)))
 
 
 def changed(one: Laydown) -> None:
@@ -98,8 +126,11 @@ def page() -> None:
     shared.shelf(st.columns(3), "laydown", store.laydown)
     told = shared.answered(f"{one.name} against the casualties in hand, {store.casualties().name}")
     shared.declined("edit")
-    for p in store.catalogue().parts(one.facility):
-        part(one, p, told)
+    if parts := store.catalogue().parts(one.facility):
+        within = [p for p in parts if p.kind not in ("platform", "policy")]
+        places(one, within, told)
+        staff(one, within, told)
+        platforms_and_policy(one, parts, told)
     changed(one)
 
 

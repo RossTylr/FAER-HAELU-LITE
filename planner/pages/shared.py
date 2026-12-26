@@ -41,9 +41,15 @@ def labelled(*said: str) -> None:
 
 
 def key_to_states(stood: set[str], none: str = "none in this run") -> None:
-    """Every state, always, with what it means, and with those that nothing shown stood in said to be so."""
-    means = words.STATES | {"wanted": words.wanted(store.catalogue().staff[1])}
-    ui.key({s: f": {means[s]}{'' if s in stood else f' ({none})'}" for s in [*account.STATES, "wanted"]})
+    """Every state, always, and those that nothing shown stood in said to be so."""
+    ui.key({s: "" if s in stood else f" ({none})" for s in [*account.STATES, "wanted"]})
+
+
+def meanings() -> None:
+    """What each state means, to be opened by whoever wants it."""
+    with st.expander("What each state means"):
+        ui.key({s: f": {means}" for s, means in (
+            words.STATES | {"wanted": words.wanted(store.catalogue().staff[1])}).items()})
 
 
 def called(one: Kept) -> str:

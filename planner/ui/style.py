@@ -30,25 +30,33 @@ PAGE = f"""
 """
 
 NOTICE = f"""
-[data-testid="stAlertContainer"] {{ background: transparent; border: solid {t.INK}; border-width: 1px 0;
+[data-testid="stAlertContainer"] {{ background: transparent; border: solid {t.INK}; border-width: 1px 0 0;
   padding: {t.SMALL}px 0; min-height: 0; border-radius: 0; }}
 [data-testid="stMain"] [data-testid="stAlertContainer"] :is(p, li) {{ max-width: none; }}
 [data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]) {{ border-color: {t.HOT};
-  border-width: 3px 0 1px; }}
+  border-width: 3px 0 0; }}
+[data-testid="stExpander"] details {{ border: 0; border-top: 1px solid {t.RULE}; border-radius: 0; }}
+[data-testid="stExpander"] summary {{ padding: {t.HAIR}px 0; }}
+[data-testid="stMain"] [data-testid="stExpander"] summary p {{ font-size: {t.CAPTION}px; color: {t.SEA}; }}
+[data-testid="stExpanderDetails"] {{ padding: {t.HAIR}px 0 {t.SMALL}px; }}
 """
 
 TABLE = f"""
-[data-testid="stTable"] :is(td, th) {{ font-size: {t.BODY}px; padding: {t.HAIR}px {t.SMALL}px; color: {t.INK}; }}
-[data-testid="stTable"] thead th, [data-testid="stTable"] thead th p {{ font-size: {t.CAPTION}px; color: {t.MUTED};
-  font-weight: {t.MEDIUM}; vertical-align: bottom; }}
-[data-testid="stTable"] thead th {{ border-bottom: 1px solid {t.INK}; }}
-[data-testid="stTable"] tbody td, [data-testid="stTable"] tbody td p {{ font-family: {t.MONO}; }}
-[data-testid="stTable"] tbody th p {{ font-size: {t.BODY}px; color: {t.INK}; font-weight: {t.MEDIUM}; }}
+[data-testid="stMain"] [data-testid="stTable"] :is(td, th) {{ padding: {t.HAIR}px {t.SMALL}px; color: {t.INK};
+  font-size: {t.BODY}px; }}
+[data-testid="stMain"] [data-testid="stTable"] thead th {{ border-bottom: 1px solid {t.INK}; vertical-align: bottom; }}
+[data-testid="stMain"] [data-testid="stTable"] thead th, [data-testid="stMain"] [data-testid="stTable"] thead th p {{
+  font-size: {t.CAPTION}px; color: {t.MUTED}; font-weight: {t.MEDIUM}; text-align: right !important; }}
+[data-testid="stMain"] [data-testid="stTable"] tbody td, [data-testid="stMain"] [data-testid="stTable"] tbody td p {{
+  font-family: {t.MONO}; text-align: right !important; }}
+[data-testid="stMain"] [data-testid="stTable"] tbody th p {{ font-weight: {t.MEDIUM}; }}
 """
 
 FIELDS = f"""
 [data-testid="stNumberInput"] input {{ text-align: right; font-family: {t.MONO}; }}
 [data-testid="stNumberInput"] button {{ display: none; }}
+[data-testid="stElementToolbarButtonContainer"] {{ box-shadow: none; border: 1px solid {t.RULE}; }}
+[data-testid="stMultiSelect"] [data-baseweb="tag"] span {{ font-size: {t.CAPTION}px; }}
 """
 
 BLOCKS = f"""
@@ -61,16 +69,17 @@ BLOCKS = f"""
 {keyed("masthead")} > :has(> {keyed("hand")}) {{ margin-left: auto; }}
 {keyed("under")} p {{ max-width: none !important; }}
 {keyed("hand")} [data-testid="stMarkdownContainer"] p {{ font-size: {t.CAPTION}px; white-space: normal; }}
-{keyed("headline")} {{ gap: {t.HAIR}px; }}
+{keyed("headline")} {{ gap: {t.HAIR}px; margin-top: {t.SMALL}px; }}
 {keyed("headline")} [data-testid="stMarkdownContainer"]:not([data-testid="stCaptionContainer"] *) p {{
   font-size: {t.HEADLINE}px; line-height: 1.22; font-weight: {t.MEDIUM}; letter-spacing: -.01em; max-width: 60ch; }}
 {keyed("facts")} [data-testid="stColumn"] {{ border-top: 1px solid {t.INK}; padding-top: {t.SMALL}px; }}
 {keyed("facts")} p {{ line-height: 1.4 !important; }}
-{keyed("facts")} p strong {{ display: block; font: {t.MEDIUM} {t.HEADLINE}px/1.15 {t.MONO}; letter-spacing: -.03em; }}
+{keyed("facts")} p strong {{ display: block; font: {t.MEDIUM} {t.HEADLINE}px/1.15 {t.MONO}; letter-spacing: -.05em; }}
 {keyed("chain")} [data-testid="stColumn"] {{ border-top: 1px solid {t.INK}; padding-top: {t.SMALL}px; }}
 {keyed("chain")} [data-testid="stMarkdownContainer"] ul {{ list-style: none; padding: 0; margin: 0; }}
 {keyed("lanes")} {{ background: {t.PANEL}; }}
 {keyed("row")} {{ border-top: 1px solid {t.RULE}; padding: {t.SMALL}px 0 {t.HAIR}px; }}
+{keyed("row")} [data-testid="stColumn"]:first-child [data-testid="stMarkdownContainer"] {{ padding-bottom: {t.SMALL}px; }}
 .ui-key {{ display: flex; flex-wrap: wrap; gap: {t.HAIR}px {t.WIDE}px; font-size: {t.CAPTION}px; line-height: 1.35;
   color: {t.INK}; }}
 .ui-key b {{ font-weight: {t.MEDIUM}; }}

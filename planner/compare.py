@@ -174,6 +174,21 @@ def facts(sides: list[Side]) -> list[str]:
     return [stood(sides), short(sides), stopped(sides)]
 
 
+def numerals(sides: list[Side]) -> list[tuple[str, str]]:
+    """The first of what each of the three facts tells, as figures: one from every design, in their order."""
+    def told(found: list[Line], words: Callable[[Line], str], none: str) -> tuple[str, str]:
+        more = f", and {number(len(found) - 1)} more by as much" if found[1:] else ""
+        return (" / ".join(map(number, found[0].figures)), words(found[0]) + more) if found else ("0", none)
+
+    lines = [x for x in waited(sides)[1:] if any(x.figures)]
+    return [told(most({x: x.spread for x in things(sides) if x.what in ("blocked", WANTED)}),
+                 lambda x: f"unit-minutes {called(sides, x.of)} stood {x.what}",
+                 f"difference in the unit-minutes anything stood blocked or {WANTED}"),
+            told(most({x: x.spread for x in lines}) or most({x: max(x.figures) for x in lines}),
+                 lambda x: f"casualty-minutes waited short of {called(sides, x.of)}", "casualty-minutes waited"),
+            (" / ".join(number(side.reading.end) for side in sides), "the last minute each run is read to")]
+
+
 def stood(sides: list[Side]) -> str:
     for read, so, unit in ((sides, "{}", " unit-minutes"),
                            (still(sides), "units still {} in the last minute each run is read to", "")):

@@ -10,7 +10,7 @@ import pytest
 from planner import run, words
 from planner.account import Reading, read
 from planner.chain import Teller
-from planner.facts import assumptions, facts, growing, idle, lined, staffed, status
+from planner.facts import assumptions, facts, growing, headline, idle, lined, numerals, staffed, status
 from planner.tests.support import (EACH_TABLE, LOCKED, PINNED, PLAYED, arriving, by_hand, cut, drawn, facing,
                                    locked_at_once, overdrawn, played, reading, staff_limit, stretches, teller)
 from planner.tests.test_account import QUEUES
@@ -386,3 +386,55 @@ def test_no_sentence_of_any_case_gives_advice_a_verdict_or_an_outcome(case):
 def test_a_list_gives_the_first_names_of_more_than_twelve_and_how_many_more_there_are():
     assert words.listed(map(str, range(12))) == "0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11"
     assert words.listed(map(str, range(200))) == "0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 189 more"
+
+
+# ---- the head of the Read page
+
+
+@pytest.mark.usefixtures("staff_limit")
+def test_the_opening_case_in_one_sentence_and_four_numerals():
+    r, names = reading("01_110"), teller("01_110").names
+    assert headline(r, names) == (
+        "Surgical team stood free but wanted for 630 unit-minutes, for want of itu bay (630) and table (60).",
+        "Counted for every waiting casualty together, each free unit once.")
+    assert numerals(r, names) == [
+        ("3", "casualties played; the run ended at minute 1,440"),
+        ("1,290", "of 1,440 unit-minutes held: itu bay, the most held"),
+        ("1,320", "casualty-minutes waited, 1,320 of them short of itu bay"),
+        ("1", "nurse drawn at the most, of 1 present")]
+
+
+@pytest.mark.parametrize("case", PLAYED)
+def test_the_headline_is_the_largest_there_is_and_the_numerals_are_the_count_by_hand(case):
+    r, names, hand = reading(case), teller(case).names, by_hand(case)
+    sentence, whose = headline(r, names)
+    stood = {("blocked", q): row.states["blocked"] / names.scale[q] for q, row in r.rows.items()} | {
+        (words.WANTED, q): n / names.scale[q] for q, n in hand["wanted"].items()}
+    top = max(stood.values())
+    if top:
+        for (how, q), n in stood.items():
+            told = f"{names.of(q)} stood {how} for {names.minutes(q, round(n * names.scale[q]))}, for want of"
+            assert (told.lower() in sentence.lower()) == (n == top), (how, q)
+        assert bool(whose) == any(n == top for (how, _), n in stood.items() if how == words.WANTED)
+    played_, held, waited, *staff = numerals(r, names)
+    assert played_[0] == number(len(r.priority)) and number(r.end) in played_[1]
+    share = {q: hand["held"][q] / (r.have[q] * r.end) for q in r.have if r.have[q] and not names.staff(q)}
+    assert held[0] in {number(hand["held"][q]) for q, n in share.items() if n == max(share.values())}
+    assert waited[0] == number(sum(w.end - w.start for w in r.waits))
+    if waited[0] != "0":
+        assert f"{number(max(hand['waited'].values()))} of them short of" in waited[1]
+    assert not staff or staff[0][0] in {number(hand["peak"][q] / names.scale[q]) for q in r.have if names.staff(q)}
+    assert not never(" ".join([sentence, whose, *(line for _, line in numerals(r, names))]), r)
+
+
+def test_a_run_in_which_nothing_stood_so_and_one_that_locks_at_once_are_told_as_they_are():
+    assert headline(reading("r_alone"), teller("r_alone").names) == ("Nothing stood blocked or free but wanted.", "")
+    assert numerals(reading("r_alone"), teller("r_alone").names)[2] == ("0", "casualty-minutes waited")
+
+
+@pytest.mark.usefixtures("staff_limit")
+def test_waits_that_begin_in_the_last_minute_are_not_told_as_no_wait():
+    t = locked_at_once(1)
+    assert "from the run's last minute" in headline(t.reading, t.names)[0]
+    assert numerals(t.reading, t.names)[2] == ("0", "casualty-minutes waited; 2 casualties began to wait in the run's last minute")
+    assert "locked at minute 300" in numerals(t.reading, t.names)[0][1]
