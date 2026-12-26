@@ -24,7 +24,7 @@ Any check may instead be marked `Unknown — <what it would need to decide>`. An
 - NAMES: a pool, place, type, intervention or stage name written into engine code. Run `python3 scripts/gates.py .` if
   `ratchet.json` exists and report its lines.
 - MUTATE: break the new mechanism in a scratch copy of the whole kit
-  (`rsync -a --exclude /.git --exclude /scratch ./ scratch/m/`), change one rule the turn added in that copy, and run
+  (`rsync -a --exclude /.git --exclude /.venv --exclude /scratch ./ scratch/m/`), change one rule the turn added in that copy, and run
   the copy's own evaluator (`python3 scratch/m/scripts/evaluate.py`): its self-checks (E8) check the engine and data
   beside it. If no line fails, the turn's cases do not test the mechanism. Say exactly what you broke, and report it
   as R4 says:
