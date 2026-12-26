@@ -101,6 +101,8 @@ R4 (answers N04's U2). A mutation that no existing case or data file can tell ap
    and saying which two things would have to differ. It is never an F-line and never causes a revision round.
 R5. No code is added under `engine/` to answer a reviewer finding about what the cases fail to test. Checks on the
    engine live under `scripts/` and are run by the evaluator. The engine plays a case and writes its record.
+   A scratch copy of the repository never includes .venv, .git or another scratch folder.
+   A turn removes the scratch copies it made before it is recorded as BUILT.
 R6. A turn whose rule is `identical` may not end with more engine code lines than it began with, unless its report
    names the general capability the extra lines buy and the count. The reviewer checks this (SIZE).
 R7. `line_ceiling` stays at 1,300. The owner is not raising it.
