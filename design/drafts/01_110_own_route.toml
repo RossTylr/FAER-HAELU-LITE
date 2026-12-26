@@ -1,0 +1,206 @@
+# DRAFT, 26 December 2026 (turn E3). Not signed, and not a hand case: the proof that a facility which writes out the
+# standard route as its own is played as one that names none (ruling R36). The facility and the casualties are those of
+# cases/01_110.toml, word for word, and the route at the end of the file is data/route.toml's rows, word for word, each
+# under facility.route. The events must be those cases/01_110.pin.json pins. Every figure is a planning placeholder;
+# the source marks are the case's own.
+#
+#   python3 -m engine.case design/drafts/01_110_own_route.toml --save run.json
+name = "01_110, its route written out"
+
+# ---------------------------------------------------------------- the facility (owner's rulings, 15 Dec 2026)
+[facility]
+name = "1/1/0"                     # one table, one ITU bay, nothing else; surgical casualties only
+
+[[facility.module]]
+kind = "theatre"
+places = 1
+staff = { surgical_team = 1 }      # one indivisible unit
+turnaround_min = 30                # P
+
+[[facility.module]]
+kind = "critical_care"
+name = "itu bay"
+places = 1
+ventilators = 1
+staff = { nurse = 1, doctor = 1 }  # TO CONFIRM: nurse count; doctor taken as the second anaesthetist
+patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, doctor_cover = 4, doctor_packaging = 2 }   # P
+stands_in_for = ["ward"]
+turnaround_min = 30                # P
+
+[facility.policy]
+fit_to_move_min = 240              # P: settling time after the last operation
+send_on_when_fit = true            # no need is held here longer than it takes to be fit to move
+surgery_reserves_itu_bay = true    # TO CONFIRM: surgery does not start until the bay is reserved
+
+[[facility.platform]]
+name = "ambulance"
+count = 2
+round_trip_min = 180               # P
+places = { critical_care = 1, stretcher = 2 }
+
+# ---------------------------------------------------------------- the casualties (all draws fixed by hand)
+[[casualty]]
+id = "A"
+type = "D1 blast polytrauma"       # storyboard B; bands BT-03, BT-05a/b
+arrives_min = 0
+arrives_resuscitated = true        # no resuscitation at a 1/1/0
+priority = "T1"
+surgery_min = 150                  # M: 'Table min' BT-03
+ventilated_after_surgery = true    # P
+critical_care_need_min = 5760      # M: 'Stay critical care d' BT-03 = 4 d
+ward_need_min = 8640               # M: 'Stay ward d' BT-03 = 6 d
+return_to_theatre_due_min = 1440   # N: "24 to 48 h"; will not fall due here if sent on when fit
+packaging_min = 45                 # P
+handover_min = 15                  # P
+
+[[casualty]]
+id = "B"
+type = "D3 limb gunshot wound"     # storyboard D; band BT-01a
+arrives_min = 30
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 60                   # M: 'Table min' BT-01a
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 4320               # M: 'Stay ward d' BT-01a = 3 d; the ITU bay stands in
+packaging_min = 15                 # P
+handover_min = 15                  # P
+
+[[casualty]]
+id = "C"
+type = "D1 blast polytrauma"
+arrives_min = 60
+arrives_resuscitated = true
+priority = "T1"                    # arrives after B but outranks B in the queue for the table
+surgery_min = 150
+ventilated_after_surgery = false   # P: critical care, not ventilated
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15                 # P
+handover_min = 15                  # P
+
+# ---------------------------------------------------------------- the facility's own route: data/route.toml's rows
+
+[[facility.route.step]]
+name = "entry"
+start = ["casualty", "entry"]
+ask = "operate"
+
+[[facility.route.step]]
+name = "operate"
+hold = [["table", "working", 1], ["team", "working", 1], ["bay", "reserved", 1], ["vent", "reserved", "cover"]]
+timer = [{ after = ["casualty", "surgery"], then = "finished" }]
+
+[[facility.route.step]]
+name = "finished"
+ask = "admit"
+hold = [["table", "blocked", 1], ["team", "blocked", 1], ["vent", "working", "cover"]]
+
+[[facility.route.step]]
+name = "admit"
+hold = [
+  ["table", "turnaround", 1], ["team", "free", 0], ["bay", "working", 1],
+  ["nurse", "working", "cover"], ["doctor", "working", "cover"],
+]
+timer = [
+  { after = ["facility", "table_reset"], then = "table_ready" },
+  { after = ["facility", "settle"], then = "fit" },
+]
+
+[[facility.route.step]]
+name = "table_ready"
+hold = [["table", "free", 0]]
+
+[[facility.route.step]]
+name = "fit"
+ask = "package"
+hold = [["bay", "blocked", 1]]
+
+[[facility.route.step]]
+name = "package"
+hold = [["vehicle", "reserved", 1], ["bay", "working", 1], ["nurse", "working", "packing"], ["doctor", "working", "packing"]]
+timer = [{ after = ["casualty", "pack"], then = "handover" }]
+
+[[facility.route.step]]
+name = "handover"
+hold = [["nurse", "working", "cover"], ["doctor", "working", "cover"]]
+timer = [{ after = ["casualty", "handover"], then = "exit" }]
+
+[[facility.route.step]]
+name = "exit"
+leave = true
+hold = [
+  ["bay", "turnaround", 1], ["vehicle", "working", 1],
+  ["nurse", "free", 0], ["vent", "free", 0], ["doctor", "free", 0],
+]
+timer = [
+  { after = ["facility", "bay_reset"], then = "bay_ready" },
+  { after = ["facility", "trip"], then = "returned" },
+]
+
+[[facility.route.step]]
+name = "returned"
+hold = [["vehicle", "free", 0]]
+
+[[facility.route.step]]
+name = "bay_ready"
+hold = [["bay", "free", 0]]
+
+[[facility.route.level]]
+when = { vent = true }
+draw.cover = { nurse = ["facility", "nursing", 2], doctor = ["facility", "medical", 0], vent = 1 }
+draw.packing = { nurse = ["facility", "nursing", 2], doctor = ["facility", "medical", 1] }
+
+[[facility.route.level]]
+when = { vent = false, critical = true }
+draw.cover = { nurse = ["facility", "nursing", 1] }
+draw.packing = { nurse = [["facility", "nursing", 1], ["facility", "pack_points"]] }
+
+[[facility.route.level]]
+when = { vent = false, critical = false }
+draw.cover = { nurse = ["facility", "nursing", 0] }
+draw.packing = { nurse = [["facility", "nursing", 0], ["facility", "pack_points"]] }
+
+[[facility.route.bill]]
+request = "operate"
+units = { table = 1, team = 1, bay = 1, vent = "cover" }
+
+[[facility.route.bill]]
+request = "admit"
+setting = { admission = "coverage" }
+units = { nurse = "cover", doctor = "cover" }
+
+[[facility.route.bill]]
+request = "admit"
+setting = { admission = "packaging_margin" }
+units = { nurse = "packing", doctor = "packing" }
+
+[[facility.route.bill]]
+request = "package"
+units = { vehicle = 1, nurse = "packing", doctor = "packing" }
+less = { nurse = "cover", doctor = "cover" }
+
+[[facility.route.leave]]
+when = { critical = true }
+owed.critical = ["casualty", "critical"]
+owed.ward = ["casualty", "ward"]
+owed.repeat_after_care = ["casualty", "repeat"]
+owed.class = "critical_care"
+less.critical = ["facility", "settle"]
+less.repeat_after_care = ["facility", "settle"]
+
+[[facility.route.leave]]
+when = { critical = false }
+owed.critical = 0
+owed.ward = ["casualty", "ward"]
+owed.repeat_after_care = ["casualty", "repeat"]
+owed.class = "stretcher"
+less.ward = ["facility", "settle"]
+less.repeat_after_care = ["facility", "settle"]
+
+[[facility.route.late]]
+pool = "vehicle"
+holder = "@fleet"
+step = "closed"
+after = ["facility", "ready"]
+then = "available"

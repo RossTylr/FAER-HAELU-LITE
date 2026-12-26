@@ -1,18 +1,17 @@
 """Read a journal, verify its claims and integrate only the written intervals.
 
-The reader names no step. The route (data/route.toml) says which step each casualty starts at, which step it leaves at,
-which steps join a request once done and which a granted request starts, which timers each step starts, and which steps
-are written at minute 0, before anything else, for whoever holds a pool that opens late. Each casualty starts at the
-case's own arrival minute.
+The reader names no step. The route the plan carries says which step each casualty starts and leaves at, which steps
+join a request once done and which a granted request starts, each step's timers, and which steps are written at minute
+0, first of all, for whoever holds a pool that opens late. Each casualty starts at the case's own arrival minute.
 """
 # The rules held here are those every record must keep, whatever its route says (the owner's ruling R21). Nothing is
 # held twice and no pool that limits is overdrawn (change). A holding is given back only by whoever has it (change), and
 # not kept by anybody who has no step still to come (summed). Each line is served in its order (grant). Whatever falls
 # due is written on its minute (read_action, read_minute, summed). No request that could be met is left waiting, and
-# each barrier gives its true cause (read_minute). A pool that is measured never limits (ruling R18): it may be drawn
-# beyond what there is (change), no request waits for it and no barrier names it (join), and what it was short is
-# counted (stood, sums). What a step asks for, what it takes and what a casualty leaves with are read as the record
-# writes them: the pins and the hand cases hold those.
+# each barrier gives its true cause (read_minute). A casualty leaves once (read_action). A pool that is measured never
+# limits (ruling R18): it may be drawn beyond what there is (change), no request waits for it and no barrier names it
+# (join), and what it was short is counted (stood, sums). What a step asks for, what it takes and what a casualty leaves
+# with are read as the record writes them: the pins and the hand cases hold those.
 
 from __future__ import annotations
 from collections import Counter, defaultdict
@@ -20,17 +19,15 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from heapq import heapify, heappop, heappush
 from itertools import groupby, pairwise
-from pathlib import Path
-from .contract import Person, Plan, figure, label, read, require, resolve, digest, number, loads, schema, encode
+from .contract import Person, Plan, figure, label, require, resolve, digest, number, schema, encode
 
-ROUTE = Path(__file__).resolve().parent.parent / "data" / "route.toml"
 # what a resource may be doing; what is free nobody holds
 STATES = ("working", "reserved", "blocked", "turnaround", "off", "free")
 
 
 @dataclass(frozen=True)
 class Roles:
-    """The steps the reader must tell apart, by name, as data/route.toml gives them."""
+    """The steps the reader must tell apart, by name, as the route gives them."""
 
     first: str  # the step each casualty starts at, at the minute the case says it arrives
     last: str  # the step at which each casualty leaves; its record carries the leaving record
@@ -52,10 +49,9 @@ def timer(row: dict) -> tuple[str, str, str]:
     return label(after[0], "whose"), label(after[1], "which"), label(row.get("then"), "then")
 
 
-def roles(path: Path = ROUTE) -> Roles:
+def roles(raw: dict) -> Roles:
     """The roles of the route's steps: exactly one step has a start and exactly one has leave = true. A pool that opens
     late has two steps of its own: the one it is shut at, and the one its timer starts."""
-    raw = read(path)
     steps, opens = tables(raw.get("step"), "steps"), tables(raw.get("late", []), "late pools")
     first = [s for s in steps if "start" in s]
     last = [s for s in steps if s.get("leave") is True]
@@ -243,7 +239,7 @@ def observe(plan: Plan, events: list[dict], until: int) -> tuple[dict, dict]:
     """Read a record's events up to the cutoff against its plan, and sum only what they write: report and checkpoint."""
     number(until, "cutoff", 0)
     require(type(events) is list and all(type(e) is dict for e in events), "Expected event list")
-    route = roles()
+    route = roles(plan.route)
     jobs = {j.id: j for j in plan.people}
     due = [(j.entry, route.first, pid) for pid, j in jobs.items()]  # the case's own arrival minute, not a route figure
     heapify(due)
@@ -300,6 +296,7 @@ def read_action(r: Reading, e: dict, t: int) -> None:
             r.people[pid] = {"times": {}}
         r.people[pid]["times"][what] = t
         if what == route.last:
+            require("onward" not in r.people[pid], f"{pid} leaves twice")
             r.people[pid]["onward"] = e["onward"]
     change(r.holdings, pid, t, e["changes"])
     if what in route.asks:
@@ -315,7 +312,7 @@ def summed(r: Reading, until: int) -> tuple[dict, dict]:
     totals, measured, intervals = sums(r.holdings, dict(r.plan.capacities), until)
     for pid, line, a, b, current in r.queues.waits:
         person = r.people[pid]
-        person.setdefault("wait", {})[line.split("/")[0]] = b - a
+        person.setdefault("wait", Counter())[line.split("/")[0]] += b - a
         if current:
             person["open"] = line
     exited = sum(r.route.last in p["times"] for p in r.people.values())
@@ -339,7 +336,3 @@ def inspect(record: dict, pin: str) -> dict:
     report, state = observe(resolve(record["input"]), record["events"], record["until"])
     require(digest(state) == digest(record["state"]), "Checkpoint disagrees with written events")
     return report
-
-
-def open_record(path: Path, pin: str) -> dict:
-    return inspect(loads(path.read_bytes()), pin)

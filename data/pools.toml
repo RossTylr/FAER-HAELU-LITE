@@ -1,5 +1,5 @@
 # The pools a facility gives: for each, which field of which of its modules counts it, and at what scale. Read by
-# engine/contract.py, which builds the facility's capacities from these rows and names no pool. The route
+# engine/contract.py, which builds the facility's capacities from these rows and names no pool. A route
 # (data/route.toml) names these pools in its holdings, its bills and its pools that open late. The owner's
 # self-checks (scripts/selfcheck.py, which the evaluator runs as E8) take each casualty alone in its facility with the
 # field that counts one pool written as nought: least and ventilated must refuse it exactly when a request on the
@@ -9,7 +9,9 @@
 #           facility that gives two pools wrongly is given, the first in the order written.
 #   name    the pool, as the route names it.
 #   module  the module that gives the pool, by its kind as the facility file writes it, or "platform" for the
-#           facility's platform.
+#           facility's platform. A facility that lacks the module does not have the pool: its report has no such line,
+#           and a casualty who asks for some of it is refused by its name (see [[bill]] in data/route.toml). A module
+#           that is neither is refused: "Modules of data/pools.toml that data/facility.toml does not list: [...]".
 #   field   the field of that module that counts what it gives, as a path into the module: ["places"], or
 #           ["staff", "nurse"] for the nurses of the module's staff.
 #   counts  what the field counts, as a refusal names it: "tables needs an integer >= 1".
@@ -17,7 +19,8 @@
 #   scale   the units of the pool each one the field counts gives: a place, a surgical team, a ventilator or a
 #           vehicle is one unit; a nurse or a doctor, whose time is drawn in points, is 60 points.
 #   ventilated  optional, true or false (false if left out): whether a casualty ventilated after surgery needs the
-#           facility to give at least one unit of this pool. A facility that gives none is refused that casualty.
+#           facility to give at least one unit of this pool. A facility that gives none, or lacks the module that would
+#           give it, is refused that casualty.
 #   limits  optional, true or false (true if left out): whether a request waits until the units it asks for of this
 #           pool are free. A pool with limits = false is measured and never limits (the owner's ruling R18): its units
 #           are recorded as drawn, beyond what the facility has if it comes to that; no request waits for them; and the

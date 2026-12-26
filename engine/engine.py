@@ -21,7 +21,7 @@ class Prepared:
 
 
 def prepare(plan: Plan) -> Prepared:
-    chart = read_route()
+    chart = read_route(plan.route)
     tasks = {j.id: route(plan, j, chart) for j in plan.people}
     held = opening(plan, chart)
     clash = sorted(held.keys() & tasks.keys())
@@ -89,6 +89,10 @@ class _Clock:
 
     def dispatch(self) -> None:
         while True:
+            # what is due this minute, and what a grant has made due at once, comes before the next grant
+            while self.due and self.due[0][0] == self.now:
+                _, what, who = heappop(self.due)
+                self.apply(who, what, self.w.tasks[who].actions[what])
             possible = []
             for key, q in self.lines.items():
                 if q and all(self.bank.free[k] >= n for k, n in self.bills[key]):
@@ -111,9 +115,6 @@ class _Clock:
     def run(self, until: int) -> Segment:
         while self.due and self.due[0][0] <= until:
             self.now = self.due[0][0]
-            while self.due and self.due[0][0] == self.now:
-                _, what, who = heappop(self.due)
-                self.apply(who, what, self.w.tasks[who].actions[what])
             self.dispatch()
         waiting = sorted([at, what, p] for q in self.lines.values() for _, at, p, what in q)
         status = "pending" if self.due else "locked" if waiting else "drained"

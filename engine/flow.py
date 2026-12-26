@@ -1,16 +1,10 @@
-"""The only workflow in this release. A timed action releases or replaces named commitments.
-
-The steps, the step each patient starts at and the step it leaves at, the request each step joins when it is done,
-the timers each step starts, what each step takes and gives back, what each patient draws, looked up from its
-figures at the door, what each request asks for, what each patient leaves with still owed, looked up the same way,
-and the pools that open late and who holds each until then, are data (data/route.toml).
-"""
+"""The route a plan carries, read and worked out for each patient. A timed action releases or replaces named
+commitments. How each part of a route is written is in the head of data/route.toml."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
-from .contract import ROUTE, Plan, Person, figure, label, number, read, require, schema, stated
+from .contract import Plan, Person, figure, label, number, pool_rows, require, schema, stated
 
 Edit = tuple[str, str, int]
 
@@ -25,7 +19,7 @@ class Action:
 
 @dataclass(frozen=True)
 class Step:
-    """One step, as data/route.toml gives it."""
+    """One step, as the route gives it."""
 
     name: str
     ask: str
@@ -37,7 +31,7 @@ class Step:
 
 @dataclass(frozen=True)
 class Late:
-    """A pool that opens late, as data/route.toml gives it."""
+    """A pool that opens late, as the route gives it."""
 
     pool: str
     holder: str  # who holds every unit of the pool until it opens
@@ -47,7 +41,7 @@ class Late:
 
 @dataclass(frozen=True)
 class Level:
-    """One row of the lookup from a patient's figures at the door to what it draws, as data/route.toml gives it."""
+    """One row of the lookup from a patient's figures at the door to what it draws, as the route gives it."""
 
     requires: dict[str, bool]  # each figure of the patient, and whether it must be other than nought or false
     gives: dict[str, dict[str, object]]  # each draw by name: the units it gives of each pool, as written
@@ -55,8 +49,7 @@ class Level:
 
 @dataclass(frozen=True)
 class Leave:
-    """One row of the lookup from a patient's figures at the door to what it leaves with still owed, as
-    data/route.toml gives it."""
+    """One row of the lookup from a patient's figures at the door to what it leaves with still owed."""
 
     requires: dict[str, bool]  # as for a level
     owed: dict[str, object]  # each field of the leaving record: a word, or units as a draw writes them
@@ -65,7 +58,7 @@ class Leave:
 
 @dataclass(frozen=True)
 class Bill:
-    """What one request asks for, and under which settings, as data/route.toml gives it."""
+    """What one request asks for, and under which settings, as the route gives it."""
 
     request: str
     setting: dict[str, str]  # each setting of the facility the bill is for, and the value it must have
@@ -75,9 +68,8 @@ class Bill:
 
 @dataclass(frozen=True)
 class Chart:
-    """The route as data/route.toml gives it: its steps, the levels that say what each patient draws, the bills
-    that say what each request asks for, the leaves that say what each patient leaves with still owed, and the
-    pools that open late."""
+    """The route, read: its steps, the levels that say what each patient draws, the bills that say what each request
+    asks for, the leaves that say what each patient leaves with still owed, and the pools that open late."""
 
     steps: tuple[Step, ...]
     levels: tuple[Level, ...]
@@ -207,17 +199,14 @@ def read_bill(row: dict) -> Bill:
     return Bill(label(row["request"], "request"), chosen, units, less)
 
 
-def read_route(path: Path = ROUTE) -> Chart:
-    """Read the route. Requests and timers may start only the steps listed; each patient starts at exactly one
-    step and leaves at exactly one; holdings and bills may take their units only from draws that all the levels
-    give; every bill must be for a request one of the steps asks; every leave must give the same fields; a pool
-    opens late in one row at most, and no two such rows have the same holder."""
-    raw = read(path)
+def read_route(raw: dict) -> Chart:
+    """Read the route a plan carries. A timer or a request starts each step but the first, and none leads back to a step
+    already taken; each patient starts at exactly one step and leaves at exactly one; units come from draws that all the
+    levels give, of pools data/pools.toml lists; every bill is for a request one of the steps asks; every leave gives
+    the same fields; a pool opens late in one row at most, and no two such rows have the same holder."""
     schema(raw, "step level bill leave", "route", "late")
-    require(isinstance(raw["step"], list) and len(raw["step"]) > 0, "Expected a list of steps")
-    require(isinstance(raw["level"], list) and len(raw["level"]) > 0, "Expected a list of levels")
-    require(isinstance(raw["bill"], list) and len(raw["bill"]) > 0, "Expected a list of bills")
-    require(isinstance(raw["leave"], list) and len(raw["leave"]) > 0, "Expected a list of leaves")
+    for part in ("step", "level", "bill", "leave"):
+        require(isinstance(raw[part], list) and len(raw[part]) > 0, f"Expected a list of {part}s")
     require(isinstance(raw.get("late", []), list), "Expected a list of late pools")
     steps = tuple(read_step(row) for row in raw["step"])
     levels = tuple(read_level(row) for row in raw["level"])
@@ -229,18 +218,25 @@ def read_route(path: Path = ROUTE) -> Chart:
     require(len({row.holder for row in late}) == len(late), "Two late pools have the same holder")
     require(len({row.pool for row in late}) == len(late), "A pool opens late in two rows")
     names, asked = {s.name for s in steps}, {s.ask for s in steps if s.ask}
-    starts = asked | {then for s in steps for _, _, then in s.timers}
-    stray = {b.request for b in billed} - asked
-    written = [n for s in steps for _, _, n in s.hold]
-    written += [n for b in billed for n in [*b.units.values(), *b.less.values()]]
-    wanted = {n for n in written if isinstance(n, str)}
+    starts = {s.name: {s.ask, *(then for _, _, then in s.timers)} - {""} for s in steps}  # by step: those it starts
+    begun, stray = {s.name for s in steps if s.start}.union(*starts.values()), {b.request for b in billed} - asked
+    written = [(p, n) for s in steps for p, _, n in s.hold]
+    written += [pair for b in billed for part in (b.units, b.less) for pair in part.items()]
+    wanted = {n for _, n in written if isinstance(n, str)}
     given, fields = levels[0].gives.keys(), leaves[0].owed.keys()
+    pools = {p for p, _ in written} | {p for row in levels for draw in row.gives.values() for p in draw}
+    unlisted = {*pools, *(row.pool for row in late)} - {row["name"] for row in pool_rows()[0]}
     require(len(names) == len(steps), "Duplicate step")
-    require(starts <= names, f"No such step: {sorted(starts - names)}")
+    require(begun <= names, f"No such step: {sorted(begun - names)}")
     require(not stray, f"Bills for requests no step asks: {sorted(stray)}")
     require(all(row.gives.keys() == given for row in levels), "All levels must give the same draws")
     require(wanted <= given, f"Holdings or bills name draws no level gives: {sorted(wanted - given)}")
     require(all(row.owed.keys() == fields for row in leaves), "All leaves must give the same fields")
+    require(not unlisted, f"Pools data/pools.toml does not list: {sorted(unlisted)}")
+    require(names <= begun, f"No timer and no request starts these steps: {sorted(names - begun)}")
+    for _ in steps:  # each time, take away the steps that start none of those left: what stays never comes to an end
+        starts = {name: then for name, then in starts.items() if then & starts.keys()}
+    require(not starts, f"The route never ends from these steps on: {sorted(starts)}")
     return Chart(steps, levels, billed, leaves, late)
 
 
@@ -265,15 +261,12 @@ def lookup(j: Person, options: tuple[Level, ...] | tuple[Leave, ...], what: str)
     return found[0]
 
 
-def drawn(world: Plan, j: Person, levels: tuple[Level, ...]) -> dict[str, dict[str, int]]:
-    """What this patient draws: what the one level whose figures it has gives, in units of each pool."""
-    level = lookup(j, levels, "levels")
-    return {k: {p: units(world, j, x) for p, x in v.items()} for k, v in level.gives.items()}
-
-
-def amount(draws: dict[str, dict[str, int]], pool: str, value: int | str) -> int:
-    """Units of a pool as a holding or a bill writes them, worked out from what the patient draws."""
-    return draws[value].get(pool, 0) if isinstance(value, str) else value
+def amount(world: Plan, j: Person, level: Level, pool: str, value: int | str) -> int:
+    """Units of a pool as a holding or a bill writes them, worked out for this patient, whose level gives its draws.
+    Unless they are written as nought the facility must have the pool, which is looked at before any figure is."""
+    written = level.gives[value].get(pool, 0) if isinstance(value, str) else value
+    require(written == 0 or pool in dict(world.capacities), f"{j.id} asks for {pool}, which the facility does not have")
+    return units(world, j, written)
 
 
 def route(world: Plan, j: Person, chart: Chart) -> Route:
@@ -282,10 +275,10 @@ def route(world: Plan, j: Person, chart: Chart) -> Route:
     each request asks for, and its leaves what the patient goes on with still owed, carried by the step it leaves
     at. Holdings of nought units are left out, and a pool the patient takes at no step is not given back. The
     patient starts at the step that has a start, when that figure runs out, counted from minute 0."""
-    draws = drawn(world, j, chart.levels)
-    billed = bills(world, draws, chart)
+    level = lookup(j, chart.levels, "levels")
+    billed = bills(world, j, level, chart)
     owed = leaving(world, j, chart.leaves)
-    holds = {s.name: tuple((p, c, amount(draws, p, n)) for p, c, n in s.hold) for s in chart.steps}
+    holds = {s.name: tuple((p, c, amount(world, j, level, p, n)) for p, c, n in s.hold) for s in chart.steps}
     taken = {p for edits in holds.values() for p, c, n in edits if c != "free" and n}
     actions = {
         s.name: Action(
@@ -322,21 +315,18 @@ def settled(world: Plan, setting: dict[str, str]) -> bool:
     return all(own[k] == v for k, v in setting.items())
 
 
-def bills(world: Plan, draws: dict[str, dict[str, int]], chart: Chart) -> dict[str, tuple[tuple[str, int], ...]]:
+def bills(world: Plan, j: Person, level: Level, chart: Chart) -> dict[str, tuple[tuple[str, int], ...]]:
     """What each request asks for: the one bill for it that the plan's settings choose, in the units the
     patient's draws give, less those it takes off. Pools that come to nought units are left out. Each pool that
-    a bill names is the role it asks for, and the plan must give a pool of that role."""
-    pools = dict(world.capacities)
+    a bill names is the role it asks for."""
     found = {}
     for request in dict.fromkeys(s.ask for s in chart.steps if s.ask):
         chosen = [b for b in chart.bills if b.request == request and settled(world, b.setting)]
-        require(len(chosen) > 0, "Request with no bill")
-        require(len(chosen) == 1, f"More than one bill for {request}")
+        require(len(chosen) == 1, f"{len(chosen)} bills for {request} under these settings; it needs exactly one")
         bill = chosen[0]
-        missing = sorted(bill.units.keys() - pools.keys())
-        require(not missing, f"The bill for {request} names no such pool: {missing}")
-        worked = {p: amount(draws, p, x) - amount(draws, p, bill.less.get(p, 0)) for p, x in bill.units.items()}
-        found[request] = tuple(sorted((p, n) for p, n in worked.items() if n))
+        worked = {p: amount(world, j, level, p, x) - amount(world, j, level, p, bill.less.get(p, 0))
+                  for p, x in bill.units.items()}
+        found[request] = tuple(sorted((p, n) for p, n in worked.items() if n > 0))
     return found
 
 
@@ -353,4 +343,4 @@ def owing(world: Plan, j: Person, value: object, less: object) -> object:
         return value
     if isinstance(value, list) and isinstance(value[0], str) and stated(world, j, *value[:2]) is None:
         return None
-    return units(world, j, value) - units(world, j, less)
+    return number(units(world, j, value) - units(world, j, less), f"{j.id} care still owed", 0)

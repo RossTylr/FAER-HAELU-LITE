@@ -8,8 +8,7 @@ back and checked by the engine's own reader, exactly as a saved run is.
 from __future__ import annotations
 import argparse
 from pathlib import Path
-import tomllib
-from .contract import digest, encode, require, resolve
+from .contract import digest, encode, read, require, resolve, routed
 from .engine import execute, prepare
 from .readback import inspect
 
@@ -24,16 +23,13 @@ def fill(into: object, given: object) -> None:
             fill(row, given)
     elif isinstance(into, dict) and isinstance(given, dict):
         for key, value in given.items():
-            if key in into:
-                fill(into[key], value)
-            else:
-                into[key] = value
+            fill(into.setdefault(key, value), value)
 
 
 def world(path: Path) -> dict:
-    case = tomllib.loads(path.read_text(encoding="utf-8"))
+    case = read(path)
     raw = {k: case[k] for k in ("name", "facility", "casualty") if k in case}
-    fill(raw, tomllib.loads(ASSUMPTIONS.read_text(encoding="utf-8")))
+    fill(raw, read(ASSUMPTIONS))
     return raw
 
 
@@ -43,7 +39,7 @@ def play(raw: dict) -> dict:
     events = execute(plan, FAR).events
     until = events[-1]["t"] if events else 0
     part = execute(plan, until)
-    record = dict(schema="haelu-lite/1", input=raw, until=until, events=part.events, state=part.state)
+    record = dict(schema="haelu-lite/1", input=routed(raw), until=until, events=part.events, state=part.state)
     inspect(record, digest(record))
     return record
 

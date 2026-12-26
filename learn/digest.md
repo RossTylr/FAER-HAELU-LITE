@@ -3,6 +3,107 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## E3
+
+Round 2, fresh skeptic, after the one revision: **VERDICT: REVISE**. F1 to F3 of round 1 are closed. Two findings, and they
+stand: the loop has no second revision. Neither changes a figure of any run that was played before.
+- (stands) F1: GENERAL — `engine/flow.py:264` (`amount`), `:202` (`read_route`) — a route whose draw reads a figure that nobody
+  gives is no longer refused, if no holding and no bill takes that pool by that draw; HEAD refused it by name. — In case 01
+  with `vent = ["facility", "nursng", 2]` added to `draw.packing` in each level, HEAD says "No such figure: facility nursng";
+  this tree plays the unchanged case's events, and does so with `data/route.toml` itself changed. The same for an item that
+  does not exist, `["facility", "nursing", 3]`: 13 of 5,000 random routes.
+- (stands) F2: GENERAL — `engine/flow.py:267`, against the head of `data/route.toml` ("A pool that comes to nought units, or to
+  less, is not asked for") — the facility must have the pool before the units are worked out, so a casualty who comes to
+  nought of it is refused as asking for it. — The theatre alone, with a bill of `bay = 1` less 1, or with a bay drawn by
+  `["casualty", "critical"]`, which is 0 for A: "A asks for bay, which the facility does not have". With the 1/1/0's modules
+  both play and no bay is held. Both routes are contrived; the reviewer found no natural one.
+- U1: ORDER — older than this turn, met only by a facility's own route: when two steps of one casualty fall due in one minute
+  and write the same pool, the step names' place in the alphabet decides the result. In a route for the theatre alone,
+  `wiped` renamed `cleaned` turns the table's blocked 60 and turnaround 60 into blocked 120 and turnaround 0.
+- U2: CLOSED — older than this turn: a casualty who has left can still join a request and be granted a table; only leaving
+  twice is refused.
+- U3: MUTATE — For the owner: seven of the turn's rules broken at once fail no line: `plan.route` read from
+  `data/route.toml`, the send-on rule off, the refusals of unlisted pools, unstarted steps and endless routes taken out, a
+  fall written as a request, "leaves twice" taken out. A pinned case would have to carry a route that gives other events than
+  `data/route.toml`; another have no critical care and a casualty who needs only the ward; and `scripts/refusals.toml` have a
+  row for each refusal.
+- U4: older than this turn: SCALING.md says that hand case 01 has expected rows for casualty A only; it has them for A, B and
+  C.
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. F1 to F3 went back to the builder, with S1 to S7 from checkers run beside it.
+- (fixed) F1: GENERAL — `engine/flow.py:324` (`bills`), `:264` (`amount`) — a bill that names a pool no table gives was no
+  longer refused when its units are a draw; HEAD refused it by name. — The 1/1/0 with the standard route written out and
+  `vent = "cover"` spelt `vnet` in the bill for operate played to drained 1440, and A, who is ventilated, asked for no
+  ventilator; `nusre` in admit's bill played too, with no nurse asked for. Worked out from 3,900 random changes to the
+  standard route on both engines. Now every pool a route names must be one `data/pools.toml` lists.
+- (fixed) F2: GENERAL — `engine/contract.py:256` — a facility with the platform alone, written as TOML writes no modules, was
+  refused: "facility: missing ['module']". Closed in the words: `data/facility.toml` says that a facility that holds none
+  writes `module = []`, because `scripts/journal.py` and `scripts/selfcheck.py` read the field.
+- (fixed) F3: TRIAGE — `data/facility.toml:84`, `engine/contract.py:276` against `:295` — both comments said that a facility
+  giving no level of care sends every casualty on. It still refuses a ventilated casualty, one with no need at all, and one
+  whose route asks for a place it lacks. The comments now say so.
+- (fixed) S1: F1, and wider: a pool misspelt only in a hold or a draw was lost in the same way. With "ventilator" for "vent",
+  two ventilated casualties were in the bays at once on one ventilator.
+- (fixed) S2: this turn's own — a facility that sends every casualty on still refused one due back in theatre, "local return
+  unsupported".
+- (fixed) S3: this turn's own — without critical care the policy's `ward_nurse_points` was not looked at: "lots" played.
+- (fixed) S4: older, met only by a facility's own route: a timer of nought minutes from a granted step was played and then
+  refused, and could let a T3 go before a T1 (E2's U1 is closed with it); a casualty who asks for one thing twice had only its
+  last wait on its own line of the report; a draw that falls was asked for as minus so many units; a step that nothing starts
+  was not refused.
+- (fixed) S5: the head of `data/facility.toml` said that nobody settles in a facility that gives no care, whatever its route:
+  what is done there is what the route says.
+- (fixed) S6: older, met only by a facility's own route: a route by which each casualty leaves twice was played as sound. With
+  ask = "package" at operate too, to call the ambulance early, A left at 60, on the table, and again at 450, and three
+  casualties cost six trips. The reader now holds that a casualty leaves once: "A leaves twice". A run cut short before the
+  second leaving still reads.
+- (fixed) S7: older: a request with no bill for the facility's settings was refused without naming the request, and as if the
+  route had none.
+- U1: MUTATE — For the owner: with `sent` set to False in `read_casualties` (`engine/contract.py`) every line passes and the
+  theatre alone is refused, "A no supported post-op place". A pinned case would have to have no critical care place and a
+  route of its own.
+- U2: MUTATE — For the owner: a facility's own route left out of account, and the refusal of a casualty whose route asks for
+  a pool the facility lacks taken out, each fail no line. That draft would have to be pinned, and `scripts/refusals.toml`
+  have a row whose facility lacks a kind.
+- U3: MUTATE — For the owner: the refusal of a route that comes round to itself taken out, and a key that follows the order
+  of the route's rows, each fail no line. Such a route would have to be held to its words, and one case with its route's rows
+  the other way round to the same key.
+- U4: For the owner: `scripts/selfcheck.py` changes `data/route.toml` in a copy, which a facility with a route of its own does
+  not read, so `restore` and `arrivals` fail on both drafts, and `refusals` too on the theatre alone.
+- U5: TRIAGE — not settled: whether a facility's route may take settling off the care a casualty is owed where nobody
+  settled. For the owner to say.
+- U6: GENERAL — not settled: whether "comes to nought" is as written or as worked out. At the theatre alone a bay held by a
+  figure that is nought, or a bill of 1 less 1, is refused.
+- U7: LOCK — older: a leaving step that nothing starts played to "drained" with nobody leaving. Closed with S4.
+- From the checkers, the reviewer and the builder, small and not mended:
+  - a casualty with two requests open at once is counted once for each in the report's patient-minutes, and one of the two
+    is explained;
+  - refused in words that do not say what is wrong: a late row for a pool of nought units, a step both a timer and a request
+    start, a step named "barrier", a start other than arrival ("Missing or mistimed event"), a step that names one pool
+    twice ("Invalid pool edit"); and refused without a name: a holding never given back (its pool), a step that takes a pool
+    its bill does not ask for (the casualty), a timer on a figure a casualty lacks (the casualty), a broken file in
+    `data/routes/` (the file);
+  - a third `[[need]]` row, or a need's figure renamed, stops in a bare Python word: this turn does not close debt HC-1 in
+    `engine/contract.py`;
+  - the report keeps one minute for each step, so a casualty who takes one step twice shows the later minute only; the record
+    has both;
+  - a facility without a stand-in whose `[[need]]` kind is misspelt in the table sends everybody on in silence;
+  - a facility that gives one level of care and not the casualty's refuses the casualty, as `scripts/refusals.toml` requires;
+    HC-12's last rung reads "package and send on";
+  - an own route without a `[[late]]` row does not read the platform's `ready_min`; `surgery_reserves_itu_bay` must be
+    stated by a facility with no bay;
+  - the app plays a laydown that carries its own route and says nothing of the route (the any-laydown page's work);
+  - a record or a state saved before this turn no longer opens, as after E2: a plan's key covers its rules;
+  - `AGENTS.md`'s debt line on N03 still names `data/route.toml`, where the reader now takes the plan's route.
+- Found clean by the checkers: five facilities without a kind of place, worked out by hand first; 15,750 single casualties
+  and 2,081 streams on every set of kinds, against rules written down first; 3,150 random facilities and routes, and 9,509
+  random changes to routes, against two simulators written apart from the engine; every playable case with the standard route
+  written out, turned, and by name; 3,540 changes to a saved record's route; 4,528 changes to the pool and facility tables;
+  every changed sentence of the tables, driven.
+- New names, listed for the owner to sign: `route` in `[facility]`, a name or a table, with `step`, `level`, `bill`,
+  `leave` and `late` under it; the folder `data/routes/`; `plan.route`. No data table has a new field: `count` now says the
+  most modules of a kind.
+
 ## E2
 
 Round 2, fresh skeptic, after the one revision: **VERDICT: REVISE**. F1 and F2 of round 1 are closed. Two findings, and they

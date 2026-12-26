@@ -18,10 +18,10 @@ it is built.
 
 | Part | State |
 |---|---|
-| The engine (`engine/`, 1,181 lines of Python, standard library only) | Plays one facility of one theatre, one critical care module and one platform pool. Counts within those can be changed by data alone. Every queue is ordered by clinical priority, then by time of asking. Nurses and doctors are measured: what is drawn of them is recorded, beyond those present if it comes to that, and nobody waits for them. Lean staff no longer lock a run, and the app says how far short of staff it was |
+| The engine (`engine/`, 1,181 lines of Python, standard library only) | Plays one facility: one platform pool, and at most one theatre and one critical care module, neither compulsory. A casualty whose route asks for what the facility does not have is refused by name. A facility may carry its own route, written in its file or named from `data/routes/`; with none it is played by `data/route.toml`. Which modules it has, how many places and staff, and its route are changed by data alone. Every queue is ordered by clinical priority, then by time of asking. Nurses and doctors are measured: what is drawn of them is recorded, beyond those present if it comes to that, and nobody waits for them. Lean staff no longer lock a run, and the app says how far short of staff it was |
 | The planner app (`planner/`, Streamlit) | Four screens: read a run; design a facility by counts; write or draw a casualty stream; compare two or three designs against the same casualties |
 | The checks (`scripts/`, `tests/`) | 317 evaluator lines pass, none fail, 8 wait for cases I have not yet written. 41 inputs are pinned event by event |
-| Not yet built | A facility with a ward, with resuscitation in front, or with no table; patient types; many runs; a second node |
+| Not yet built | A facility with a ward, or with resuscitation in front; a page of the app for a facility without a theatre or critical care, or with its own route; patient types; many runs; a second node |
 
 ## Run it
 
@@ -47,9 +47,9 @@ python3 -m pytest planner/tests -q   # the app's tests
 
 1. **A case** (`cases/*.toml`) holds a facility, a policy and a list of casualties with every draw fixed. A hand case
    also holds the rows I expect, written before any code.
-2. **The engine** (`engine/`) reads the case and the tables in `data/` (the route a casualty follows, the pools a
-   facility gives, the fields a facility file may carry) and writes a record: a list of events, each with its minute,
-   its casualty and what it took or released. The engine's code is meant to name no pool, place or step, those being data; `contract.py` still carries some such names, which is a known debt.
+2. **The engine** (`engine/`) reads the case and the tables in `data/` (the route a casualty follows where the
+   facility carries none of its own, the pools a facility gives, the fields a facility file may carry) and writes a
+   record: a list of events, each with its minute, its casualty and what it took or released. The engine's code is meant to name no pool, place or step, those being data; `contract.py` still carries some such names, which is a known debt.
 3. **The reader** (`engine/readback.py`, `scripts/journal.py`) turns the record into rows: resource, units, from, to,
    state. Nothing a planner sees comes from inside the engine.
 4. **The app** (`planner/`) runs the engine in-process, draws the rows as lanes, sums them into an account in
@@ -68,7 +68,7 @@ python3 -m pytest planner/tests -q   # the app's tests
 | Path | What it is |
 |---|---|
 | `engine/` | The engine. Standard library only |
-| `data/` | What the engine reads besides the case: `facility.toml`, `pools.toml`, `route.toml`, `assumptions.toml` |
+| `data/` | What the engine reads besides the case: `facility.toml`, `pools.toml`, `route.toml`, `assumptions.toml`, and the routes a facility may name, in `routes/` (none is kept there yet) |
 | `cases/` | The inputs, and for most of them a pin of the record they must give (see below) |
 | `planner/` | The planner app and its tests |
 | `viewer/` | An older, smaller viewer of one run record. Kept because the kit's tests drive it |

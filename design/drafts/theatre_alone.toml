@@ -1,0 +1,173 @@
+# DRAFT, 26 December 2026 (turn E3). Not signed, and not a hand case: the proof that a facility may lack a kind of place
+# and carry its own route (ruling R36). Every figure below is a planning placeholder with no source.
+#
+# A table, a surgical team and one ambulance, with no critical care and no ward. HC-12's last rung is all it has to give
+# after surgery: each casualty is operated on, then packaged on the table and sent on with all of its care still owed.
+# The route, at the end of the file, is short because of it: no step asks for a bay, and nobody settles here.
+#
+#   python3 -m engine.case design/drafts/theatre_alone.toml --save run.json
+#
+# The timeline, worked out by hand from the figures below before the file was played:
+#   A  arrives   0, on the table   0 to  90; packaged and handed over 90 to 120; leaves 120
+#   B  arrives  10 and waits for the table: A has it, and then C, who arrives after B, goes first as a T1.
+#      On the table 345 to 405. The ambulance is away with C until 435, so the table and the team stand BLOCKED with B
+#      from 405 to 435; packaged and handed over 435 to 465; leaves 465
+#   C  arrives  30, on the table 150 to 270; packaged and handed over 270 to 315; leaves 315
+#   D  arrives 360 and waits for the table that B holds, blocked for 30 minutes of it. On the table 495 to 540. The
+#      ambulance is away with B until 585: blocked from 540 to 585; packaged and handed over 585 to 615; leaves 615
+#   the table turns round for 30 minutes after each leaves, the ambulance is back 120 minutes after, and the run ends
+#   when it is back from D's trip, at 735
+#   the table        working 450, blocked  75, turnaround 120, free  90
+#   the team         working 450, blocked  75, free 210
+#   the ambulance    reserved 135, working 480, free 120
+#   waits            B 335 and 30, C 120, D 135 and 45: 665 patient-minutes
+name = "theatre alone"
+
+[facility]
+name = "a table and an ambulance"
+
+[[facility.module]]
+kind = "theatre"
+places = 1
+staff = { surgical_team = 1 }
+turnaround_min = 30
+
+[facility.policy]                  # every facility states these, whatever it holds
+fit_to_move_min = 240              # nobody settles here, so no step of the route below reads it
+send_on_when_fit = true
+surgery_reserves_itu_bay = true    # there is no bay to reserve, and no step reserves one
+
+[[facility.platform]]
+name = "ambulance"
+count = 1
+round_trip_min = 120
+places = { critical_care = 1, stretcher = 2 }
+
+[[casualty]]
+id = "A"
+type = "limb wound"
+arrives_min = 0
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 90
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 4320
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "B"
+type = "limb wound"
+arrives_min = 10
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 60
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 4320
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "C"
+type = "blast wound"
+arrives_min = 30
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 120
+ventilated_after_surgery = false
+critical_care_need_min = 5760
+ward_need_min = 8640
+return_to_theatre_due_min = 1440
+packaging_min = 30
+handover_min = 15
+
+[[casualty]]
+id = "D"
+type = "limb wound"
+arrives_min = 360
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 45
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 2880
+packaging_min = 15
+handover_min = 15
+
+# ---- the facility's own route, written as data/route.toml writes the standard one
+
+[[facility.route.step]]
+name = "entry"
+start = ["casualty", "entry"]
+ask = "operate"
+
+[[facility.route.step]]
+name = "operate"
+hold = [["table", "working", 1], ["team", "working", 1]]
+timer = [{ after = ["casualty", "surgery"], then = "finished" }]
+
+[[facility.route.step]]
+name = "finished"
+ask = "package"
+hold = [["table", "blocked", 1], ["team", "blocked", 1]]
+
+[[facility.route.step]]
+name = "package"
+hold = [["vehicle", "reserved", 1], ["table", "working", 1], ["team", "working", 1]]
+timer = [{ after = ["casualty", "pack"], then = "handover" }]
+
+[[facility.route.step]]
+name = "handover"
+timer = [{ after = ["casualty", "handover"], then = "exit" }]
+
+[[facility.route.step]]
+name = "exit"
+leave = true
+hold = [["table", "turnaround", 1], ["team", "free", 0], ["vehicle", "working", 1]]
+timer = [
+  { after = ["facility", "table_reset"], then = "table_ready" },
+  { after = ["facility", "trip"], then = "returned" },
+]
+
+[[facility.route.step]]
+name = "table_ready"
+hold = [["table", "free", 0]]
+
+[[facility.route.step]]
+name = "returned"
+hold = [["vehicle", "free", 0]]
+
+[[facility.route.level]]           # one level for every casualty: nobody draws anything by its state
+when = {}
+draw = {}
+
+[[facility.route.bill]]
+request = "operate"
+units = { table = 1, team = 1 }
+
+[[facility.route.bill]]
+request = "package"
+units = { vehicle = 1 }
+
+[[facility.route.leave]]           # nothing is taken off: no care has been given here
+when = { critical = true }
+owed.critical = ["casualty", "critical"]
+owed.ward = ["casualty", "ward"]
+owed.repeat_after_care = ["casualty", "repeat"]
+owed.class = "critical_care"
+
+[[facility.route.leave]]
+when = { critical = false }
+owed.critical = 0
+owed.ward = ["casualty", "ward"]
+owed.repeat_after_care = ["casualty", "repeat"]
+owed.class = "stretcher"
+
+[[facility.route.late]]
+pool = "vehicle"
+holder = "@fleet"
+step = "closed"
+after = ["facility", "ready"]
+then = "available"

@@ -5,7 +5,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
-from .contract import digest, encode, loads, read, require, resolve
+from .contract import digest, encode, loads, read, require, resolve, routed
 from .readback import inspect, observe
 
 
@@ -94,10 +94,10 @@ def starting(a: argparse.Namespace) -> tuple[dict, list, dict]:
     if a.action == "resume":
         prior = loads(a.path.read_bytes())
         inspect(prior, a.pin)
-        return prior["input"], prior["events"], dict(state=prior["state"], pin=digest(prior["state"]))
+        return routed(prior["input"]), prior["events"], dict(state=prior["state"], pin=digest(prior["state"]))
     if a.action == "restore":
         return read(a.plan), [], dict(state=loads(a.path.read_bytes()), pin=a.pin)
-    return read(a.path), [], {}
+    return routed(read(a.path)), [], {}
 
 
 def keep(a: argparse.Namespace, value: dict, state: dict) -> None:
