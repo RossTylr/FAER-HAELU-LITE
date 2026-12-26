@@ -95,10 +95,9 @@ CASUALTY = Known({
 WANTED = "free but wanted"
 TOGETHER = "counted for every waiting casualty together, each free unit once"  # said beside any figure of it (R28)
 
-SYNTHETIC = ("This shows how {} spent their time against one list of casualties, written or drawn before the run. "
-             "Every figure on this page is synthetic model output. It says nothing about what happens to patients and is "
-             "not a forecast. When a facility is overwhelmed the model shows blocking and waiting. It does not model "
-             "what would then be done.")
+# the one line under the masthead of every page
+SYNTHETIC = ("Every figure is synthetic model output, not a forecast, and says nothing about what happens to patients. When "
+             "a facility is overwhelmed the model shows blocking and waiting. It does not model what would then be done.")
 FLOW = "Waits are flow in a model: they are not a clinical result and are measured against no time standard."
 
 

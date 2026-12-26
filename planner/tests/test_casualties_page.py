@@ -1,6 +1,7 @@
 """The Casualties page, driven as a planner drives it: copied, changed in the grid, drawn, saved, opened, and read."""
 
 import json
+import re
 
 import pytest
 from streamlit.testing.v1 import AppTest
@@ -710,4 +711,6 @@ def test_the_page_opened_at_its_own_address_before_the_app_has_run_is_the_app_s_
 
 def test_no_sentence_of_the_page_gives_advice_or_an_outcome():
     at = ask(app("casualties"), seed=7, per_day=12, days=2)
-    assert not NEVER.search(text(grid(at, deleted_rows=[0])))
+    said_ = text(grid(at, deleted_rows=[0])).replace("\\", "")
+    said_ = re.sub(r"\*\*Capacity exceeded from minute [\d,]+\*\*", "", said_)  # which the masthead says, by ruling R26
+    assert not NEVER.search(said_)

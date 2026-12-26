@@ -37,6 +37,17 @@ def status(reading: Reading, teller: Teller) -> tuple[str, list[str]]:
     return f"{how} {gone} left, and nobody was waiting at the end.", [judged(reading)]
 
 
+def brief(reading: Reading) -> str:
+    """How the run ended, in a few words, for the line at the head of every page."""
+    at, waiting = number(reading.end), len(reading.intervals[-1].asks)
+    if reading.status == "locked":
+        return f"Locked at minute {at}, {number(waiting)} waiting"
+    if reading.status == "pending":
+        return f"Read to minute {at}, still going"
+    return f"Run complete at minute {at}" if reading.exceeded is None else (
+        f"Capacity exceeded from minute {number(reading.exceeded)}")
+
+
 def judged(reading: Reading) -> str:
     """What tells whether capacity was exceeded, by ruling R26; or that the list is too short to judge it by."""
     (half, before), (last, then), few = *reading.queue, len(reading.priority) < JUDGED

@@ -22,10 +22,11 @@ from planner.account import STATES, Reading, runs, shares
 from planner.chain import Stretch, held_up, those
 from planner.facts import growing, lined
 from planner.stream import PRIORITIES
+from planner.ui import tokens
 from planner.words import WANTED, Names, count, number, request, still
 
-INK, MUTED, RULE, PAPER = "#153438", "#476266", "#d4dedb", "#ffffff"
-FONT = dict(family="system-ui, -apple-system, 'Segoe UI', sans-serif", size=12, color=INK)
+INK, MUTED, RULE, PAPER = tokens.INK, tokens.MUTED, tokens.RULE, tokens.PANEL
+FONT = dict(family=tokens.SANS, size=tokens.CAPTION, color=INK)
 LABEL = "Synthetic model output, not a forecast"
 GIVEN = "Synthetic input to a model, not a forecast"  # for what the planner asks for, which no model has yet played
 ROW = 29  # pixels to a row
@@ -43,23 +44,17 @@ class Look:
     """How one state is drawn: the ground, the pattern on it (Plotly's name for the shape), and the ink of both."""
 
     fill: str
-    shape: str
     ink: str
+    shape: str
     size: int = 6  # pixels from one mark of the pattern to the next
     weight: float = 0.3  # how much of the ground the marks cover
 
 
-LOOKS = {
-    "working": Look("#0b5f5a", "", "#0b5f5a"),
-    "blocked": Look("#e58a69", "/", "#7a2a10", 8, 0.45),
-    "reserved": Look("#e6e8f6", "-", "#4a4f9a", 8, 0.13),
-    "turnaround": Look("#f1e3bd", "|", "#8a6a1c", 6, 0.25),
-    "off": Look("#dfe4e6", "x", "#5c6b72", 8, 0.2),
-    "free": Look(PAPER, "", RULE),
-    "wanted": Look(PAPER, ".", "#973519", 6, 0.25),
-}
+PATTERNS = {"working": ("",), "blocked": ("/", 8, 0.45), "reserved": ("-", 8, 0.13), "turnaround": ("|", 6, 0.25),
+            "off": ("x", 8, 0.2), "free": ("",), "wanted": (".", 6, 0.25)}  # each with its size and weight, if not the usual
+LOOKS = {state: Look(*tokens.STATES[state], *how) for state, how in PATTERNS.items()}
 # Who waits stands over the lanes, on the ground of free: a wait as an outline, and how many waited as a plain solid.
-OVER = {"waiting": dict(line=dict(color=INK, width=1.3)), "queue": dict(color="#7d8f92", pattern=dict(shape=""))}
+OVER = {"waiting": dict(line=dict(color=INK, width=1.3)), "queue": dict(color=tokens.QUEUE, pattern=dict(shape=""))}
 
 
 @dataclass(frozen=True)
@@ -200,11 +195,11 @@ def framed(fig: go.Figure, over: tuple[int, int], left: int, rows: float, places
         barmode="overlay", bargap=0, height=int(ROW * rows) + top + 60,
         margin=dict(l=left, r=22, t=top, b=60),
         font=FONT, plot_bgcolor=PAPER, paper_bgcolor=PAPER, showlegend=False, hovermode="closest", dragmode=False,
-        title=dict(text="<br>".join(map(escape, head)), font=dict(size=11, color=MUTED), x=0, xref="container",
+        title=dict(text="<br>".join(map(escape, head)), font=dict(size=tokens.CAPTION, color=MUTED), x=0, xref="container",
                    y=1, yref="container", yanchor="top", pad=dict(t=18, l=8)),  # Plotly sets lines a line high
-        uniformtext=dict(minsize=11, mode="hide"),  # one size for all: a label with no room for it is left to the hover
+        uniformtext=dict(minsize=tokens.CAPTION, mode="hide"),  # one size for all: a label with no room for it is left to the hover
         hoverlabel=dict(bgcolor=PAPER, font=FONT, align="left"),
-        xaxis=dict(title=dict(text="minutes from the start of the run", font=dict(size=11, color=MUTED)),
+        xaxis=dict(title=dict(text="minutes from the start of the run", font=dict(size=tokens.CAPTION, color=MUTED)),
                    range=[over[0] - long / 250, over[1] + long / 250], tick0=0, dtick=cut(long, MARKS, HOURS),
                    tickformat=",d", gridcolor=RULE, zeroline=False),
         yaxis=dict(tickvals=list(places), ticktext=list(places.values()), range=[rows, 0], showgrid=False,
@@ -235,7 +230,7 @@ def bars(state: str, rows: list[tuple], shared: bool = False) -> go.Bar:
         customdata=[[*r[3], r[4]] for r in rows], width=[r[6] for r in rows] if shared else rows[0][6],
         text=[r[5] for r in rows], textposition="inside", textangle=0, insidetextanchor="middle",
         hovertemplate="%{customdata[5]}<extra></extra>", cliponaxis=True,
-        textfont=letters | dict(size=12) | (dict(shadow=PLATE) if look.shape else {}),
+        textfont=letters | dict(size=tokens.CAPTION) | (dict(shadow=PLATE) if look.shape else {}),
         marker=dict(color=look.fill, line=dict(color=look.ink, width=0 if shared else 1), pattern=dict(
             shape=look.shape, bgcolor=look.fill, fgcolor=look.ink, size=look.size, solidity=look.weight)),
         # a click fades every block and label it is not on, unless each is told to stay as it is
@@ -295,7 +290,7 @@ class Rows:
             if w.end == w.start and w.who in self.spots:
                 fig.add_annotation(text=f"still waiting,<br>from minute {number(w.start)}", x=reading.end,
                                    y=self.spots[w.who], xanchor="right" if 2 * reading.end > axis else "left",
-                                   showarrow=False, font=dict(size=10), bgcolor=PAPER)
+                                   showarrow=False, font=dict(size=tokens.CAPTION), bgcolor=PAPER)
 
     def waiting(self) -> None:
         """A row to each casualty, with its waits in the minutes viewed."""
@@ -379,10 +374,10 @@ def filled(fig: go.Figure, laid: list[Rows]) -> None:
             fig.add_trace(bars(state, rows, bool(laid[0].view.step)))
 
 
-def headed(fig: go.Figure, y: float, head: str, size: int = 12, back: int = 0) -> None:
+def headed(fig: go.Figure, y: float, head: str, size: int = tokens.CAPTION, back: int = 0) -> None:
     """A heading over some rows, begun a number of pixels back from where minute 0 is. No line shows through it."""
     fig.add_annotation(text=f"<b>{head}</b>", x=0, xref="paper", xshift=-back, y=y, showarrow=False, xanchor="left",
-                       bgcolor=PAPER, font=dict(size=size, color="#006c67"))
+                       bgcolor=PAPER, font=dict(size=size, color=tokens.SEA))
 
 
 def lanes(reading: Reading, names: Names, title: str, shown: Stretch | None = None,
@@ -410,7 +405,7 @@ def beside(sides: list[tuple[str, str, Reading, Names]], things: list[str], titl
     for (name, stop, reading, names), view in zip(sides, views):
         head = wrap(". ".join(filter(None, [f"{name}: {stop}", lined(reading)])), 40)  # as short as in framed()
         for n, line in enumerate(head):
-            headed(fig, at + 0.5 + 0.7 * n, escape(line), 14, left - 8)
+            headed(fig, at + 0.5 + 0.7 * n, escape(line), tokens.BODY, left - 8)
         top = at + 0.2 + 0.7 * len(head)
         one = Rows(fig, reading, names, [r for r in things if reading.have[r]], view, end, top)
         upright(fig, reading.exceeded, top + 0.1, one.end - 0.2, "exceeded", "dash")
@@ -468,7 +463,7 @@ def arrivals(rows: list[dict], level: Callable[[dict], str], shapes: dict[str, s
     fig = go.Figure([go.Scatter(
         mode="markers", name=name, x=[f[0] for f in marks], y=[f[1] for f in marks], customdata=[f[2] for f in marks],
         hovertemplate="%{customdata}<extra></extra>", cliponaxis=False, marker=dict(
-            symbol=shapes[name], size=11, color="rgba(11, 95, 90, 0.45)", line=dict(color=INK, width=1.2)))
+            symbol=shapes[name], size=11, color=tokens.ARRIVAL, line=dict(color=INK, width=1.2)))
         for name, marks in found.items()])
     return framed(fig, (0, max(end, 60)), 28, 1.4 * len(place), {y: p for p, y in place.items()}, title, GIVEN)
 
@@ -479,16 +474,36 @@ def described(reading: Reading, names: Names) -> str:
             f"{names.all(lanes_of(reading, names))}, from minute 0 to {number(reading.end)}.")
 
 
-def swatch(state: str) -> str:
-    """One state of the key as an image tag, drawn from the same look as its trace."""
+def called(state: str) -> str:
+    """What a state is called on a page."""
+    return WANTED if state == "wanted" else state
+
+
+def marks(state: str) -> str:
+    """One tile of a state's ground and pattern, in SVG."""
     look, half, full = LOOKS[state], LOOKS[state].size / 2, LOOKS[state].size
-    marks = {"/": f"M-{half} {half}L{half} -{half}M0 {full}L{full} 0M{half} {full + half}L{full + half} {half}",
+    lines = {"/": f"M-{half} {half}L{half} -{half}M0 {full}L{full} 0M{half} {full + half}L{full + half} {half}",
              "|": f"M{half} 0V{full}", "-": f"M0 {half}H{full}", "x": f"M0 0L{full} {full}M{full} 0L0 {full}",
              ".": f"M{half} {half}h.01"}
-    ink = f'<path d="{marks[look.shape]}" stroke="{look.ink}" stroke-width="{2 if look.shape in "/." else 1.2}" ' \
-          'stroke-linecap="round"/>' if look.shape else ""
-    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="30" height="16"><defs><pattern id="p" width="{0}" '
-           'height="{0}" patternUnits="userSpaceOnUse"><rect width="{0}" height="{0}" fill="{1}"/>{2}</pattern></defs>'
-           '<rect x=".5" y=".5" width="29" height="15" fill="url(#p)" stroke="{3}"/></svg>').format(
-               full, look.fill, ink, look.ink)
-    return f'<img alt="" width="30" height="16" src="data:image/svg+xml;base64,{b64encode(svg.encode()).decode()}">'
+    return f'<rect width="{full}" height="{full}" fill="{look.fill}"/>' + (
+        f'<path d="{lines[look.shape]}" stroke="{look.ink}" stroke-width="{2 if look.shape in "/." else 1.2}" '
+        'stroke-linecap="round"/>' if look.shape else "")
+
+
+def drawn(width: int, height: int, inside: str) -> str:
+    """A small picture as the address of an image."""
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">{inside}</svg>'
+    return f"data:image/svg+xml;base64,{b64encode(svg.encode()).decode()}"
+
+
+def tile(state: str) -> str:
+    """The address of one tile of a state, which laid over and over fills a bar as the state fills its trace."""
+    return drawn(LOOKS[state].size, LOOKS[state].size, marks(state))
+
+
+def swatch(state: str) -> str:
+    """One state of the key as an image tag, drawn from the same look as its trace."""
+    size = LOOKS[state].size
+    return '<img alt="" width="30" height="16" src="' + drawn(30, 16, (
+        f'<defs><pattern id="p" width="{size}" height="{size}" patternUnits="userSpaceOnUse">{marks(state)}</pattern>'
+        f'</defs><rect x=".5" y=".5" width="29" height="15" fill="url(#p)" stroke="{LOOKS[state].ink}"/>')) + '">'

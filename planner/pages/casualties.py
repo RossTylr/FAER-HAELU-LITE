@@ -15,6 +15,7 @@ from planner import charts, design, roster, store, stream, words
 from planner.catalogue import read, typed
 from planner.design import Casualties
 from planner.pages import shared
+from planner.ui import blocks as ui
 from planner.words import count, number, plain
 
 BASE = "casualties/base"  # the grid's key, and what it was last begun from
@@ -86,7 +87,7 @@ def grid() -> None:
     st.data_editor(framed(base, fields, figures if one.own else ()), key=key, hide_index=True, placeholder="",
                    column_config={f: column(f, one.own) for f in fields}, alt="The list of casualties",
                    num_rows="fixed" if one.own else "dynamic", disabled=one.own or [roster.LEVEL], on_change=listed)
-    st.caption("The engine plays casualties who arrive resuscitated, and no resuscitation; a row added here is given as "
+    ui.note("The engine plays casualties who arrive resuscitated, and no resuscitation; a row added here is given as "
                "one who does. A type's name is a label on a row of durations and needs, and carries no clinical meaning "
                "here. A blank cell is left out of the list, and the engine says what a row still needs.")
 
@@ -97,10 +98,9 @@ def arriving(one: Casualties) -> None:
     cared, bare = roster.cared(there, catalogue), len(one.casualty) - len(there)
     known = dict(zip((words.LEVELS[need["kind"]] for need in catalogue.forms["need"]), SHAPES)) | {roster.NONE: NONE}
     marks = {name: known.get(name, UNKNOWN) for name in sorted(cared, key=lambda name: [*known, name].index(name))}
-    st.plotly_chart(charts.arrivals(one.casualty, lambda row: roster.level(row, catalogue) or roster.UNSAID,
-                                    {name: shape for name, (shape, _) in marks.items()}, f"casualties {one.name}"),
-                    theme=None, key="casualties/strip", config=dict(displayModeBar=False),
-                    alt=f"When each of {count(len(there), 'casualty')} arrives, by priority")
+    ui.lanes(charts.arrivals(one.casualty, lambda row: roster.level(row, catalogue) or roster.UNSAID,
+                             {name: shape for name, (shape, _) in marks.items()}, f"casualties {one.name}"),
+             "casualties/strip", f"When each of {count(len(there), 'casualty')} arrives, by priority", bar=False)
     said = ["Nobody is in this list."] if not one.casualty else []
     if there:
         said.append(f"{count(len(there), 'casualty')} drawn, a mark to each; its shape is the level of care it needs after "
@@ -108,7 +108,7 @@ def arriving(one: Casualties) -> None:
                                             for name, (_, sign) in marks.items()) + ".")
     if bare:
         said.append(f"{count(bare, 'casualty')} not drawn, with no minute or no priority written yet.")
-    st.caption(plain(" ".join(said)) + " Priority says who goes first; level of care says which kind of place. Neither "
+    ui.note(plain(" ".join(said)) + " Priority says who goes first; level of care says which kind of place. Neither "
                "is worked out from the other.")
 
 
@@ -118,12 +118,12 @@ def arriving(one: Casualties) -> None:
 def compared(one: Casualties) -> None:
     """What was asked for beside the list as it is."""
     if one.asked:
-        st.subheader("Asked for, and drawn")
+        ui.section("Asked for, and drawn")
         now = "in the list as it is now" if one.changed else "drawn"
         cared = {name: len(who) for name, who in roster.cared(one.casualty, store.catalogue()).items()}
-        shared.table({name: {"asked for": asked, now: there} for name, asked, there in stream.against(
+        ui.ledger({name: {"asked for": asked, now: there} for name, asked, there in stream.against(
             one.asked, one.casualty, cared)}, "What was asked for beside what was drawn")
-        st.caption("There may be more casualties or fewer than were asked for, because each arrival is drawn after the "
+        ui.note("There may be more casualties or fewer than were asked for, because each arrival is drawn after the "
                    "one before until the days are over; and the shares of a short list may lie far from those asked "
                    "for." + (" The list was changed by hand after it was drawn." if one.changed else ""))
 
@@ -139,7 +139,7 @@ def kinds(one: Casualties, given: list[dict], key: str, filled: dict) -> None:
 
     frame = framed(shown, [*shown[0]] if shown else ["weight"], ("weight",))
     frame.index = range(1, len(frame) + 1)
-    st.markdown(plain(f"In each figure write {stream.WAYS}. " + (
+    ui.body(plain(f"In each figure write {stream.WAYS}. " + (
         "The kinds are those this list was drawn from, which a change made to it by hand does not touch." if one.asked
         else "The kinds are those of the list in hand, but for a casualty with no type yet; if they change, this grid is "
              "begun again from them.")))
@@ -154,8 +154,8 @@ def drawing(one: Casualties) -> None:
     """The form a new list is drawn from. It begins from what the list in hand was drawn from, or, if it was not drawn,
     from its own kinds and mix as they are now. What is filled in is kept with that list for the session, whatever is
     done to its rows: Streamlit forgets a box when its page is left."""
-    st.subheader("Draw a list")
-    st.markdown("The same figures and the same seed draw the same list. Priority and kind are drawn apart: a T2 may "
+    ui.section("Draw a list")
+    ui.body("The same figures and the same seed draw the same list. Priority and kind are drawn apart: a T2 may "
                 "need critical care, and a T1 ward care.")
     begin, (since, filled) = one.asked or stream.begun(one.casualty), store.hand().forms[one.name]
     key = f"casualties/draw/{one.name}/{since}"  # another for a list put in hand afresh by its name
@@ -177,13 +177,13 @@ def drawing(one: Casualties) -> None:
 
 
 def page() -> None:
-    st.title("Casualties")
-    st.markdown("Set out who arrives, when, and what each needs. The list is written or drawn by the planner: it is an "
+    ui.title("Casualties")
+    ui.body("Set out who arrives, when, and what each needs. The list is written or drawn by the planner: it is an "
                 "input to a run, and not a forecast.")
-    boxes, head = st.columns(3, border=True), st.container()
-    st.subheader("When they arrive")
+    boxes, head = st.columns(3), st.container()
+    ui.section("When they arrive")
     strip = st.container()
-    st.subheader("The list")
+    ui.section("The list")
     grid()
     one = store.casualties()  # as the grid has just left it: everything else on the page is drawn from this
     shared.shelf(boxes, "casualties", listed)
@@ -195,4 +195,4 @@ def page() -> None:
     drawing(one)
 
 
-page()
+shared.framed("Casualties", page)

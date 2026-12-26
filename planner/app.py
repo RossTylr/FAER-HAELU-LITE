@@ -16,7 +16,7 @@ st.set_page_config(page_title="HAELU-lite planner", layout="wide")
 page = st.navigation([st.Page("pages/read.py", title="Read", default=True),
                       st.Page("pages/laydown.py", title="Laydown"),
                       st.Page("pages/casualties.py", title="Casualties"),
-                      st.Page("pages/compare.py", title="Compare")], position="top")
+                      st.Page("pages/compare.py", title="Compare")], position="hidden")  # each page draws the menu in its masthead
 asked = st.session_state.get("asked for")
 st.session_state["asked for"] = ""
 if asked:  # a page opened at its own address before this file had run sent the reader here: go on to it

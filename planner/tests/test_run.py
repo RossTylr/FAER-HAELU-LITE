@@ -33,8 +33,8 @@ def test_one_module_imports_the_engine_and_the_pages_and_the_store_alone_import_
     pages = {name for name in by if name.startswith("pages/")}
     assert {name for name, found in by.items() if "engine" in found} == {"run.py"}
     assert {name for name, found in by.items() if "plotly" in found} == {"charts.py"}
-    assert {name for name, found in by.items() if "streamlit" in found} == {"app.py", "store.py"} | pages
-    assert {name for name, found in by.items() if "pandas" in found} <= pages
+    assert {name for name, found in by.items() if "streamlit" in found} == {"app.py", "store.py", "ui/blocks.py"} | pages
+    assert {name for name, found in by.items() if "pandas" in found} <= {"ui/blocks.py"} | pages
 
 
 def test_nothing_is_imported_from_the_rest_of_the_repository():

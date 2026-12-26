@@ -1,56 +1,49 @@
 """What the pages share: widgets and layout. What they show comes from the modules beside this folder."""
 
 from collections.abc import Callable
-from html import escape
 
-import pandas as pd
 import streamlit as st
 
-from planner import account, charts, facts, messages, run, store, words
+from planner import account, facts, messages, run, store, words
 from planner.chain import Teller
 from planner.design import Casualties, Laydown
 from planner.store import Kept
-from planner.words import number, plain
+from planner.ui import blocks as ui
+from planner.words import plain
 
 REFUSED = ":material/error:"  # beside what the engine or the app refuses, on every page
 
 
-def bullets(lines: list[str]) -> str:
-    return "\n".join(f"- {plain(line)}" for line in lines)
+PAGES = {"Read": "pages/read.py", "Laydown": "pages/laydown.py", "Casualties": "pages/casualties.py",
+         "Compare": "pages/compare.py"}
+
+
+def framed(here: str, page: Callable[[], None]) -> None:
+    """A page under the masthead. What is in hand is said there last, when the page has taken in what was written on it."""
+    ui.begin()
+    in_hand = ui.masthead(PAGES, here, words.SYNTHETIC)
+    page()
+    in_hand(in_brief())
 
 
 def told(teller: Teller, name: str = "") -> None:
     """How a run ended, by its name if it is one of several: a lock in red, capacity exceeded as a warning, any other in
     blue. The words say which, and not the colour alone."""
     head, lines = facts.status(teller.reading, teller)
-    box = st.error if teller.reading.status == "locked" else st.info if teller.reading.exceeded is None else st.warning
-    box(f"**{plain(f'{name}. {head}' if name else head)}**\n\n{bullets(lines)}")
+    kind = "locked" if teller.reading.status == "locked" else "status" if teller.reading.exceeded is None else "warning"
+    ui.notice(kind, f"**{plain(f'{name}. {head}' if name else head)}**\n\n{ui.bullets(lines)}")
 
 
 def labelled(*said: str) -> None:
     """Beside the figures of a run whose capacity was exceeded, that it was, and from which minute (ruling R26)."""
     for line in filter(None, said):
-        st.caption(f"**{plain(line)}**")
-
-
-def table(rows: dict[str, dict], alt: str) -> None:
-    """A ruled table, a row to each name: figures to the right with their thousands marked, a nought printed but greyed.
-    It is as wide as its figures, and in a window with less room than that it scrolls sideways under its names."""
-    frame = pd.DataFrame.from_dict({plain(name): row for name, row in rows.items()}, orient="index")
-    figures = list(frame.select_dtypes("number"))
-    st.table(frame.style.format(number, subset=figures).map(lambda n: "" if n else "color: #66797d", subset=figures),
-             border="horizontal", width=1000, alt=alt)  # a number of pixels, or the names do not stay as it scrolls
+        ui.note(f"**{plain(line)}**")
 
 
 def key_to_states(stood: set[str], none: str = "none in this run") -> None:
-    """Every state, always, with those that nothing shown stood in said to be so."""
+    """Every state, always, with what it means, and with those that nothing shown stood in said to be so."""
     means = words.STATES | {"wanted": words.wanted(store.catalogue().staff[1])}
-    items = "".join(f'<span>{charts.swatch(s)} <b>{words.WANTED if s == "wanted" else s}</b>: {escape(means[s])}'
-                    f'{"" if s in stood else f" <i>({none})</i>"}</span>'
-                    for s in [*account.STATES, "wanted"])
-    st.html("<style>.states{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;line-height:1.35}"
-            ".states img{display:inline;vertical-align:-3px;margin-right:4px}</style>"
-            f'<div class="states">{items}</div>')
+    ui.key({s: f": {means[s]}{'' if s in stood else f' ({none})'}" for s in [*account.STATES, "wanted"]})
 
 
 def called(one: Kept) -> str:
@@ -94,9 +87,9 @@ def declined(where: str) -> None:
     """What the store said when it last declined something here, with the engine's own words if it gave them."""
     sentence, words = st.session_state.get("declined", {}).pop(where, ("", ""))
     if sentence:
-        st.warning(plain(sentence), icon=REFUSED)
+        ui.notice("warning", plain(sentence), icon=REFUSED)
     if words:
-        st.caption(f"The engine's own words: {plain(words)}")
+        ui.note(f"The engine's own words: {plain(words)}")
 
 
 # ---- the three boxes that a laydown and a list both have. Their keys begin with the name of the page, and now gives
@@ -111,7 +104,7 @@ def shelf(columns: list, page: str, now: Callable[[], Kept]) -> None:
             try:
                 box(page, now)
             except store.Declined as said:
-                st.warning(plain(said))
+                ui.notice("warning", plain(said))
             declined(f"{page}/{act}")
 
 
@@ -128,7 +121,7 @@ def begun(page: str, now: Callable[[], Kept]) -> None:
     one, box = now(), f"{page}/copy"
     what = store.WHAT[type(one)]
     in_hand(st, f"{what.capitalize()} in hand", f"{page}/in hand", now)
-    st.caption((f"A hand case's own {what}: the owner's specification, shown and not changed here. **Copy it to "
+    ui.note((f"A hand case's own {what}: the owner's specification, shown and not changed here. **Copy it to "
                 "change it.**" if one.own else plain(source(one)))
                + " It is in hand until this page is closed or loaded again; save it to keep it.")
 
@@ -144,13 +137,13 @@ def kept(page: str, now: Callable[[], Kept]) -> None:
     """Whether the one in hand is kept in a file, what stands there if it is not, and saving it. A tick to write over is
     for what the file held when it was given: if the file comes to hold anything else, it is asked for again."""
     one = now()
-    st.markdown("**Save**")
+    ui.head("Save")
     if one.own:
-        st.caption("It stands in cases/, where this app writes nothing. A copy can be saved.")
+        ui.note("It stands in cases/, where this app writes nothing. A copy can be saved.")
         return
     there = store.kept(one)
     file = f"{there.path.parent.name}/{there.path.name}"
-    st.caption(plain({"this": f"Saved: {file} holds it as it is now.",
+    ui.note(plain({"this": f"Saved: {file} holds it as it is now.",
                       "nothing": f"Not saved. It would be kept in {file}.",
                       "folder": f"Not saved, and it cannot be under this name: {file} is a folder, and no file can be "
                                 "written in its place. A copy under another name can be saved."}.get(
@@ -174,7 +167,7 @@ def kept(page: str, now: Callable[[], Kept]) -> None:
 
 def opened(page: str, now: Callable[[], Kept]) -> None:
     """The files of the folder that keeps what this page is of, and putting one in hand."""
-    st.markdown("**Open**")
+    ui.head("Open")
     sort, box = type(now()), f"{page}/file"
     folder = store.place(sort)
     file = st.selectbox(f"A {store.WHAT[sort]} saved in {folder.name}/", store.files(folder), index=None, key=box,
@@ -183,7 +176,7 @@ def opened(page: str, now: Callable[[], Kept]) -> None:
         one = store.opened(file, sort)
         over = f"{page}/lose/{one.name}"
         if loss := store.lost(one):
-            st.warning(plain(loss))
+            ui.notice("warning", plain(loss))
             st.checkbox("Throw away what is in hand under that name", key=over)
 
         def take() -> None:
@@ -207,6 +200,17 @@ def played(one: Laydown | None = None) -> tuple[dict, dict | None, messages.Told
         return raw, None, messages.explain(str(said), raw, store.catalogue())
 
 
+def in_brief() -> str:
+    """The laydown and the list in hand, and how the run of the one against the other stands, in one line."""
+    laydown, people = store.laydown(), store.casualties()
+    raw, _, refusal = played()
+    try:
+        stands = "Not played: see Read" if refusal else facts.brief(store.teller(raw).reading)
+    except account.Unbalanced:
+        stands = "The account of the run does not add up"
+    return f"{plain(called(laydown))} against {plain(people.name)} · **{plain(stands)}**"
+
+
 def own_words(told: messages.Told) -> str:
     """The engine's own words for a refusal; or, for one this app makes before it asks the engine, why it does."""
     return f"The engine's own words: {plain(told.words)}." if told.words else (
@@ -215,14 +219,14 @@ def own_words(told: messages.Told) -> str:
 
 def refused(told: messages.Told) -> None:
     """A refusal at the head of a page: what it means to a planner, and the engine's own words under it."""
-    st.warning(f"**This laydown is not played against these casualties, so there is no run to read.** "
+    ui.notice("warning", f"**This laydown is not played against these casualties, so there is no run to read.** "
                f"{plain(told.sentence) or 'The engine refused this, in these words:'}", icon=REFUSED)
     own = f"{own_words(told)} It" if told.sentence else "The engine"
     if not told.sentence:
         st.code(told.words, language=None)
     who = f" Whether casualty {plain(told.casualty)} can be played depends on both the laydown and the casualties." \
         if told.casualty else ""
-    st.caption(f"{own} names one thing at a time, so there may be another behind this one.{who}")
+    ui.note(f"{own} names one thing at a time, so there may be another behind this one.{who}")
 
 
 def answered(pair: str) -> messages.Told | None:
@@ -230,7 +234,7 @@ def answered(pair: str) -> messages.Told | None:
     not, why."""
     _, record, told = played()
     if record:
-        st.info(plain(f"The engine plays {pair}. Read shows the run."))
+        ui.notice("status", plain(f"The engine plays {pair}. Read shows the run."))
     else:
         refused(told)
     return told

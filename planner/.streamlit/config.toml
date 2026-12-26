@@ -1,5 +1,5 @@
-# Read by Streamlit when planner/app.py is the script it runs. One light theme, in the wireframes' palette, so that the
-# patterns and the ink of the charts are read on the ground they were chosen for.
+# Read by Streamlit when planner/app.py is the script it runs, whatever folder it is started from; it overrides a
+# config.toml of the folder. One light theme. What it shares with planner/ui/tokens.py is held to it by a test.
 
 [theme]
 base = "light"
@@ -9,19 +9,49 @@ secondaryBackgroundColor = "#ffffff"
 textColor = "#153438"
 borderColor = "#d4dedb"
 showWidgetBorder = true
-font = "system-ui, -apple-system, 'Segoe UI', sans-serif"
-headingFont = "Georgia, serif"
-headingFontWeights = 400
-headingFontSizes = ["2.1rem", "1.6rem", "1.45rem"]
-codeFont = "ui-monospace, Menlo, Consolas, monospace"
+font = "'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif"
+codeFont = "'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace"
+baseFontSize = 14
+headingFontWeights = 600
+headingFontSizes = ["20px", "16px", "16px"]
 baseRadius = "2px"
-paddingTop = "1rem"
-blueBackgroundColor = "#e0ede8"     # the run's status, stated and not praised
+buttonRadius = "2px"
+paddingTop = "0px"
+paddingBottom = "40px"
+blueBackgroundColor = "#f4f5ef"     # every notice is on the ground of the page, between rules: its words say which it is
 blueTextColor = "#153438"
-redBackgroundColor = "#fbeee8"      # a lock, or an account that does not add up
-redTextColor = "#5d200d"
-yellowBackgroundColor = "#ffffff"   # a case the engine does not play
+redBackgroundColor = "#f4f5ef"      # a lock, or an account that does not add up
+redTextColor = "#973519"
+yellowBackgroundColor = "#f4f5ef"
 yellowTextColor = "#153438"
+
+[[theme.fontFaces]]
+family = "IBM Plex Sans"
+url = "app/static/fonts/ibm-plex-sans-latin-400-normal.woff2"
+weight = "400"
+
+[[theme.fontFaces]]
+family = "IBM Plex Sans"
+url = "app/static/fonts/ibm-plex-sans-latin-500-normal.woff2"
+weight = "500"
+
+[[theme.fontFaces]]
+family = "IBM Plex Sans"
+url = "app/static/fonts/ibm-plex-sans-latin-600-normal.woff2"
+weight = "600"
+
+[[theme.fontFaces]]
+family = "IBM Plex Mono"
+url = "app/static/fonts/ibm-plex-mono-latin-400-normal.woff2"
+weight = "400"
+
+[[theme.fontFaces]]
+family = "IBM Plex Mono"
+url = "app/static/fonts/ibm-plex-mono-latin-500-normal.woff2"
+weight = "500"
+
+[server]
+enableStaticServing = true   # the fonts, from planner/static/ and from nowhere else
 
 [browser]
 gatherUsageStats = false     # a planner's facility and casualties are nobody else's business
