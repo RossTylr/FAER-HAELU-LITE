@@ -349,3 +349,13 @@ the ward with surge places (R25) once its hand case is signed, then the app's an
 then the owner's own facilities. T06, T07, T12 to T16, N06 and N07 are parked or replaced and stay at the end of
 `turns.toml` only because the kit's tests name them.
 
+### The ward (owner, 26 December 2026), with R25
+
+R37. Both groups use a ward. A casualty needing only ward care goes straight to the ward after surgery. A casualty
+   needing critical care goes to the bay and steps down to the ward before leaving the facility.
+R38. A ward bed is reserved before surgery starts, as a bay is (R10): surgery does not start until the place the
+   casualty goes to afterwards is reserved, whichever place that is. The reservation stands (R16).
+R39. A critical-care casualty is fit to step down after a set time in the bay, which the planner writes for the
+   facility, as "fit to move" is written. A casualty fit to step down with no ward bed or surge place free stays in
+   the bay, which is recorded as blocked (R25).
+
