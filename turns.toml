@@ -313,6 +313,31 @@ title = "Planner app: the pages follow staff that are measured"
 mechanism = "Ruling R31 and what turn E1's report found in the app. The surgical team is listed and drawn with places and things on Laydown, Read and Compare, never under Staff; no page says staff never held a casualty back while showing a casualty short of the team. A chain never calls a measured pool free and unusable: nobody waits for staff now. The admission setting, which no longer changes who waits, is no longer offered on Laydown or listed as a difference on Compare; a saved design that carries it still opens. Choosing another file and pressing Save before the page redraws never loses unsaved work without saying so (planner/pages/shared.py:159). At least one worked example the app opens with shows capacity exceeded under R26 as amended. Opening the Read page first on a fresh server shows the app's own menu. Each has a test that fails without it. Nothing outside planner/ changes."
 rule = "identical"
 
+# ---- The big build of 26 December (owner): the engine opens to any laydown. Two engine turns, one small app turn.
+# The self-checks and refusals were prepared for both engine turns and tried against a prototype of them.
+
+[[turn]]
+id = "E2"
+title = "Facility figures by name"
+mechanism = "Turnarounds, settling time, round trip and every other whole-number figure of a facility are carried by the plan as one map by name, built from data/facility.toml, not as fixed fields: a new kind of place brings its own figures with no engine line. The route table's timers and draws read the map by the names they already write. The names scripts/selfcheck.py imports keep their shapes (Plan, Person, resolve, read, label, require; Chart, read_route, route; observe; play, world; summary), and a plan is still a dataclass whose figures a copy can replace. No pin moves. The engine ends with no more code lines than it began with (1,181). design/prototype/ and design/engine-any-laydown.md (T-d) show one way."
+rule = "identical"
+needs_engine = true
+files = ["engine/contract.py", "engine/flow.py", "engine/engine.py", "engine/case.py", "engine/readback.py", "engine/__main__.py"]
+gone = ["table_reset", "bay_reset"]
+
+[[turn]]
+id = "E3"
+title = "Any module kinds, and the route carried by the facility"
+mechanism = "Ruling R36. A facility may have any of the module kinds data/facility.toml declares, and none is compulsory: a kind it lacks gives it no pools, and a casualty whose route asks for a pool the facility lacks is refused by name. A bare module is refused for the fields it lacks ('theatre: missing [...], unsupported []'), no longer for the set of kinds. A facility may carry its own route, written as data/route.toml is or named from data/routes/; with none it is played by data/route.toml. The plan carries it as plan.route and read_route(plan.route) reads it; a record of a facility that carries its own route holds that route in its input, as it holds the facility, so it is read back by its own route, and the record of a facility that names none is written exactly as before. Every case in cases/ names no route and plays as before: no pin moves. The engine ends at 1,181 code lines or fewer. scripts/selfcheck.py and scripts/refusals.toml already allow for this turn. design/prototype/ and design/engine-any-laydown.md (T-c) show one way. Prove it in the report, changing nothing in cases/: write under design/drafts/ a facility with a theatre and no critical care place and a short route of its own, play it, and say what the record shows."
+rule = "identical"
+needs_engine = true
+
+[[turn]]
+id = "A12"
+title = "Planner app: no unsaved work is lost"
+mechanism = "The three faults the A11 report left that can lose work or stop a page, each with a test that fails without the fix: Open it, pressed before the page redraws, opens the file now chosen, not the one chosen before; a Throw away tick given for one name does not count once the file holds another; a saved laydown whose queue, transfer or send-on setting is a list or a table is refused in words, with no traceback. Pages use only planner/ui/ blocks (R34). Nothing outside planner/ changes."
+rule = "identical"
+
 # ---- Parked by the owner on 24 December, no date: T06, T07 and the rules of care behind case 02.
 
 [[turn]]

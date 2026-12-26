@@ -329,3 +329,23 @@ Debt after L1 (not work until a turn names it):
 - R33. For planning, staff present are taken as available at 100% for the whole run. No fatigue, rest or decline is
   modelled, in the engine or outside it. An endurance reading laid over the staff load (full effort for 24 hours,
   then a decline) was considered on 25 December and is parked with no date; it would be a wrapper outside the engine.
+
+## Rulings of 26 December 2026: the look, and how a run reports
+
+R34. The look of the app is fixed in `planner/ui/` (tokens, style, blocks) and `.streamlit/config.toml`: IBM Plex Sans
+   and Mono served from the repository, one masthead with the run's status, a headline, facts as numerals, ruled
+   tables, no cards, side borders, shadows or corners above two pixels, five sizes of type. A page file uses only
+   those blocks and writes no HTML or style of its own. A later app turn is held to this.
+R35. A run reports what blocks and what it built. "For the owner" carries only: a decision without which the next
+   turn cannot start; a ruling the build could not follow; a fault that loses work or shows a wrong figure. Stale
+   prose, small faults and untested rules go in `learn/digest.md` in one line each and are not listed in the report.
+   The builder fixes prose its own turn makes untrue, in the same commit, and keeps no lists of line numbers.
+R36. From turn E3 a facility may carry its own route. The standard route stays in `data/route.toml`; a facility that
+   names none is played by it. A route is the planner's by way of the app's composer, never written by hand in the
+   app. The plan carries the route it is played by as `plan.route`.
+
+Order in force from 26 December: E2 (figures by name), E3 (any module kinds, the route carried by the facility), then
+the ward with surge places (R25) once its hand case is signed, then the app's any-laydown page with a route composer,
+then the owner's own facilities. T06, T07, T12 to T16, N06 and N07 are parked or replaced and stay at the end of
+`turns.toml` only because the kit's tests name them.
+
