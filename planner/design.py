@@ -93,26 +93,28 @@ def put(facility: dict, path: Path, value: object) -> dict:
     return out
 
 
-def differs(before: object, after: object, path: Path = ()) -> list[tuple[Path, object, object]]:
+def differs(before: object, after: object, path: Path = (), stood: Path = ()) -> list[tuple[Path, object, object]]:
     """The figures that differ between two facilities, in the order the earlier writes them, then what is new. Of each:
-    where it stands in the later, or in the earlier if it is not in the later; what it was; and what it is now, None if
-    it is not there. A table that one of them lacks gives each of its figures."""
+    where it stands in the later, or where it stood in the earlier if it is not in the later; what it was; and what it is
+    now, None if it is not there. A table that one of them lacks gives each of its figures."""
     given = [x for x in (before, after) if x is not None]
     if any(given) and all(isinstance(x, dict) for x in given):
         before, after = before or {}, after or {}
         return [d for key in dict.fromkeys([*before, *after])
-                for d in differs(before.get(key), after.get(key), (*path, key))]
+                for d in differs(before.get(key), after.get(key), (*path, key), (*stood, key))]
     if any(given) and all(isinstance(x, list) and all(isinstance(row, dict) for row in x) for x in given):
-        return [d for n, one, other in paired(before or [], after or []) for d in differs(one, other, (*path, n))]
-    return [] if same(before, after) else [(path, before, after)]
+        return [d for (m, one), (n, other) in paired(before or [], after or [])
+                for d in differs(one, other, (*path, n), (*stood, m))]
+    return [] if same(before, after) else [(stood if after is None else path, before, after)]
 
 
-def paired(before: list[dict], after: list[dict]) -> list[tuple[int, dict | None, dict | None]]:
-    """The tables of two lists side by side, each pair with its position: by kind, where every table of both lists names
-    a kind that its list holds once, whatever the order they are written in; otherwise by position."""
+def paired(before: list[dict], after: list[dict]) -> list[tuple[tuple, tuple]]:
+    """The tables of two lists in pairs, each with its position in its own list; None and None for one that a list has
+    not got. They are paired by kind, where every table of both lists names a kind that its list holds once, whatever the
+    order they are written in; otherwise by position."""
     kinds = [[row.get("kind") for row in rows] for rows in (before, after)]
     if not all(all(isinstance(k, str) for k in found) and len(set(found)) == len(found) for found in kinds):
         kinds = [range(len(before)), range(len(after))]
-    was = dict(zip(kinds[0], before))
-    return [(n, was.get(kind), row) for n, (kind, row) in enumerate(zip(kinds[1], after))] + [
-        (n, row, None) for n, (kind, row) in enumerate(zip(kinds[0], before)) if kind not in kinds[1]]
+    was, nothing = dict(zip(kinds[0], enumerate(before))), (None, None)
+    return [(was.get(kind, nothing), row) for kind, row in zip(kinds[1], enumerate(after))] + [
+        (row, nothing) for kind, row in was.items() if kind not in kinds[1]]

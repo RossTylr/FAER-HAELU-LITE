@@ -99,9 +99,10 @@ each of the two, and the pages say which it is. A kind whose row says `limits = 
 it, and what is drawn of it beyond those present is counted on Read as short. Any other kind limits: a casualty waits
 until enough of them are free, and a facility with few of them can lock.
 
-A facility is one theatre, one critical care module and one kind of platform for now; there is no ward and no
-resuscitation. Durations and needs are planning placeholders, and a type of casualty is only a label on a row of
-them.
+A laydown in this app is one theatre, one critical care module and one kind of platform for now; there is no ward and
+no resuscitation. The engine can also play a facility without one of those two places, by a route the facility carries.
+This app does not play such a laydown yet, because no page can show a run of one: if one is opened, the pages say so in
+words. Durations and needs are planning placeholders, and a type of casualty is only a label on a row of them.
 
 ## Where your work is kept
 

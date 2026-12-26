@@ -61,7 +61,7 @@ def world(laydown: str, facility: dict, casualties: str, casualty: list[dict]) -
 
 def key(raw: dict) -> str:
     """The plan's own key. It covers the facility, the casualties and every data table the engine plays them by."""
-    return asked(contract.resolve, raw).key()
+    return asked(lambda: contract.resolve(raw).key())
 
 
 def refusal(raw: dict) -> str:
@@ -92,8 +92,8 @@ def measured() -> frozenset[str]:
 
 
 def forms() -> dict:
-    """data/facility.toml: the kinds of place and the platform with the fields each carries, the figures made of staff
-    points, and the levels of care."""
+    """data/facility.toml: the kinds of place, the platform and the policy with the fields each carries, the figures made
+    of staff points, and the levels of care."""
     return contract.facility_rows()
 
 

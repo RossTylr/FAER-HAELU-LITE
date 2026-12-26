@@ -2,8 +2,8 @@
 
 planner/messages.toml is the table: the engine's words as a pattern, the figures they are about, and the sentence. What
 fills a sentence is read here from the laydown and the casualties the engine refused, and from the catalogue. The
-engine's refusal is the authority. Nothing here decides whether an input can be played, and a refusal the table does not
-know is told by its own words alone.
+engine's refusal is the authority on what can be played, and one the table does not know is told by its own words alone.
+Two refusals are the app's: it does not ask the engine to play such an input, and says why itself (see unasked).
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from types import SimpleNamespace
 from planner import words
 from planner.catalogue import BIGGEST, Box, Catalogue, Part
 from planner.design import Path, at
-from planner.words import count, listed, number, written
+from planner.words import count, filed, listed, number, written
 
 TABLE = tomllib.loads(File(__file__).with_name("messages.toml").read_text(encoding="utf-8"))
 
@@ -46,17 +46,26 @@ def explain(said: str, raw: dict, catalogue: Catalogue) -> Told:
     return Told(said, casualty=next((str(c.get("id")) for c in people(raw) if said.startswith(f"{c.get('id')} ")), ""))
 
 
-def large(raw: dict, catalogue: Catalogue) -> Told | None:
-    """The first figure of an input that is over the engine's last minute, told as a refusal is; None if there is none.
-    The engine refuses none: it plays to that minute and stops there, with the run still going."""
+def unasked(raw: dict, catalogue: Catalogue) -> Told | None:
+    """Why this app does not ask the engine to play an input, told as a refusal is; None if it does ask. The engine
+    plays a laydown that lacks a kind of place, by a route of its own; this app does not yet, because no page can show a
+    run of one. A kind that the tables do not list is left to the engine to refuse. Nor does the engine refuse a figure
+    over its last minute: it plays to that minute and stops there, with the run still going."""
+    kinds, parts = [row["kind"] for row in catalogue.forms["module"]], catalogue.parts(raw["facility"])
+    # without parts it has not the shape of a laydown, which the engine says
+    held = {row["kind"] for row in raw["facility"]["module"]} if parts else {*kinds}
+    if held <= {*kinds} and (lacks := [k for k in kinds if k not in held]):
+        return Told("", "This app does not yet play a laydown without one of each of these "
+                    f"({listed(words.KINDS[k] for k in kinds)}), because no page can show a run of such a laydown. "
+                    f"This one has no {' and no '.join(words.KINDS[k] for k in lacks)}.")
     found = [(f"{part.name}, {box.name}", at(raw["facility"], box.path), (box.path,))
-             for part in catalogue.parts(raw["facility"]) for box in part.boxes]
+             for part in parts for box in part.boxes]
     found += [(f"Casualty {who}, {words.CASUALTY[field]}", value, ())
               for who, c in zip(called(raw), people(raw)) for field, value in c.items()]
     for figure, value, about in found:
         if type(value) is int and value > BIGGEST:
-            return Told("", f"{figure}: the model takes no figure over {number(BIGGEST)}. You wrote {number(value)}.",
-                        about)
+            return Told("", f"{figure}: the model takes no figure over {number(BIGGEST)}, the last minute it plays to. "
+                        f"You wrote {number(value)}.", about)
     return None
 
 
@@ -116,23 +125,23 @@ def unfit(named: dict[str, SimpleNamespace], catalogue: Catalogue) -> tuple[Path
 
 
 def laid_out(raw: dict, catalogue: Catalogue) -> dict[str, object]:
-    """Of the input as a whole: the laydown's name, its policy, places and platforms, and the ids of the casualties."""
-    name, rows, platforms, policy = (at(raw, ("facility", k)) for k in ("name", "module", "platform", "policy"))
-    places = Counter(written(row.get("kind") if isinstance(row, dict) else row)
-                     for row in (rows if isinstance(rows, list) else [rows]))
-    ids = Counter(written(c.get("id")) for c in people(raw))
-    return {"laydown": written(name), "same": listed(one for one, n in ids.items() if n > 1),
-            "setting": {k: written(v) for k, v in policy.items()} if isinstance(policy, dict) else {},
-            "kinds": listed(count(row["count"], words.KINDS[row["kind"]]) for row in catalogue.forms["module"]),
-            "here": listed(count(n, words.KINDS[k]) for k, n in places.items()),
-            "strange": listed(k for k in places if not catalogue.form(k)["fields"]),
-            "twice": listed(words.KINDS[k] for k, n in places.items() if n > 1),
+    """Of the input as a whole: the laydown's name, route, policy, places and platforms, and the casualties' ids."""
+    name, route, rows, platforms, policy = (
+        at(raw, ("facility", k)) for k in ("name", "route", "module", "platform", "policy"))
+    here = [row.get("kind") if isinstance(row, dict) else row for row in (rows if isinstance(rows, list) else [rows])]
+    ids, kinds = Counter(written(c.get("id")) for c in people(raw)), [row["kind"] for row in catalogue.forms["module"]]
+    return {"laydown": written(name), "route": filed(route), "same": listed(one for one, n in ids.items() if n > 1),
+            "setting": {k: filed(v) for k, v in policy.items()} if isinstance(policy, dict) else {},
+            "kinds": listed(f"{filed(k)} ({words.KINDS[k]})" for k in kinds),
+            "strange": listed(dict.fromkeys(filed(k) for k in here if k not in kinds)),
+            "twice": listed(words.KINDS[k] for k in kinds if here.count(k) > 1),
             "platforms": count(len(platforms), "platform") if isinstance(platforms, list) else written(platforms)}
 
 
 def tabled(label: str, raw: dict, figures: list[SimpleNamespace], catalogue: Catalogue) -> dict[str, str]:
     """Of the table of the file that the engine names by a label: what it is called, and what is written there. A table
-    within a part goes by what its figures stand under, or by their own names if that is nothing."""
+    within a part goes by what its figures stand under, or by their own names if that is nothing. Any other, as each of a
+    route the laydown writes out is, goes by the label alone: what is written there is not known here."""
     found = {"world": ("the case", raw), "facility": ("the laydown", raw.get("facility")),
              "policy": ("policy", at(raw, ("facility", "policy")))}
     for one in figures:
@@ -141,7 +150,9 @@ def tabled(label: str, raw: dict, figures: list[SimpleNamespace], catalogue: Cat
             holds = dict.fromkeys(x.under or x.name for x in figures if x.path[:-1] == one.path[:-1])
             found[catalogue.form(one.kind)["check"][one.group]["label"]] = (
                 f"{one.place}, {listed(holds)}", at(raw["facility"], one.path[:-1]))
-    part, there = found.get(label, (label, None))
+    if label not in found:
+        return {"part": label}
+    part, there = found[label]
     return {"part": part, "there": written(there)}
 
 

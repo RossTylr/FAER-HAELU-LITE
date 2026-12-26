@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from numbers import Integral
 import re
 
+from planner import tomlio
+
 
 class Known(dict):
     """What the app calls things. Whatever is not in it goes by what it is written as."""
@@ -55,6 +57,9 @@ UNWAITED = {
     "send_on_when_fit": {True: "a casualty is packaged to leave once it is fit to move and what that waits for is free"},
 }
 ASKED = {"admission": "admission after surgery asks for"}
+# What is said ahead of the settings of a laydown that carries a route of its own: their words tell the standard one.
+OWN_ROUTE = ("a run of this laydown goes by the route its file carries; the settings below are told as the standard route "
+             "uses them, and its own may do otherwise in all but who goes first and how many casualties a platform takes")
 # The kinds of place, and the level of care each kind gives. A level of care says which place a casualty needs after
 # surgery; its priority says who goes first and is another thing.
 KINDS = Known(theatre="theatre", critical_care="critical care place")
@@ -192,6 +197,24 @@ def wanted(unwaited: str = "") -> str:
     return f"a waiting casualty asks for it and is short of something else; {TOGETHER}{never}"
 
 
+def filed(value: object) -> str:
+    """What a file says for a figure, as TOML writes it on one line: a text in its quotes, and a list or a table with
+    what is in it told in the same way. So "240" is not taken for 240, nor a list for what it holds. What does not print
+    in a text goes by its number, and so does half a character, which no file can hold."""
+    if isinstance(value, list):
+        return f"[{', '.join(map(filed, value))}]"
+    if isinstance(value, dict):
+        return "{ " + ", ".join(f"{tomlio.key(k, ())} = {filed(v)}" for k, v in value.items()) + " }" if value else "{}"
+    if isinstance(value, str):
+        return '"' + "".join(tomlio.SHORT.get(c) or (c if c.isprintable() else numbered(c)) for c in value) + '"'
+    return written(value)
+
+
+def numbered(c: str) -> str:
+    """A character by its number, as TOML writes one."""
+    return f"\\u{ord(c):04X}" if ord(c) < 0x10000 else f"\\U{ord(c):08X}"
+
+
 def written(value: object) -> str:
     """A figure as the planner wrote it, and as a box shows it: 1440, T4, true, ward and stretcher."""
     if isinstance(value, bool):
@@ -280,4 +303,12 @@ def setting(name: str, value: object, unwaited: str = "") -> str:
     known = (SETTINGS | UNWAITED if unwaited else SETTINGS).get(name, {})
     if isinstance(known, str):
         return known.format(value)
-    return known[value].format(unwaited=unwaited) if value in known else f"{name} = {value}"
+    told = next((words for given, words in known.items() if type(given) is type(value) and given == value), "")
+    return told.format(unwaited=unwaited) or f"{name} = {filed(value)}"
+
+
+def settings(facility: dict, unwaited: str, but: Collection[str] = ()) -> list[str]:
+    """What a run of a facility is played by: every setting of its policy in words, but for those named; and ahead of
+    them, where it carries a route of its own, that a run goes by that."""
+    ahead = [OWN_ROUTE] if "route" in facility else []
+    return ahead + [setting(k, v, unwaited) for k, v in facility["policy"].items() if k not in but]

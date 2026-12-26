@@ -27,8 +27,9 @@
 #              it.
 #              {field} {each}: a figure of the casualties, and what is written there for each that the model refuses.
 #              {rows}: the casualties with the same fields left out.  {same}: the ids written twice.
-#              {kinds} {here} {strange} {twice} {platforms}: the places the engine plays, those in the laydown, those
-#              it does not play, those written twice; and how many platforms.
+#              {kinds} {strange} {twice} {platforms}: the kinds of place the engine plays, as a file writes each and in
+#              words; those in the laydown it does not play, as its file writes them; those written twice; and how many
+#              platforms.  {route}: what is written for the laydown's route.
 #              {part} {there} {lacks}: a table of the file, what stands in its place, and the fields left out or not
 #              read.
 #
@@ -89,16 +90,12 @@ sentence = "policy, who goes first: the model needs the higher priority first, t
 # ---- which places and platforms there are, and how the file is written
 
 [[refusal]]
-says = 'Expected .+ modules'
-sentence = "The engine plays a laydown of exactly {kinds}. This one has {here}."
-
-[[refusal]]
 says = 'Unsupported module kind'
-sentence = "This laydown has a kind of place the engine does not play: {strange}. It plays {kinds}."
+sentence = "This laydown has a kind of place the engine does not play: {strange}. It plays any of these: {kinds}."
 
 [[refusal]]
 says = 'Duplicate module kind'
-sentence = "This laydown writes one kind of place twice: {twice}. The engine plays one place of each kind, with any number of units in it."
+sentence = "This laydown writes one kind of place twice: {twice}. The engine plays no more than one place of each kind, with any number of units in it."
 
 [[refusal]]
 says = 'Expected one platform'
@@ -115,6 +112,10 @@ sentence = "{part}: {lacks}."
 [[refusal]]
 says = 'Expected (?P<label>.+) = \{\.\.\.\}'
 sentence = "{part}: the model needs a table of figures there. What is written there is {there}."
+
+[[refusal]]
+says = 'No route .+ in data/routes/, nor one written out'
+sentence = "The route of the laydown: the model needs one of these: a route written out in the laydown's file, the name of one kept in data/routes/, or no route, for which it plays the standard one. The file says {route}, and no route in data/routes/ has that name."
 
 # ---- the laydown and the casualties together
 
@@ -149,8 +150,9 @@ sentence = "Casualty {id} is due back in theatre after {minutes[return_to_theatr
 
 # ---- the casualties
 
+# not of an id or a type, which is no number: the engine says it of one only where a route reads it as minutes
 [[refusal]]
-says = '(?P<figure>.+) needs an integer >= (?P<least>\d+)'
+says = '(?P<figure>(?!(id|type) ).+) needs an integer >= (?P<least>\d+)'
 sentence = "Casualties, {field}: the model needs a whole number, {least} or more, for every one of them. You wrote {each}."
 
 [[refusal]]

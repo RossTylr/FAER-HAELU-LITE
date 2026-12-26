@@ -158,7 +158,7 @@ def page() -> None:
         labelled(facts.growing(reading))
     staffed(teller, title)
     ui.section("What was assumed")
-    ui.body(ui.bullets(facts.assumptions(reading, teller.names, store.assumed(), run.ENGINE)))
+    ui.body(ui.bullets(facts.assumptions(reading, teller.names, one.facility, store.assumed(), run.ENGINE)))
 
 
 framed("Read", page)

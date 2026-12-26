@@ -155,8 +155,9 @@ def teller(raw: dict) -> chain.Teller:
 
 
 def open_case(name: str) -> None:
-    """Put a hand case's laydown and its casualties in hand together. Declined if the case does not write both, or
-    writes a figure no box can show; what was in hand is then in hand still."""
+    """Put a hand case's laydown and its casualties in hand together. Declined if the case does not write both, if it
+    writes a figure no box can show, or if either would throw away something of the planner's own that goes by its name;
+    what was in hand is then in hand still."""
     still = "There is nothing to put in hand, and what was in hand is in hand still."
     try:
         raw = run.load(name)
@@ -169,9 +170,13 @@ def open_case(name: str) -> None:
         raise Declined(f"The hand case {name} writes {lacks}. {still}", run.refusal(raw))
     for held in (facility, people):
         whole(held, f"The hand case {name} cannot be put in hand")
-    hand().put(Casualties(name, people, own=True))
-    hand().put(Laydown(name, facility, own=True, assumed=tuple(
+    both = (Casualties(name, people, own=True), Laydown(name, facility, own=True, assumed=tuple(
         path[1:] for path in run.assumed(name) if path[0] == "facility")))
+    for one in both:
+        if (loss := lost(one)) and not hand().named(one)[name].own:  # a hand case's own is read again
+            raise Declined(f"{loss} So the hand case {name} is not put in hand, and what was in hand is in hand still.")
+    for one in both:
+        hand().put(one)
 
 
 def copy(one: Kept, name: str) -> None:
@@ -214,7 +219,7 @@ def whole(held: dict | list, told: str) -> None:
     gaps, shown = (roster.gaps(held, catalogue()), "the grid") if isinstance(held, list) else (
         catalogue().gaps(held), "it")
     for *which, value, takes in gaps:
-        raise Declined(f"{told}. {', '.join(which)}: {written(value)} is written there, and {shown} takes {takes}.")
+        raise Declined(f"{told}. {', '.join(which)}: {words.filed(value)} is written there, and {shown} takes {takes}.")
 
 
 # ---- the files
@@ -368,7 +373,8 @@ def lost(one: Kept) -> str:
     now, key = hand().named(one).get(one.name), FIGURES[type(one)]
     if not now:
         return ""
-    changed = len(design.differs(getattr(now, key), getattr(one, key)))
+    # what a facility is called is no figure here: a hand case calls its own otherwise, and both go by the one name
+    changed = sum(path != ("name",) for path, *_ in design.differs(getattr(now, key), getattr(one, key)))
     gone = [f"{count(changed, 'figure')} of it {'is' if changed == 1 else 'are'} not what the file holds"] * bool(changed)
     if key == "casualty" and not tomlio.same(now.asked, one.asked):
         gone.append("the figures a draw from it begins from are not those the file holds")

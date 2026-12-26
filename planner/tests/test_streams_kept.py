@@ -86,7 +86,7 @@ def test_no_hand_case_s_list_is_saved_and_none_is_written_in_cases(streams, monk
     ({"casualty": OPENING["casualty"]}, "gives the list no name"),
     ({"name": "01_110", "casualty": OPENING["casualty"]}, "a list called 01_110 already"),
     ({"name": "x", "casualty": [OPENING["casualty"][0] | {"surgery_min": "60"}]},
-     "casualty 1, surgery (minutes): 60 is written there, and the grid takes a whole number"),
+     'casualty 1, surgery (minutes): "60" is written there, and the grid takes a whole number'),
     ({"name": "x", "casualty": [OPENING["casualty"][0] | {"blood_units": 4}]}, "blood_units: 4 is written there")])
 def test_a_file_that_holds_no_list_the_grid_can_show_is_named_in_a_sentence(doc, why, streams):
     streams.mkdir()

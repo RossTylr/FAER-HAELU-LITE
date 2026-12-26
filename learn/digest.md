@@ -3,6 +3,84 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## A12
+
+Round 2, fresh skeptic, after the one revision: **VERDICT: REVISE**. F1 to F3 and S1 to S5 of round 1 are closed. One finding,
+and it stands: the loop has no second revision. It changes no figure.
+- (stands) F1: GENERAL — `planner/words.py:61` (`OWN_ROUTE`, on Laydown and on Read) — for a laydown with a route of its own,
+  the line says that the route "may do otherwise in all but who goes first and how many casualties a platform takes". Nothing
+  holds a route to one casualty on each platform trip: `engine/contract.py:244` only checks that the setting reads "single",
+  and the one vehicle for each casualty is in the standard route's own bill and holds. — With a route that asks for no
+  vehicle, 2 of 2 casualties leave and the ambulance works for 0 of 870 unit-minutes; with one that frees the ambulance as its
+  casualty leaves, B leaves at 105 on a trip that ends at 285, and C is packaged on the same ambulance at 240. Both pages
+  say "each platform takes one casualty on each trip".
+- U1: ORDER — For the owner: older, the same at HEAD, and it can lose work: on Laydown, a figure given just after "Open it" is
+  pressed, before the page is drawn again, is written by its place's position in the file just opened
+  (`planner/pages/laydown.py:34`). If that file holds the laydown in hand under the same name with its places in another
+  order, a 7 typed for bays can land in theatre, tables; and there, or if the file lacks a place, Laydown can stop with
+  "'NoneType' object does not support item assignment" and nothing left to press. The key R brings it back; loading the page
+  again loses what is not saved. — Seen in a real browser too, on both trees, with the figure given 0.02 to 0.2 seconds
+  after "Open it"; given before it, the figure is kept and the tick asked for.
+- U2: older: a list file with `ventilated_after_surgery = "no"` is told `"no" is written there, and the grid takes yes or no`,
+  where a file has to write true or false.
+- U3: not reached by the reviewer: a real browser, and "Draw it" in one step with "Open it". The three faults and the hand
+  case were driven in a real browser beside the review, and are closed.
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. F1 to F3 went back to the builder, with S1 to S5 from checkers run beside it.
+- (fixed) F1: GENERAL — `planner/words.py:61` — for a laydown with a route of its own, the line that says which of the lines
+  below it tell the standard route left out the nurse points. — With every nurse draw at 60, ward casualty B holds 60 in the
+  record, and Read said 30.
+- (fixed) F2: GENERAL — `planner/words.py:208` (`filed`) — a text that holds a character which does not print was not told as
+  TOML writes it: a no-break space as `\xa0`, a backslash beside one doubled.
+- (fixed) F3: GENERAL — `planner/messages.py:58`, `planner/README.md:104` — "This app does not show a laydown without one of
+  each": Laydown shows it, in boxes that take changes. What the app does not do is play it.
+- (fixed) S1: this turn's own — a hand case with the very figures of the laydown in hand of its name was refused on Read, and
+  one changed figure was told as 2: what the facility itself is called was counted as a figure (`planner/store.py`, `lost`).
+- (fixed) S2: this turn's own — Read told of the route of the run that was kept, not of the laydown in hand: the standard
+  route written out and no route at all have one plan key.
+- (fixed) S3: the refusal of an unknown kind of place offered "critical care place", where a file has to write
+  "critical_care".
+- (fixed) S4: a docstring said that the engine names an unknown kind of place; it only refuses it.
+- (fixed) S5: older — with a place taken out of a copy's file, "What has changed since it was copied" gave its figures under
+  the name of the place now in its position ("itu bay, bays: was 2, now nothing").
+- U1: MUTATE — For the owner: `unasked`'s guard for a facility without the shape of one (`planner/messages.py:56`) is held by
+  no test. What would have to differ: what is told of `module = 3` and of `module = []`.
+- U2: MUTATE — For the owner: the line for a laydown with a route of its own, given only where the route is written out and
+  not where it is named, fails no test. What would have to differ: a facility that names a route, beside one that writes it.
+- U3: ORDER — older: "Copy it" and "Open it" in one step, "Open it" sent first: the copy is made of the one just opened, not
+  of the one shown. Nothing in hand is lost. It would need to be decided which one "Copy it" is for.
+- U4: older: "Save it", once a hand case has come to have the name of a changed laydown in hand, writes the file, and the page
+  says only that it cannot be opened, not that it was saved. It would need to be decided what "Save it" does there.
+
+Closed before the first review, found by checkers beside the builder; each has a test that fails without its fix:
+- (fixed) older: a hand case that comes to stand in `cases/` under the name of a laydown or a list in hand, changed and not
+  saved, took its place when it was opened on Read, with no word (`planner/store.py`, `open_case`).
+- (fixed) older: a text that spells the value the engine plays was told as that value: `send_on_when_fit = "true"` gave "The
+  file says true." What a file says is now told as TOML writes it, a text in quotes.
+- (fixed) E3's: for a laydown that carries a route of its own, Laydown and Read told the standard route's rules as its own;
+  Compare spoke of "laydowns that the engine plays" where it plays one that the app does not; and a fault in a route
+  written out was told by sentences meant for the laydown's other tables, or for the casualties.
+- (fixed) older: a third place with `kind = "platform"` or "policy" was refused as "a kind of place the engine does not play:
+  nothing".
+
+Small, and left:
+- once `data/facility.toml` lists a third kind of place, this app refuses every laydown without one, the worked ones among
+  them, until an app turn follows (tried with a ward in a copy). Before this turn it stopped with a traceback.
+- older: what a laydown was copied from, and so "What has changed since it was copied", is dropped without a word when a file
+  with the same figures is opened.
+- older: a setting whose name holds an apostrophe, or is blank, is told as "policy: ." above the engine's own words.
+- older: a laydown with nan in a setting, just opened, is told as not the same as its own file.
+- older: web and mail addresses in a file's text are drawn as links.
+- older: settings the engine refuses stand in the list under "What the engine plays today, and no box sets".
+- E3's: for a laydown with a route of its own, the box "fit to move (minutes after admission from surgery)" and the refusals
+  of `send_on_when_fit` and `surgery_reserves_itu_bay` still tell the standard route, and Compare counts each part of a
+  written-out route as a figure that differs.
+- older: after "Open it" is pressed without the tick, the sentence of what would be lost stands beside the tick and again in
+  the refusal below it.
+- older: long values of a route written out in a file are cut off in Compare's table of what differs.
+- a key inside a table in the policy that holds a character which does not print is shown as it stands: it reads back equal,
+  but the character is not seen.
+
 ## E3
 
 Round 2, fresh skeptic, after the one revision: **VERDICT: REVISE**. F1 to F3 of round 1 are closed. Two findings, and they

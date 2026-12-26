@@ -55,7 +55,9 @@ def test_what_differs_is_each_figure_by_where_it_stands_with_what_it_was_and_is(
      [("m.0.n", 2, 3)]),
     ({"m": [{"kind": "x", "n": 1}]}, {"m": [{"kind": "x", "n": 1}, {"kind": "z", "n": 4}]},
      [("m.1.kind", None, "z"), ("m.1.n", None, 4)]),
-    ({"p": [{"n": 1}, {"n": 2}]}, {"p": [{"n": 1}]}, [("p.1.n", 2, None)])])
+    ({"p": [{"n": 1}, {"n": 2}]}, {"p": [{"n": 1}]}, [("p.1.n", 2, None)]),
+    ({"m": [{"kind": "x", "n": 1}, {"kind": "y", "n": 2}]}, {"m": [{"kind": "y"}]},
+     [("m.1.n", 2, None), ("m.0.kind", "x", None), ("m.0.n", 1, None)])])
 def test_what_one_of_two_does_not_have_and_the_same_places_in_another_order(before, after, found):
     told = [(".".join(map(str, path)), was, now) for path, was, now in differs(before, after)]
     assert told == found and [type(x) for t in told for x in t] == [type(x) for t in found for x in t]

@@ -105,6 +105,25 @@ def test_who_goes_first_is_no_box_and_a_file_that_has_another_rule_is_told_as_it
     assert ("policy", "queue") not in [box.path for part in CATALOGUE.parts(facility) for box in part.boxes]
 
 
+THEATRE, BAY = run.load("01_110")["facility"]["module"]
+BAY |= {"turnaround_min": 45}  # which is 30 in both of them there
+BARE = {name: value for name, value in BAY.items() if name != "turnaround_min"}
+NO_THEATRE = {"module.0.kind": ['"theatre"', "nothing"], "theatre, tables": ["1", "nothing"],
+              "theatre, surgical teams": ["1", "nothing"], "theatre, turnaround (minutes)": ["30", "nothing"]}
+NO_TURNAROUND = {"itu bay, turnaround (minutes)": ["45", "nothing"]}
+
+
+@pytest.mark.parametrize("before, after, found", [
+    ([THEATRE, BAY], [BAY], NO_THEATRE), ([THEATRE, BAY], [BARE], NO_THEATRE | NO_TURNAROUND),
+    ([THEATRE, BAY], [BARE, THEATRE], NO_TURNAROUND), ([THEATRE, BAY], [BAY, THEATRE], {}),
+    ([BAY], [THEATRE, BAY], {figure: [*reversed(told)] for figure, told in NO_THEATRE.items()}),
+    ([THEATRE, BAY], [THEATRE, BAY | {"name": "Pod", "places": 2}], {
+        "Pod, name": ["itu bay", "Pod"], "Pod, bays": ["1", "2"]})])
+def test_what_has_changed_is_told_of_the_place_it_is_in_and_what_is_nothing_now_of_the_place_it_was_in(before, after, found):
+    was = run.load("01_110")["facility"]
+    assert dict(CATALOGUE.changes(was | {"module": before}, was | {"module": after})) == found
+
+
 @pytest.mark.parametrize("path, value, takes", [
     (("module", 0, "places"), 1.5, "whole number"), (("module", 0, "places"), "1", "whole number"),
     (("module", 0, "places"), True, "whole number"), (("module", 0, "places"), -1, "whole number"),

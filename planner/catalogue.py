@@ -3,7 +3,8 @@
 data/facility.toml says which kinds of place a facility may hold, which fields each carries and how each is written;
 data/pools.toml says which of them counts what, and how many points of staff time one person gives. Neither a kind of
 place nor a field of one is named here, so one added to those tables appears in the forms, under its own raw name if
-words.py has no other for it. The policy is in neither table, so what may be set of it is listed below.
+words.py has no other for it. The first says how the policy is written too, but not which of its settings a planner may
+change: those are listed below.
 """
 
 from __future__ import annotations
@@ -115,10 +116,10 @@ class Catalogue:
 
     def changes(self, before: dict, after: dict) -> list[tuple[str, list[str]]]:
         """The figures that differ between two facilities, in the forms' words: which, with what it was and what it is
-        now."""
-        parts = [*self.parts(before), *self.parts(after)]
-        boxes = {box.path: (part.name, box) for part in parts for box in part.boxes}
-        return [told(boxes, path, [was, now]) for path, was, now in differs(before, after)]
+        now. One that is nothing now goes by the place it stood in."""
+        then, here = ({box.path: (part.name, box) for part in self.parts(one) for box in part.boxes}
+                      for one in (before, after))
+        return [told(then if now is None else here, path, [was, now]) for path, was, now in differs(before, after)]
 
     def beside(self, facilities: list[dict]) -> tuple[list[tuple[str, list[str]]], int]:
         """Several facilities side by side: each figure that is not the same in all of them, in the forms' words, with
@@ -158,9 +159,9 @@ class Catalogue:
 
     def facts(self, facility: dict) -> list[str]:
         """The settings of the policy that no box is offered for, each told as what it does: those that are not the
-        planner's to change, and those that are moot."""
+        planner's to change, and those that are moot. A route the facility carries is told of first."""
         ours = [name for name in POLICY["fields"].split() if ("policy", name) not in self.moot]
-        return [words.setting(k, v, self.staff[1]) for k, v in facility["policy"].items() if k not in ours]
+        return words.settings(facility, self.staff[1], but=ours)
 
     def misshapen(self, facility: object) -> list[tuple[str, object, str]]:
         """Where a facility is not made of the tables the forms are drawn from: what of it, what is written there (None
@@ -195,7 +196,7 @@ def told(boxes: dict[Path, tuple[str, Box]], path: Path, values: list) -> tuple[
     """A figure in the forms' words, by what its part is called and the box it has there, with each of its values. One
     that no form shows goes by where it stands in the file."""
     if path not in boxes:
-        return ".".join(map(str, path)), [*map(words.written, values)]
+        return ".".join(map(str, path)), [*map(words.filed, values)]
     part, box = boxes[path]
     return f"{part}, {box.name}", [*map(box.written, values)]
 

@@ -114,7 +114,7 @@ def page() -> None:
         ui.notice("wrong", f"**These runs are not compared.** {plain(said)}")
         return
     if not sides:
-        ui.body("Two laydowns that the engine plays are needed here. " + (
+        ui.body("Two laydowns that are played are needed here. " + (
             "What is said above is to be put right, in the laydown or in the list of casualties, or others picked."
             if refused else "Copy one on the Laydown page and change it, or open another hand case on Read; which of "
                             "those in hand are compared is picked above."))

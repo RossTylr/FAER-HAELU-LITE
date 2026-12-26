@@ -25,7 +25,7 @@ CASUALTY = {"id": ["", "a b", "é", "x" * 65, "B"], "type": ["", " ", "a\nb"], "
 # what no box can write and a file may
 FILE = {("name",): "", ("platform",): BASE["facility"]["platform"] * 2, ("policy", "send_on_when_fit"): False,
         ("policy", "surgery_reserves_itu_bay"): False, ("policy", "transfer"): "convoy", ("policy", "queue"): "lottery",
-        ("policy", "admission"): "never", ("module", 1, "staff"): 3}
+        ("policy", "admission"): "never", ("module", 1, "staff"): 3, ("route",): "nowhere"}
 
 
 def tries(box: Box) -> list:
@@ -93,16 +93,17 @@ def test_every_refusal_of_a_casualty_s_own_figure_repeats_what_was_written_and_n
                     assert not told.casualty or said.startswith(f"{told.casualty} "), said
 
 
-@pytest.mark.parametrize("row", ROWS, ids=lambda row: row["says"])
+@pytest.mark.parametrize("row", ROWS, ids=lambda row: str(row["says"]))
 def test_every_refusal_the_engine_is_held_to_has_a_sentence(row):
-    raw = merged(BASE, row["put"])
+    """A row gives the words, or a list of which any will do."""
+    raw, says = merged(BASE, row["put"]), row["says"]
     said = run.refusal(raw)
-    assert said.endswith(row["says"]) and explain(said, raw, CATALOGUE).sentence
+    assert said.endswith(tuple(says) if isinstance(says, list) else says) and explain(said, raw, CATALOGUE).sentence
 
 
 def told(raw: dict) -> messages.Told:
     """What a planner reads of an input that is not played: the app's own refusal, or the engine's."""
-    return messages.large(raw, CATALOGUE) or explain(run.refusal(raw), raw, CATALOGUE)
+    return messages.unasked(raw, CATALOGUE) or explain(run.refusal(raw), raw, CATALOGUE)
 
 
 @pytest.mark.parametrize("typed, wrote", [(1.5, "1.5"), (-1, "-1"), (BIGGEST + 1, "1,000,000,001"),
@@ -124,17 +125,31 @@ def test_a_figure_typed_with_a_fraction_below_nought_or_too_large_is_refused_by_
         assert wrote is None or wrote in found.sentence, found.sentence
 
 
-def test_the_app_refuses_what_is_too_large_before_the_engine_plays_it_and_nothing_else():
-    """The engine plays it: only to its last minute, and stops there with the run still going."""
+def test_a_figure_over_the_engine_s_last_minute_is_not_played_and_told_why_and_every_other_is_left_to_the_engine():
+    """The engine would play it: only to that minute, and stop there with the run still going."""
     ready = BASE | {"facility": put(BASE["facility"], ("platform", 0, "ready_min"), 5 * 10**9)}
     assert run.refusal(ready) == "" and run.play(ready)["state"]["status"] == "pending"
-    found = messages.large(ready, CATALOGUE)
-    assert found == messages.Told("", "ambulance, ready from (minute): the model takes no figure over 1,000,000,000. You "
-                                  "wrote 5,000,000,000.", (("platform", 0, "ready_min"),))
-    assert messages.large(put(BASE, ("casualty", 1, "surgery_min"), BIGGEST + 1), CATALOGUE).sentence == (
-        "Casualty B, surgery (minutes): the model takes no figure over 1,000,000,000. You wrote 1,000,000,001.")
+    found = messages.unasked(ready, CATALOGUE)
+    assert found == messages.Told("", "ambulance, ready from (minute): the model takes no figure over 1,000,000,000, the "
+                                  "last minute it plays to. You wrote 5,000,000,000.", (("platform", 0, "ready_min"),))
+    assert messages.unasked(put(BASE, ("casualty", 1, "surgery_min"), BIGGEST + 1), CATALOGUE).sentence == (
+        "Casualty B, surgery (minutes): the model takes no figure over 1,000,000,000, the last minute it plays to. You "
+        "wrote 1,000,000,001.")
     for raw in (BASE, put(BASE, ("casualty", 1, "surgery_min"), BIGGEST), put(BASE, ("casualty", 1, "surgery_min"), 1.5)):
-        assert messages.large(raw, CATALOGUE) is None
+        assert messages.unasked(raw, CATALOGUE) is None
+
+
+@pytest.mark.parametrize("route, wrote", [("nowhere", '"nowhere"'), (["standard"], '["standard"]'), (True, "true")])
+def test_a_route_neither_written_out_nor_kept_is_told_as_the_file_writes_it(route, wrote):
+    found = told(BASE | {"facility": BASE["facility"] | {"route": route}})
+    assert found.words.startswith("No route ") and f"The file says {wrote}, and no route in" in found.sentence
+
+
+def test_a_kind_of_place_written_twice_is_named_with_how_many_of_a_kind_the_engine_plays():
+    theatre, critical = BASE["facility"]["module"]
+    assert told(BASE | {"facility": BASE["facility"] | {"module": [theatre, critical, theatre]}}).sentence == (
+        "This laydown writes one kind of place twice: theatre. The engine plays no more than one place of each kind, with "
+        "any number of units in it.")
 
 
 def test_a_table_within_a_part_goes_by_what_stands_in_it_and_that_of_a_surgical_team_is_not_called_staff():

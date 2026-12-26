@@ -2,6 +2,7 @@
 
 import ast
 from copy import deepcopy
+from datetime import date
 from hashlib import sha256
 from pathlib import Path
 
@@ -106,6 +107,14 @@ def test_a_run_is_kept_under_a_key_that_moves_with_the_plan_and_under_the_engine
     assert run.key(raw) == run.key(deepcopy(raw)) != run.key(other)
     source = b"".join(p.read_bytes() for p in sorted((HOME.parent / "engine").glob("*.py")))
     assert run.ENGINE == sha256(source).hexdigest()
+
+
+def test_a_laydown_with_a_value_no_key_can_be_made_of_is_refused_in_words_and_not_by_a_traceback():
+    """TOML writes dates and numbers that are none. A key is made of the route a laydown carries, as it is written."""
+    raw = run.load("01_110")
+    for value in (date(2026, 12, 26), float("nan")):
+        with pytest.raises(run.Refused):
+            run.key(raw | {"facility": raw["facility"] | {"route": {"step": value}}})
 
 
 def test_what_is_measured_is_what_the_pool_table_says_does_not_limit(monkeypatch):

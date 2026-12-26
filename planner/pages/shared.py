@@ -89,10 +89,11 @@ def tried(where: str, act: Callable, *given: object) -> bool:
     return True
 
 
-def declined(where: str) -> None:
-    """What the store said when it last declined something here, with the engine's own words if it gave them."""
+def declined(where: str, shown: str = "") -> None:
+    """What the store said when it last declined something here, with the engine's own words if it gave them; not what is
+    shown there already."""
     sentence, words = st.session_state.get("declined", {}).pop(where, ("", ""))
-    if sentence:
+    if sentence and sentence != shown:
         ui.notice("warning", plain(sentence), icon=REFUSED)
     if words:
         ui.note(f"The engine's own words: {plain(words)}")
@@ -107,11 +108,12 @@ def shelf(columns: list, page: str, now: Callable[[], Kept]) -> None:
     each stands what the store last declined to do there, whatever the box shows by then."""
     for column, box, act in zip(columns, (begun, kept, opened), ("copy", "save", "open")):
         with column:
+            shown = ""
             try:
                 box(page, now)
             except store.Declined as said:
-                ui.notice("warning", plain(said))
-            declined(f"{page}/{act}")
+                ui.notice("warning", plain(shown := str(said)))
+            declined(f"{page}/{act}", shown)
 
 
 def source(one: Kept) -> str:
@@ -172,22 +174,28 @@ def kept(page: str, now: Callable[[], Kept]) -> None:
 
 
 def opened(page: str, now: Callable[[], Kept]) -> None:
-    """The files of the folder that keeps what this page is of, and putting one in hand."""
+    """The files of the folder that keeps what this page is of, and putting one in hand. A tick to throw away what is in
+    hand is for the name it was given for: if the file opened holds another by then, the tick is asked for again."""
     ui.head("Open")
     sort, box = type(now()), f"{page}/file"
     folder = store.place(sort)
     file = st.selectbox(f"A {store.WHAT[sort]} saved in {folder.name}/", store.files(folder), index=None, key=box,
                         placeholder="choose a file")
     if file:
-        one = store.opened(file, sort)
-        over = f"{page}/lose/{one.name}"
+        one, lose = store.opened(file, sort), f"{page}/lose/"  # with a name after it, the key of the tick for that name
         if loss := store.lost(one):
             ui.notice("warning", plain(loss))
-            st.checkbox("Throw away what is in hand under that name", key=over)
+            st.checkbox("Throw away what is in hand under that name", key=lose + one.name)
+
+        def put(chosen: str) -> None:
+            one = store.opened(chosen, sort)
+            store.take(one, st.session_state.get(lose + one.name, False))
 
         def take() -> None:
+            """Open the file chosen by now, whichever the button was drawn for: a browser can send more than one change at
+            once. If the box was cleared, there is nothing to open."""
             now()  # which writes in it what was written a moment before, so that it is not lost with its place
-            if tried(f"{page}/open", lambda: store.take(store.opened(file, sort), st.session_state.get(over, False))):
+            if (chosen := st.session_state[box]) and tried(f"{page}/open", put, chosen):
                 st.session_state[box] = None
 
         st.button("Open it", key=f"{page}/open it", on_click=take)
@@ -195,10 +203,10 @@ def opened(page: str, now: Callable[[], Kept]) -> None:
 
 def played(one: Laydown | None = None) -> tuple[dict, dict | None, messages.Told | None]:
     """A laydown, the one in hand if none is given, against the casualties in hand: the engine's input, and the record
-    of its run; or, if it is not played, why. The engine is not asked to play a figure over its last minute."""
+    of its run; or, if it is not played, why."""
     one, people = one or store.laydown(), store.casualties()
     raw = run.world(one.name, one.facility, people.name, people.casualty)
-    if told := messages.large(raw, store.catalogue()):
+    if told := messages.unasked(raw, store.catalogue()):
         return raw, None, told
     try:
         return raw, store.record(raw), None
@@ -218,9 +226,8 @@ def in_brief() -> str:
 
 
 def own_words(told: messages.Told) -> str:
-    """The engine's own words for a refusal; or, for one this app makes before it asks the engine, why it does."""
-    return f"The engine's own words: {plain(told.words)}." if told.words else (
-        "This app refuses it, before the engine plays it: no figure may be over the last minute the engine plays to.")
+    """The engine's own words for a refusal; or, for one this app makes before it asks the engine, that it did not."""
+    return f"The engine's own words: {plain(told.words)}." if told.words else "This app does not ask the engine to play it."
 
 
 def refused(told: messages.Told) -> None:

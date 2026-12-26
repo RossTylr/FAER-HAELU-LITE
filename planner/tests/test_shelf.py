@@ -1,13 +1,15 @@
-"""Save beside what else one step can carry. A browser may send two changes together, in either order, before the page
-is drawn again: here Save is pressed, on both pages that have it, in the step in which another is put in hand."""
+"""Save and Open it beside what else one step can carry. A browser may send two changes together, in either order, before
+the page is drawn again: here one of the two is pressed, on both pages that have them, in the step in which another is
+put in hand or another file is chosen."""
 
 from dataclasses import replace
+import shutil
 
 import pytest
 from streamlit.runtime.pages_manager import PagesManager
 from streamlit.testing.v1 import AppTest
 
-from planner import run, store
+from planner import run, store, tomlio
 from planner.design import Casualties, Laydown, copied, edited
 from planner.store import Kept
 from planner.tests.support import app, go, quiet, step, text
@@ -128,3 +130,91 @@ def test_what_was_not_done_on_a_page_that_was_left_in_that_step_is_not_said_when
     at.button(key=f"{page}/save it").click()
     assert go(at, "read").title[0].value == "What each resource did" and "was not saved" not in text(at)
     assert there(go(at, page), page)[1] == "mine" and "was not saved" not in text(at)
+
+
+def begun_to_open(page: str, ticked: bool = False) -> AppTest:
+    """The page with mine.toml chosen to be opened, which would throw away what is in hand under that name; and, if
+    ticked, with the tick that it may be."""
+    for name in ("mine", "other", "a file"):
+        store.save(with_(OWN[page], name, 90))
+    at = begun(page)
+    quiet(at.selectbox(key=f"{page}/file").set_value("mine.toml").run())
+    if ticked:
+        quiet(at.checkbox(key=f"{page}/lose/mine").check().run())
+    return at
+
+
+@pytest.mark.parametrize("ticked", [False, True], ids=["no tick", "a tick for the first"])
+@pytest.mark.parametrize("file, shown", [("a-file.toml", "a file"), ("other.toml", "mine"), (None, "mine")])
+@pytest.mark.parametrize("page", ["laydown", "casualties"])
+def test_open_it_opens_the_file_chosen_in_that_step_and_not_the_one_it_was_drawn_for(page, file, shown, ticked):
+    """What is in hand and not saved is as it was: under the name of the file chosen before, whether or not it was ticked
+    that it may go; and under that of the one now chosen, for which nobody was asked yet. A box that is cleared opens
+    nothing."""
+    at = begun_to_open(page, ticked)
+    before, _ = there(at, page)
+    at.selectbox(key=f"{page}/file").set_value(file)
+    at.button(key=f"{page}/open it").click()
+    step(at)
+    put = {"a file": ("a file", 90)} if shown == "a file" else {}
+    assert there(at, page) == (before | put, shown)
+    assert [box.value for box in at.checkbox if "/lose/" in box.key] == [False] * (file == "other.toml")
+    assert ("called other is in hand already" in text(at)) is (file == "other.toml")
+
+
+@pytest.mark.parametrize("page", ["laydown", "casualties"])
+def test_a_file_that_cannot_be_opened_chosen_in_that_step_is_told_once_and_what_is_in_hand_stays(page):
+    at = begun_to_open(page)
+    before = there(at, page)
+    (store.place(type(OWN[page])) / "bad.toml").write_text("= = =")
+    at.run().selectbox(key=f"{page}/file").set_value("bad.toml")
+    at.button(key=f"{page}/open it").click()
+    step(at)
+    assert there(at, page) == before and [w.value.startswith("bad\\.toml cannot be opened") for w in at.warning] == [True]
+
+
+@pytest.mark.parametrize("page", ["laydown", "casualties"])
+def test_a_tick_that_one_may_be_thrown_away_is_not_for_another_that_its_file_comes_to_hold(page):
+    at = begun_to_open(page, True)
+    before, _ = there(at, page)
+    (store.place(type(OWN[page])) / "mine.toml").write_text(tomlio.dumps(store.document(with_(OWN[page], "other", 90))))
+    quiet(at.button(key=f"{page}/open it").click().run())
+    assert there(at, page) == (before, "mine") and "called other is in hand already" in text(at)
+    assert not at.checkbox(key=f"{page}/lose/other").value
+    quiet(at.checkbox(key=f"{page}/lose/other").check().run())
+    quiet(at.button(key=f"{page}/open it").click().run())
+    assert there(at, page) == (before | {"other": ("other", 90)}, "other")
+
+
+def hand_case(name: str, bays: int, surgery: int) -> None:
+    """Write a hand case. What it calls its facility is not its own name, as in every hand case that names one."""
+    (run.CASES / f"{name}.toml").write_text(tomlio.dumps({
+        "name": name, "facility": with_(OWN["laydown"], name, bays).facility | {"name": RAW["facility"]["name"]},
+        "casualty": with_(OWN["casualties"], name, surgery).casualty}))
+
+
+@pytest.mark.parametrize("page", ["laydown", "casualties"])
+def test_a_hand_case_that_comes_to_have_the_name_of_what_is_in_hand_does_not_take_its_place(page, monkeypatch, tmp_path):
+    """Neither of its two is put in hand, whichever of them would throw something away, and Read says so. A hand case's own
+    is read again: nobody has changed it here."""
+    monkeypatch.setattr(run, "CASES", shutil.copytree(run.CASES, tmp_path / "cases"))
+    at = begun(page)
+    before = [there(at, sort) for sort in OWN]
+    hand_case("mine", 3, 40)
+    hand_case("01_110", 3, 40)
+    quiet(go(at, "read").selectbox(key="read/case").set_value("mine").run())
+    told, = (one.value.replace("\\", "") for one in at.warning if "hand case" in one.value)
+    assert [there(at, sort) for sort in OWN] == before
+    assert told.startswith(f"A {store.WHAT[type(OWN[page])]} called mine is in hand already, and 1 figure of it is not")
+    assert told.endswith("So the hand case mine is not put in hand, and what was in hand is in hand still.")
+    quiet(at.selectbox(key="read/case").set_value("01_110").run())
+    assert [there(at, sort)[0]["01_110"][1] for sort in OWN] == [3, 40] and "is not put in hand" not in text(at)
+
+
+@pytest.mark.parametrize("page", ["laydown", "casualties"])
+def test_a_hand_case_whose_every_figure_is_what_is_in_hand_by_its_name_is_put_in_hand(page, monkeypatch, tmp_path):
+    monkeypatch.setattr(run, "CASES", shutil.copytree(run.CASES, tmp_path / "cases"))
+    at = begun(page)
+    hand_case("mine", 50, 50)
+    quiet(go(at, "read").selectbox(key="read/case").set_value("mine").run())
+    assert "is not put in hand" not in text(at) and [there(at, sort)[0]["mine"][1] for sort in OWN] == [50, 50]

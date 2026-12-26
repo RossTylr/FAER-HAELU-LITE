@@ -255,8 +255,17 @@ def test_a_setting_written_wrongly_is_refused_by_what_a_file_writes_for_each_whe
     with pytest.raises(Declined) as said:
         store.opened("x.toml", Laydown)
     assert str(said.value).endswith(
-        f': {value} is written there, and it takes one of these: "coverage" (the staff needed at that moment); '
+        f': "{value}" is written there, and it takes one of these: "coverage" (the staff needed at that moment); '
         '"packaging_margin" (the staff needed for packaging to leave).')
+
+
+@pytest.mark.parametrize("value, wrote", [([240], "[240]"), ("240", '"240"')])
+def test_a_figure_written_as_a_list_or_a_text_is_told_as_the_file_writes_it(value, wrote, designs):
+    """240 is a figure the box takes, and the file does not say 240."""
+    written(designs, edited(MINE, ("policy", "fit_to_move_min"), value).facility)
+    with pytest.raises(Declined) as said:
+        store.opened("x.toml", Laydown)
+    assert f": {wrote} is written there, and it takes a whole number" in str(said.value)
 
 
 @pytest.mark.parametrize("name", ["", "two\nlines", "01_110"])

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from planner.account import JUDGED, Reading, Row
 from planner.chain import Teller
-from planner.words import TOGETHER, WANTED, Names, capital, count, listed, number, setting, staffing
+from planner.words import TOGETHER, WANTED, Names, capital, count, listed, number, settings, staffing
 
 
 # How long a resource stood so, from its row: the unit-minutes, and those of them for want of each other resource.
@@ -221,14 +221,15 @@ def numerals(reading: Reading, names: Names) -> list[tuple[str, str]]:
             most_held, (number(waited), f"casualty-minutes waited{lacked}"), *drawn[:1]]
 
 
-def assumptions(reading: Reading, names: Names, filled: dict[str, object], engine: str) -> list[str]:
-    """What the run was played by: the facility's own settings, those nobody stated, and which engine and plan."""
-    policy = reading.record["input"]["facility"]["policy"]
+def assumptions(reading: Reading, names: Names, facility: dict, filled: dict[str, object], engine: str) -> list[str]:
+    """What the run was played by: the facility's own route, if it carries one, and settings, those nobody stated, and
+    which engine and plan. The facility is the one in hand: another that writes the standard route out, or leaves it out,
+    has the same plan, and the run kept for that may be of either."""
     _, unwaited = kinds(reading, names)
     given = listed(f"{name} = {value}" for name, value in filled.items())
     unstated = [f"the hand case this laydown is from does not state {given}: taken from data/assumptions.toml, working "
                 "assumptions and not the owner's rulings"] if filled else []
-    return [*(setting(k, v, unwaited) for k, v in policy.items()), *unstated,
+    return [*settings(facility, unwaited), *unstated,
             "care times, shares and staff ratios are planner placeholders, except where the case file marks a source",
             f"engine {engine[:12]} (the start of the SHA-256 of its source); plan "
             f"{reading.record['state']['world'][:12]}; {number(len(reading.record['events']))} events in the record"]

@@ -17,7 +17,7 @@ rulings; `design/` holds the papers. The first plan is kept whole in
 | Line | Turns, in order | State |
 |---|---|---|
 | The planner app (`planner/`, no engine change) | A1 read a run; A2 design by counts; A3 casualty streams; A4 compare | built, 24 December |
-| The planner app, after the five reviews | A5 to A11: what the pages say is true of the run; chains and long streams can be read; capacity exceeded, by R26; the staff shortfall | built, 25 and 26 December |
+| The planner app, after the five reviews | A5 to A12: what the pages say is true of the run; chains and long streams can be read; capacity exceeded, by R26; the staff shortfall; no unsaved work is lost | built, 25 and 26 December |
 | The planner app, later | any laydown, with a route composer | waits on the engine line; in no turn yet |
 | The engine | the laws as general rules (R21); staff measured, never limiting (R18); facility figures by name; any module kinds, with the route carried by the facility; a ward with surge places (R25); resuscitation in front; bays kept for the highest priority (R24) | the first four are built (L1 and E1, 25 December; E2 and E3, 26 December); the rest are in no turn yet. The design is `design/engine-any-laydown.md` |
 | Then | the owner designs two or three facilities and reads them; what is missing sets the next turns | |
@@ -28,10 +28,10 @@ table removed (Role 1+); patient types; interventions; staff that block; the sec
 **Dropped:** turn N07 (R21) and the hold-back rule R17 (withdrawn by R22).
 
 **Where the loop stands.** The engine turns written ahead of the parked ones are built: L1, E1 (its pins re-recorded
-by the owner), E2 and E3. Of the app's, A1 to A11 are built, and `python3 scripts/next.py` names A12. After A12 it names
-T06 and says it is not ready: `turns.toml` lists the parked turns T06 and T07 ahead of everything else unbuilt, and case
-`02_held` has no expected rows. The loop then builds nothing further until the owner writes the engine line's next turns
-into `turns.toml` ahead of them.
+by the owner), E2 and E3. Of the app's, A1 to A12 are built. `python3 scripts/next.py` now names T06 and says it is not
+ready: `turns.toml` lists the parked turns T06 and T07 ahead of everything else unbuilt, and case `02_held` has no
+expected rows. The loop builds nothing further until the owner writes the engine line's next turns into `turns.toml`
+ahead of them.
 
 ## 2. What is built
 
@@ -56,10 +56,11 @@ Taken from `ledger.jsonl`; the ledger is the authority.
 | A11 | The planner app: the pages follow staff that are measured (R31) | 26 Dec |
 | E2 | A facility's figures carried by name, from `data/facility.toml` | 26 Dec |
 | E3 | A facility may lack any kind of module, and may carry its own route (R36) | 26 Dec |
+| A12 | The planner app: no unsaved work is lost when a file or a hand case is opened; a setting written as a list or a table is refused in words | 26 Dec |
 
-Still in `turns.toml` and not built: A12 (the planner app: no unsaved work is lost); T06, T07 (parked); T12 to T16
-(their cases `s1` to `s5` have no rows, and the engine line above replaces the frozen-engine premise they were written
-under); N06 (replaced by E2, which is built); N07 (dropped).
+Still in `turns.toml` and not built: T06, T07 (parked); T12 to T16 (their cases `s1` to `s5` have no rows, and the
+engine line above replaces the frozen-engine premise they were written under); N06 (replaced by E2, which is built);
+N07 (dropped).
 
 ## 3. What each step lets the owner claim
 

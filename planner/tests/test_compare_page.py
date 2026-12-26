@@ -146,7 +146,7 @@ def test_where_the_engine_refuses_the_laydowns_the_page_says_to_put_that_right_a
 def test_every_laydown_can_be_taken_out_of_the_box_and_the_page_then_asks_for_two():
     at = pick(go(two_bays(), "compare"))
     assert at.multiselect(key="compare/laydowns").value == [] and not at.table
-    assert "Two laydowns that the engine plays are needed" in said(at)
+    assert "Two laydowns that are played are needed" in said(at)
 
 
 def test_what_did_the_same_in_every_design_is_named_and_has_no_lane():
@@ -271,7 +271,7 @@ def test_a_design_the_engine_refuses_is_named_and_the_others_are_still_compared(
     assert "none is not compared" in at.warning[0].value and "bays needs an integer >= 1" in text(at).replace(
         "\\", "").replace("\u2060", "")
     assert [*at.table[1].value.columns][:2] == [plain("01_110"), "two"]
-    assert "Two laydowns that the engine plays are needed" in said(pick(at, "01_110", "none"))
+    assert "Two laydowns that are played are needed" in said(pick(at, "01_110", "none"))
 
 
 def test_a_copy_that_was_not_changed_differs_in_nothing():

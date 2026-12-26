@@ -1,8 +1,11 @@
 """The Laydown page, driven as a planner drives it: copy, change, refused, put right, saved, opened, and read."""
 
 from collections import defaultdict
+from collections.abc import Iterator
 from copy import deepcopy
+from itertools import islice
 import re
+import tomllib
 
 from engine import contract
 import pytest
@@ -431,13 +434,132 @@ def test_a_laydown_whose_file_has_another_rule_for_who_goes_first_is_told_so(des
     assert not [s for s in at.subheader if "changed" in s.value]
 
 
+def pages(facility: dict, casualty: list[dict]) -> Iterator[AppTest]:
+    """Each page in turn, with these casualties in hand and a laydown opened whose file somebody has changed by hand since
+    it was copied."""
+    source, now = store.Laydown("01_110", run.load("01_110")["facility"], own=True), store.Hand()
+    for one in (source, store.Casualties("some", casualty)):
+        now.put(one)
+    store.save(store.Laydown("by hand", facility | {"name": "by hand"}, copied=(source.name, source.facility)))
+    at = quiet(app("laydown", **{store.HAND: now}).selectbox(key="laydown/file").set_value("by-hand.toml").run())
+    quiet(at.button(key="laydown/open it").click().run())
+    assert in_hand(at).laydown == "by hand"
+    yield at
+    yield from (go(at, page) for page in ("read", "casualties", "compare"))
+
+
+@pytest.mark.parametrize("name, value, wrote", [
+    ("queue", ["priority_age"], '["priority_age"]'), ("queue", {"a": 1}, "{ a = 1 }"), ("transfer", [], "[]"),
+    ("transfer", ["single"], '["single"]'), ("send_on_when_fit", [True], "[true]"), ("send_on_when_fit", 1, "1"),
+    ("send_on_when_fit", "true", '"true"'),
+    ("surgery_reserves_itu_bay", {}, "{}"), ("surgery_reserves_itu_bay", 1, "1"), ("colour", ["red"], '["red"]')])
+def test_a_setting_that_is_a_list_a_table_a_number_or_a_text_is_refused_as_the_file_writes_it_and_stops_no_page(
+        name, value, wrote):
+    """What a list holds, or a text spells, may be the very value the engine plays, so the words are the file's own,
+    wherever they are said. A setting nobody knows is named by the engine, and stops no page either."""
+    raw = run.load("01_110")
+    policy = raw["facility"]["policy"]
+    for n, at in enumerate(pages(raw["facility"] | {"policy": policy | {name: value}}, raw["casualty"])):
+        said = text(at).replace("\\", "")
+        assert ("the engine does not read colour." if name == "colour" else f"The file says {wrote}.") in said, n
+        assert n or {f"- {name} = {wrote}", f"- policy.{name}: was {words.filed(policy.get(name))}, now {wrote}"} <= {
+            *said.splitlines()}
+
+
+SENT_ON = {  # from surgery straight to a platform: a route that a theatre alone can be played by
+    "step": [{"name": "entry", "start": ["casualty", "entry"], "ask": "operate"},
+             {"name": "operate", "hold": [["table", "working", 1], ["team", "working", 1]],
+              "timer": [{"after": ["casualty", "surgery"], "then": "done"}]},
+             {"name": "done", "ask": "package", "hold": [["table", "blocked", 1], ["team", "free", 0]]},
+             {"name": "package", "hold": [["table", "free", 0], ["vehicle", "working", 1]],
+              "timer": [{"after": ["casualty", "pack"], "then": "exit"}]},
+             {"name": "exit", "leave": True, "timer": [{"after": ["facility", "trip"], "then": "returned"}]},
+             {"name": "returned", "hold": [["vehicle", "free", 0]]}],
+    "level": [{"when": {}, "draw": {}}],
+    "bill": [{"request": "operate", "units": {"table": 1, "team": 1}}, {"request": "package", "units": {"vehicle": 1}}],
+    "leave": [{"when": {}, "owed": {"class": "stretcher"}}]}
+
+
+@pytest.mark.parametrize("has, route, lacks", [
+    (slice(1), {"route": SENT_ON}, "critical care place"), (slice(1), {}, "critical care place"),
+    (slice(1, 2), {}, "theatre"), (slice(0), {}, "theatre and no critical care place")])
+def test_a_laydown_without_one_of_each_kind_of_place_is_not_played_and_every_page_says_so_in_words(has, route, lacks):
+    """Whether or not the engine plays it, which it does one that carries a route it can be played by."""
+    raw = run.load("01_110")
+    facility = raw["facility"] | {"module": raw["facility"]["module"][has]} | route
+    people = [c for c in raw["casualty"] if not c["ventilated_after_surgery"]]
+    assert not route or run.play(run.world("x", facility, "y", people))["state"]["status"] == "drained"
+    for at in pages(facility, people):
+        said = text(at).replace("\\", "")
+        assert "This app does not yet play a laydown without one of each of these (theatre and critical care place), " \
+               f"because no page can show a run of such a laydown. This one has no {lacks}." in said
+        assert "This app does not ask the engine to play it." in said
+
+
+@pytest.mark.parametrize("kind", ["tent", "platform", "policy", "critical care place", "theatre "])
+def test_a_laydown_with_a_kind_of_place_nobody_knows_is_told_of_that_and_not_of_what_it_lacks(kind):
+    """The tables have a form for a platform and for the policy, and neither is a kind of place. What the file says, and
+    what it may say, is told as a file writes it."""
+    raw = run.load("01_110")
+    facility = raw["facility"]
+    row = {"platform": facility["platform"][0], "policy": facility["policy"]}.get(kind, {}) | {"kind": kind}
+    for at in pages(facility | {"module": [facility["module"][0], row]}, raw["casualty"]):
+        said = text(at).replace("\\", "")
+        assert f'a kind of place the engine does not play: "{kind}". It plays any of these: "theatre" (theatre) and ' \
+               '"critical_care" (critical care place).' in said and "This one has no" not in said
+
+
+@pytest.mark.parametrize("route", [{}, {"route": SENT_ON}])
+def test_laydown_and_read_say_first_of_a_route_of_the_laydowns_own_that_the_lines_below_tell_the_standard_one(route):
+    raw, first = run.load("01_110"), (
+        "- a run of this laydown goes by the route its file carries; the settings below are told as the standard route uses "
+        "them, and its own may do otherwise in all but who goes first and how many casualties a platform takes")
+    for at in islice(pages(raw["facility"] | route, raw["casualty"]), 2):
+        told, = (m.value.splitlines() for m in at.markdown if "surgery does not start until" in m.value)
+        assert (told[0] == first) == bool(route) == ("route" in " ".join(told)) and len(told) > 3
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_read_tells_of_the_route_of_the_laydown_in_hand_and_not_of_the_one_whose_run_was_kept(first):
+    """The standard route written out plays the plan of none at all, so the engine is asked for one run of the two."""
+    raw, now = run.load("01_110"), store.Hand()
+    bare = raw["facility"] | {"name": "mine"}
+    one = {False: bare, True: bare | {"route": tomllib.loads(contract.ROUTE.read_text(encoding="utf-8"))}}
+    now.put(store.Casualties("some", raw["casualty"]))
+    now.put(store.Laydown("mine", one[first]))
+    store.played.clear()
+    store.worked_out.clear()
+    at = app("read", **{store.HAND: now})
+    for carries in (first, not first):
+        in_hand(at).put(store.Laydown("mine", one[carries]))
+        assert ("goes by the route its file carries" in text(quiet(at.run()))) == carries
+
+
+@pytest.mark.parametrize("route, words", [
+    ({"a": 1}, "route: the file leaves out bill, leave, level and step and the engine does not read a."),
+    *((SENT_ON | {part: rows}, words) for part, rows, words in (
+        ("level", [3], "Expected level = {...}"), ("step", [], "Expected a list of steps"),
+        *(("step", [SENT_ON["step"][0], SENT_ON["step"][1] | {"timer": [{"after": ["casualty", field], "then": "done"}]},
+                    *SENT_ON["step"][2:]], f"{field} needs an integer >= 0") for field in ("id", "type")),
+        ("bill", [{"request": "operate", "units": {"crane": 1}}, SENT_ON["bill"][1]],
+         "Pools data/pools.toml does not list: ['crane']")))])
+def test_a_route_that_a_laydown_writes_out_is_refused_by_what_it_leaves_out_or_in_the_engines_own_words_alone(route, words):
+    """No page writes one. What is left out of its tables, or not read, is told in the sentence for that of any table; of
+    the rest the table of sentences knows nothing, and none that is for something else is given."""
+    raw = run.load("01_110")
+    for at in pages(raw["facility"] | {"route": route}, raw["casualty"]):
+        said = text(at).replace("\\", "").replace("\u2060", "")
+        assert words in said and not re.search("What is written there|The file|the model needs", said)
+
+
 @pytest.mark.parametrize("typed, wrote, whose", [
     (1.5, "1.5", "The engine's own words: bays needs an integer"), (-1, "-1", "The engine's own words: bays needs"),
-    (5e9, "5,000,000,000", "This app refuses it, before the engine plays it")])
+    (5e9, "5,000,000,000", "This app does not ask the engine to play it.")])
 def test_a_figure_typed_that_the_model_does_not_take_is_refused_in_words_goes_on_showing_and_nothing_is_played(
         typed, wrote, whose):
     at = put(begun(), BAYS, typed)
-    needs = "takes no figure over 1,000,000,000" if typed == 5e9 else "needs a whole number, 1 or more"
+    needs = "takes no figure over 1,000,000,000, the last minute it plays to" if typed == 5e9 else (
+        "needs a whole number, 1 or more")
     for said in (at.warning[0].value, at.warning[1].value):  # at the head of the page, and under the box
         assert f"itu bay, bays: the model {needs}. You wrote {wrote}." in said.replace("\\", "")
     assert text(at).replace("\\", "").replace("\u2060", "").count(whose) == 2 and not at.info

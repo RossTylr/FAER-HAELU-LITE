@@ -3,7 +3,9 @@
 from collections import Counter
 from copy import deepcopy
 from dataclasses import replace
+from datetime import date
 import re
+import tomllib
 
 import pytest
 
@@ -68,7 +70,7 @@ def test_the_minutes_to_being_fit_to_move_run_from_the_step_the_sentence_names(c
     """The engine counts them from admission, which is later than the end of surgery wherever admission waits."""
     _, record, _ = played(case)
     at = {(e["event"], e["who"]): e["t"] for e in record["events"] if "who" in e}
-    told = "\n".join(assumptions(reading(case), teller(case).names, {}, ""))
+    told = "\n".join(assumptions(reading(case), teller(case).names, record["input"]["facility"], {}, ""))
     minutes, step = re.search(r"^a casualty is fit to move (\d+) minutes after (.+)$", told, re.M).groups()
     since = {"it is admitted from surgery": "admit", "surgery": "finished"}[step]
     fit = [who for event, who in at if event == "fit"]
@@ -293,15 +295,29 @@ def test_what_nobody_stated_is_said_to_be_assumed():
     given = run.assumed("l1_two_bays_one_nurse")
     assert given["facility", "policy", "queue"] == "priority_age" and run.assumed("r_delay") == {}
     filled = {path[-1]: value for path, value in given.items()}
-    told = assumptions(reading("l1_two_bays_one_nurse"), teller("l1_two_bays_one_nurse").names, filled, run.ENGINE)
+    _, record, _ = played("l1_two_bays_one_nurse")
+    told = assumptions(reading("l1_two_bays_one_nurse"), teller("l1_two_bays_one_nurse").names,
+                       record["input"]["facility"], filled, run.ENGINE)
     assert any("does not state queue = priority_age" in x and "working assumptions" in x for x in told)
-    assert any(run.ENGINE[:12] in x and played("l1_two_bays_one_nurse")[1]["state"]["world"][:12] in x for x in told)
+    assert any(run.ENGINE[:12] in x and record["state"]["world"][:12] in x for x in told)
 
 
 def test_who_goes_first_is_told_as_the_facility_sets_it():
     assert "the higher priority, then the earlier to ask" in words.setting("queue", "priority_age")
     assert "whatever the priority" in words.setting("queue", "age")
-    assert words.setting("queue", "lottery") == "queue = lottery"  # no word for it: as it is written, and not guessed
+    assert words.setting("queue", "lottery") == 'queue = "lottery"'  # no word for it: as it is written, and not guessed
+    odd = {"a b": ["true", True, 1.5, date(2026, 12, 26), []], "c": {}}  # some of which this app writes in no file
+    assert words.setting("queue", odd) == 'queue = { "a b" = ["true", true, 1.5, 2026-12-26, []], c = {} }'
+    assert tomllib.loads(words.setting("queue", odd)) == {"queue": odd}
+    assert words.setting("queue", "age\u200b") == 'queue = "age\\u200B"'  # what does not print is not left unseen
+    assert words.setting("queue", "age\ud800") == 'queue = "age\\uD800"'  # nor half a character, which no page can show
+
+
+@pytest.mark.parametrize("value", [
+    "C:\\age\u200b", 'the "age"\u200b', "priority_age\u00a0", "a\x1f\n\\\U000e0041", "日本 \u3000"])
+def test_what_a_file_says_is_told_so_that_it_reads_back_as_the_very_value_with_nothing_in_it_left_unseen(value):
+    told = words.filed({"a": [value]})
+    assert told.isprintable() and tomllib.loads(f"queue = {told}") == {"queue": {"a": [value]}}
 
 
 @pytest.mark.parametrize("points", [10, 30, 45, 60])
@@ -375,10 +391,11 @@ def test_the_ruling_s_phrases_are_allowed_whole_and_of_an_exceeded_run_alone():
 
 @pytest.mark.parametrize("case", PINNED)
 def test_no_sentence_of_any_case_gives_advice_a_verdict_or_an_outcome(case):
-    r, t = reading(case), teller(case)
+    r, t, facility = reading(case), teller(case), played(case)[1]["input"]["facility"]
     head, lines = status(r, t)
     links = [link for s in stretches(case).values() for link in t.chain(s)[0]]
-    everything = [head, *lines, growing(r), lined(r), *facts(r, t.names), *assumptions(r, t.names, {}, run.ENGINE),
+    everything = [head, *lines, growing(r), lined(r), *facts(r, t.names),
+                  *assumptions(r, t.names, facility, {}, run.ENGINE),
                   *map(t.label, stretches(case).values()), *(x for link in links for x in (link.head, *link.lines))]
     assert not [x for x in everything if never(x, r)]
 
