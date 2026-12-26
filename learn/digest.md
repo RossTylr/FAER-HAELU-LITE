@@ -3,6 +3,63 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## A11
+
+Round 2, fresh skeptic, after the one revision: **VERDICT: REVISE**. One finding, and it stands: the loop has no second
+revision.
+- (stands) F1: MUTATE — `planner/tests/test_chain.py:88` — two earlier tests of the chain, changed by this turn, hold less
+  than they did. Where staff limit, no test now holds how much of a nurse's or a doctor's time a chain says stood free, or
+  that it is told in person-minutes: the count a minute at a time leaves out measured staff and is run only by
+  `data/pools.toml` as it stands, where both kinds are measured, and the sentence "nurse: free and unusable for 2.5
+  person-minutes" went. `planner/tests/test_facts.py:118` says that the chain's tests hold this; for staff they do not. —
+  Three changes, each alone: points in place of persons, or "unit-minutes" for staff (`planner/words.py:234`); points
+  written as unit-minutes in the chain (`planner/chain.py:209`). All 2,004 planner tests pass with each, and HEAD's fail.
+  Case 10 played where staff limit then says 2,700 person-minutes for 45. The gap is in the tests alone: the reviewer ran
+  the same count where staff limit, and where one kind does, and found no fault in any of the 51 cases that play; and by
+  the pool table as it stands no page shows such a sentence. The seat that ran the loop made the three changes again on
+  both trees, here against the 1,451 tests that touch a chain, and found the same.
+- U1: MUTATE — For the owner, older than this turn: no test holds that staff are left out of "Place or thing whose units
+  were held for the largest part of the run" (`planner/facts.py:172`). The part of the run that a nurse is held for would
+  have to be larger than that of any place or thing: 01_110's casualties with two tables, two teams, three bays, three
+  ventilators, three ambulances and one nurse is one such run.
+- U2: MUTATE — For the owner: no test holds that a measured kind of staff is shown as written in the key
+  (`planner/pages/shared.py:48`, new in this turn). Its name in the pool table would have to hold & or <.
+- U3: R31 — Unknown, older than this turn: for a laydown whose theatre leaves out the table that holds its surgical team,
+  `planner/messages.py:154` gives "theatre: the file leaves out staff." The reviewer found no page that can reach it: such a
+  design file and such a hand case are both declined at opening first, in the surgical team's own name.
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. F1 to F3 went back to the builder, with S1 to S3 from checkers run beside
+it.
+- (fixed) F1: GENERAL — `planner/compare.py:155` — "figures that can change a run" counted the nurses and doctors present,
+  which change no event of any run while they are measured (124 of 124 runs for nurses and 114 of 114 for doctors,
+  played with other numbers present). Two laydowns that differ in nurses alone were told "1 figure that can change a run
+  differs".
+- (fixed) F2: MUTATE — `planner/app.py:25`, `planner/pages/shared.py:114` — a refused Save could be made silent with no
+  test failing, in two ways: the sentence dropped before the page is drawn, and the sentence told only where the Save box
+  stands (a list named 日本, which can name no file). All 1,985 planner tests passed both times.
+- (fixed) F3: GENERAL — `planner/words.py:97`, `planner/README.md:81` — the key's meaning of "free but wanted" still covered
+  a measured nurse or doctor, who is no longer counted: r_delay, minutes 390 to 450, 45 of the doctor's 60 points free and
+  A waiting for the ambulance alone, beside "(none in this run)".
+- (fixed) S1: Read said of measured staff that "any asked for is drawn, whether present or not". A request can draw less
+  than it asks for, and later.
+- (fixed) S2: a refused admission setting spoke of what "the form takes", where the form has no such box, and never said
+  what a file writes.
+- (fixed) S3: the opening list, changed and saved under its own name, did not come back when the app was next opened, as a
+  worked laydown does.
+- U1: GENERAL — older than this turn: *mine* is saved, then changed, and its own file is picked under Open; both ticks are
+  given, and Save and Open pressed in one step. If Open runs first, the change is gone from hand and file, and the page
+  says "Saved". For the owner: does the tick "Throw away what is in hand under that name" count as saying so?
+- U2: GENERAL — older than this turn: a refused Save in the same step as a successful "Draw it" is not told. Back on *mine*,
+  the page does say that its file is there and holds something else.
+- Older than this turn, from the checkers: *Open it* pressed in the step that chooses another file opens the one chosen
+  before, and by the tick given for that file can throw away unsaved work; the tick given for one name serves for another
+  if the file has come to hold that name; a policy value that is a list or a table stops Laydown with a traceback;
+  `planner/README.md` says "a draw makes up to 300 casualties", where 300 is the most it may ask for and it can make more.
+- Not reached: the pages in a real browser (the seat that ran the loop did that, before the revision and after it).
+- Found clean: every figure in the README's "What it opens with", counted from the raw events; the fall back on case 01 for
+  each of eight ways of spoiling a file; 120 random steps of two to four acts, and 24 with a grid edit beside Save, in
+  both orders; the admission setting under four staff worlds; no sentence puts the surgical team under staff.
+
 ## E1
 
 Round 1, fresh skeptic: **VERDICT: PASS**. No findings; none stand. This turn moves pins on purpose: 19 of them, and the stated

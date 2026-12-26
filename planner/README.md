@@ -19,18 +19,20 @@ streamlit run planner/app.py
 
 ## What it opens with
 
-It opens with a worked example: three laydowns and one list, kept in `designs/` and `streams/` like any you save
-yourself. The list, *three days*, is twelve casualties drawn at four a day for three days, with seed 3.
+It opens with a worked example: three laydowns, kept in `designs/` like any you save yourself, and one list, which
+comes with the app and is kept in `planner/examples/`. The list, *three days, seed 18*, is twelve casualties drawn at
+four a day for three days, with seed 18.
 
-*One bay* is one table, one critical care bay with one nurse, one ventilator and two ambulances. Two casualties are
-waiting just before the last one arrives, as many as at the minute halfway there, so the page does not say that
-capacity was exceeded. *Two bays* adds a second bay and a second nurse, and nobody is waiting just before the last
-one arrives. *Two bays, one ambulance* takes one ambulance away and shows what "blocked" looks like: four times a
-casualty is ready to leave while the ambulance is out, and the bay cannot be used until it is back, for 315 minutes
-in all.
+*One bay* is one table, one critical care bay with one nurse, one ventilator and two ambulances. One casualty is
+waiting at minute 2,023, halfway from the first arrival to the last, and three are waiting just before the last one
+arrives at minute 3,775, so the page says that capacity was exceeded, and from minute 2,305. *Two bays* adds a second
+bay and a second nurse, and nobody is waiting at either of those two minutes. *Two bays, one ambulance* takes one
+ambulance away and shows what "blocked" looks like: twice a casualty is ready to leave while the ambulance is out, and
+the bay cannot be used until it is back, for 176 minutes in all.
 
 Compare opens with the first two side by side, and the third can be added there. None of the three is a
-recommendation. If the files are not there, the app opens on the hand case `01_110` instead.
+recommendation. If you change one of these laydowns, or the list, and save it under the same name, the app opens with
+it as you saved it from then on. If any of these files is not there, the app opens on the hand case `01_110` instead.
 
 ## The four pages
 
@@ -46,10 +48,10 @@ equal intervals. In each, a lane is filled from its foot with how the minutes of
 the lanes stands how many casualties of each priority were waiting. The stretch you choose is then drawn by itself
 underneath, with the waits of the casualties it is about, fifteen of them at the most.
 
-**Laydown** holds every figure of the facility: tables, bays, staff, ventilators, ambulances and their round trip,
-turnarounds, and the policy it is run by. The laydowns of the hand cases are the owner's and cannot be changed.
-Copy one under a name of your own and change that. If what you have set out cannot be played, the page says which
-figure is at fault and why. What you type is never changed for you.
+**Laydown** holds every figure of the facility: tables, surgical teams, bays, ventilators, nurses and doctors,
+ambulances and their round trip, turnarounds, and the policy it is run by. The laydowns of the hand cases are the
+owner's and cannot be changed. Copy one under a name of your own and change that. If what you have set out cannot be
+played, the page says which figure is at fault and why. What you type is never changed for you.
 
 **Casualties** holds the list. You can write it a row at a time, or draw it: say how many a day, for how many days,
 in what mix of priorities and kinds, and give a seed. A draw makes up to 300 casualties. The same figures and the
@@ -58,7 +60,8 @@ level of care says what kind of place a casualty needs after surgery. Neither is
 
 **Compare** puts two or three laydowns side by side against one list. It says which figures differ between them,
 how the time of each resource differs, and what the waits in each were short of. When two laydowns differ in more
-than one figure, it says that a difference between their runs cannot be put down to one of them alone.
+than one figure, it says that a difference between their runs cannot be put down to one of them alone. Names are not
+compared, nor, while nobody waits for staff, how many of them admission after surgery asks for: neither changes a run.
 
 ## What it says of a run
 
@@ -77,17 +80,19 @@ A place is **working** while care or work goes on in it, and **reserved** while 
 not there yet. It is **blocked** when the casualty in it is ready to move on and cannot, because what comes next is
 not free. **Turnaround** is being made ready with nobody in it, and **off** is not yet open. What is left is
 **free**. Part of that is **free but wanted**: a waiting casualty has asked for it, and is short of something else,
-so it stands idle all the same. A request is given whole or not at all, which is why one full bay can leave a table
-and a team idle.
+so it stands idle all the same. That is never said of a kind of staff that is measured, as is told below, because
+nobody waits for it. A request is given whole or not at all, which is why one full bay can leave a table and a team
+idle.
 
 A lane is a pool and not a particular bed. The record says how many bays are held and for whom, never which.
 
 ## What to bear in mind
 
-Whether staff can hold a casualty back is set in `data/pools.toml`, a row to each kind of them, and the pages say
-which it is. A kind whose row says `limits = false` is measured: it is drawn whether present or not, nobody waits
-for it, and Read shows what was drawn beyond those present. Any other kind limits: a casualty waits until enough of
-them are free, and a facility with few of them can lock.
+On every page *staff* means nurses and doctors. A surgical team is a thing, as a table is: it has a lane, and a
+casualty can wait for one. Whether a casualty can wait for a nurse or a doctor is set in `data/pools.toml`, a row to
+each of the two, and the pages say which it is. A kind whose row says `limits = false` is measured: nobody waits for
+it, and what is drawn of it beyond those present is counted on Read as short. Any other kind limits: a casualty waits
+until enough of them are free, and a facility with few of them can lock.
 
 A facility is one theatre, one critical care module and one kind of platform for now; there is no ward and no
 resuscitation. Durations and needs are planning placeholders, and a type of casualty is only a label on a row of
@@ -97,7 +102,7 @@ them.
 
 "Save" writes a laydown to `designs/` and a list to `streams/`, each as one TOML file that can be read, copied and
 sent to somebody else. Nothing else is kept: what you have not saved is gone when the browser tab is closed. The
-app never writes in `cases/`, where the owner's hand cases stand.
+app never writes in `cases/`, where the owner's hand cases stand, nor in `planner/examples/`.
 
 ## Its tests
 

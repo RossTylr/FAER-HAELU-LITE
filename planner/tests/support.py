@@ -89,6 +89,11 @@ def overdrawn() -> tuple[dict, dict[str, int]]:
 PINNED = sorted(p.name.removesuffix(".pin.json") for p in run.CASES.glob("*.pin.json"))
 PLAYED = [case for case in run.cases() if plays(case)]
 DESIGNS = store.DESIGNS  # where the app keeps a design; each test has another folder in its place
+# for pytest.mark.parametrize, data/pools.toml each way it may be of staff: what staff_limit is given, and in words the
+# staff a casualty can wait for and those nobody waits for
+EACH_TABLE = dict(argnames="limits, can, cannot", argvalues=[
+    ({}, "a nurse or a doctor", ""), (dict(nurse=False), "a doctor", "a nurse"),
+    (dict(nurse=False, doctor=False), "", "a nurse or a doctor")], ids=["staff limit", "one kind limits", "measured"])
 LOCKED = ["l1_two_bays_one_nurse", "l2_c_at_539", "l3_c_at_540", "r_l01", "r_l02", "r_l03", "r_l04"]
 
 
@@ -154,12 +159,17 @@ def queued(record: dict) -> list[int]:
     return count
 
 
+def limiting() -> set[str]:
+    """The resources a request waits for: every one but those of which data/pools.toml says that they do not limit."""
+    return {row["name"] for row in contract.pool_rows()[0] if row.get("limits", True)}
+
+
 @by_table
 def by_hand(case: str) -> dict[str, dict]:
     """By resource, the minutes free but wanted, waited short of it, held by a casualty, and held beyond what there is,
     counted one minute at a time from the events alone; the most held at once; and, for those free but wanted, what the
     casualty each unit would go to is short of: the free units go round those who ask for them in the order they are
-    served. What is off is held by nobody."""
+    served. What is off is held by nobody, and what does not limit is wanted by nobody (ruling R18)."""
     raw, record, have = played(case)
     first = {c["id"]: c["priority"] if raw["facility"]["policy"]["queue"] == "priority_age" else ""
              for c in raw["casualty"]}
@@ -167,7 +177,7 @@ def by_hand(case: str) -> dict[str, dict]:
     for e in record["events"]:
         at[e["t"]].append(e)
     count = {"wanted": Counter(), "waited": Counter(), "held": Counter(), "short": Counter(), "peak": Counter()}
-    wants = {r: Counter() for r in have}
+    wants, limits = {r: Counter() for r in have}, limiting()
     for minute in range(record["until"]):
         for e in at[minute]:
             if e["event"] == "barrier":
@@ -186,7 +196,7 @@ def by_hand(case: str) -> dict[str, dict]:
             left = max(0, left)
             for who in sorted(asks, key=lambda who: (first[who], asks[who][2], who)):
                 line, asked, _ = asks[who]
-                given = 0 if r in short[line] else min(left, asked.get(r, 0))
+                given = min(left, asked.get(r, 0)) if r in limits and r not in short[line] else 0
                 left -= given
                 count["wanted"][r] += given
                 wants[r].update({q: given for q in short[line] if given})
@@ -231,6 +241,15 @@ def sent(at: AppTest, grid: int, **written: object) -> AppTest:
     states = at._tree.get_widget_states()
     states.widgets.append(WidgetState(id=at.dataframe[grid].proto.id, string_value=json.dumps(
         {"edited_rows": {}, "added_rows": [], "deleted_rows": []} | written)))
+    return quiet(at._run(states, 30))
+
+
+def step(at: AppTest, *keys: str) -> AppTest:
+    """One step in which a browser sends these widgets last and in this order, which is the order their callbacks run
+    in, together with whatever else the test has set or pressed since the last."""
+    last = [next(one.proto.id for one in at.main if getattr(one, "key", None) == key) for key in keys]
+    states = at._tree.get_widget_states()
+    states.widgets.sort(key=lambda widget: last.index(widget.id) if widget.id in last else -1)
     return quiet(at._run(states, 30))
 
 

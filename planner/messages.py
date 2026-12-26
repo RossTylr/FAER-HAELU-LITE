@@ -98,7 +98,7 @@ def figure(part: Part, box: Box, raw: dict) -> SimpleNamespace:
     """One figure of the laydown: all that its box says of it, and what else a sentence may."""
     value = at(raw, ("facility", *box.path))
     return SimpleNamespace(**vars(box) | dict(
-        paths=(box.path,), place=part.name, kind=part.kind, value=value, wrote=box.written(value),
+        paths=(box.path,), place=part.name, kind=part.kind, value=value, wrote=box.written(value), under=box.under,
         fits=listed(str(n) for n in range(1, 1 + box.scale) if box.scale % n == 0), choices="; ".join(box.choices)))
 
 
@@ -131,14 +131,16 @@ def laid_out(raw: dict, catalogue: Catalogue) -> dict[str, object]:
 
 
 def tabled(label: str, raw: dict, figures: list[SimpleNamespace], catalogue: Catalogue) -> dict[str, str]:
-    """Of the table of the file that the engine names by a label: what it is called, and what is written there."""
+    """Of the table of the file that the engine names by a label: what it is called, and what is written there. A table
+    within a part goes by what its figures stand under, or by their own names if that is nothing."""
     found = {"world": ("the case", raw), "facility": ("the laydown", raw.get("facility")),
              "policy": ("policy", at(raw, ("facility", "policy")))}
     for one in figures:
         found[one.kind] = one.place, None  # which is a table, or it would have no figures
         if one.group:
+            holds = dict.fromkeys(x.under or x.name for x in figures if x.path[:-1] == one.path[:-1])
             found[catalogue.form(one.kind)["check"][one.group]["label"]] = (
-                f"{one.place}, {words.GROUPS.get(one.group, one.group)}", at(raw["facility"], one.path[:-1]))
+                f"{one.place}, {listed(holds)}", at(raw["facility"], one.path[:-1]))
     part, there = found.get(label, (label, None))
     return {"part": part, "there": written(there)}
 

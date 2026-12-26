@@ -1,18 +1,22 @@
 """The Laydown page, driven as a planner drives it: copy, change, refused, put right, saved, opened, and read."""
 
+from collections import defaultdict
 from copy import deepcopy
+import re
 
+from engine import contract
 import pytest
 from streamlit.testing.v1 import AppTest
 
 from planner import run, store, words
 from planner.catalogue import BIGGEST
 from planner.design import copied, edited
-from planner.tests.support import app, go, played, quiet, staff_measured, text
+from planner.tests.support import EACH_TABLE, app, go, played, quiet, staff_limit, staff_measured, text
 from planner.tests.test_facts import NEVER
 from planner.words import plain
 
 BAYS, NURSES, TABLES = "module.1.places", "module.1.staff.nurse", "module.0.places"
+ADMISSION = ("policy", "admission")
 
 
 def begun(name: str = "mine") -> AppTest:
@@ -58,15 +62,65 @@ def shown(at: AppTest) -> dict[str, dict]:
             for b in getattr(at, kind) if b.key.count("/") == 2}
 
 
+def headed(at: AppTest) -> dict[tuple[str, str], list[str]]:
+    """The figures of the laydown in hand, by the part of it and the heading within that part each stands under, all as
+    the page calls them."""
+    part, head, found = "", "", defaultdict(list)
+    for one in at.main:
+        if one.type == "subheader":
+            part, head = one.value, ""
+        elif one.type == "markdown" and re.fullmatch(r"[*]{2}[^*]+[*]{2}", one.value):
+            head = one.value.strip("*")
+        elif one.type in ("number_input", "text_input", "selectbox") and one.key.count("/") == 2:
+            found[part, head].append(one.label)
+    return found
+
+
 def test_a_hand_case_s_own_laydown_is_shown_and_cannot_be_changed():
     at = app("laydown")
     assert at.title[0].value == "Laydown" and "Copy it to change it" in text(at)
     assert "the planner sets every figure of it, and this app neither chooses the facility nor improves it" in text(at)
     figures = [b for kind in ("number_input", "text_input", "selectbox") for b in getattr(at, kind)
                if b.key.startswith("01_110/")]
-    assert len(figures) == 24 and all(b.disabled for b in figures)
+    assert len(figures) == 23 and all(b.disabled for b in figures)
     assert plain("The engine plays 01_110 against the casualties in hand, 01_110.") in at.info[0].value
     assert "laydown/save it" not in [b.key for b in at.button] and "nothing but its name" not in text(at)
+
+
+def test_surgical_teams_stand_beside_the_tables_and_staff_are_the_nurses_and_the_doctors():
+    """Ruling R31. The facility file writes the team in the theatre's staff table; it is a thing, as a table is."""
+    found = headed(app("laydown"))
+    assert found["Theatre", ""] == ["Tables", "Surgical teams", plain("Turnaround (minutes)")]
+    assert {part: figures for (part, head), figures in found.items() if head == "Staff"} == {
+        "itu bay · critical care place": ["Nurses", "Doctors"]}
+
+
+def test_a_pool_added_to_the_tables_falls_on_the_same_side_on_every_page(monkeypatch):
+    """Two that no request asks for, so that the engine plays them as they stand: porters, who are people and are
+    written among the theatre's own figures; and lifts, which are things and are written in a staff table."""
+    (rows, scale), forms, given = contract.pool_rows(), contract.facility_rows(), dict(least=0)
+    rows += [dict(name="porter", module="theatre", field=["porters"], counts="porters", scale=60, limits=False) | given,
+             dict(name="lift", module="critical_care", field=["staff", "lift"], counts="lifts", scale=1) | given]
+    forms["module"][0]["fields"] += " porters"
+    forms["module"][1]["check"]["staff"]["keys"] += " lift"
+    monkeypatch.setattr(contract, "pool_rows", lambda *_: (deepcopy(rows), scale))
+    monkeypatch.setattr(contract, "facility_rows", lambda *_: deepcopy(forms))
+    now = store.Hand()
+    now.put(store.Casualties("three", run.load("01_110")["casualty"]))
+    for name, many in (("two", 2), ("one", 1)):
+        facility = run.load("01_110")["facility"] | {"name": name}
+        facility["module"][0]["porters"] = facility["module"][1]["staff"]["lift"] = many
+        now.put(store.Laydown(name, facility))
+    at = app("laydown", **{store.HAND: now})
+    found = headed(at)
+    assert found["Theatre", "Staff"] == ["Porters"] and "Lifts" in found["itu bay · critical care place", ""]
+    assert found["itu bay · critical care place", "Staff"] == ["Nurses", "Doctors"]
+    assert "no casualty waits for a porter: " in text(at).replace("\\", "")
+    for page, account in (("read", 0), ("compare", 1)):  # which table has places and things; the last has staff
+        tables = [" ".join(table.value.index) for table in go(at, page).table]
+        lanes, *load = (chart.proto.spec for chart in at.main.get("plotly_chart"))
+        assert all("lift" in things and "porter" not in things for things in (tables[account], lanes)), page
+        assert all("porter" in people and "lift" not in people for people in (tables[-1], *load)), page
 
 
 def test_the_store_changes_no_hand_case_whatever_asks_it_to(monkeypatch):
@@ -313,17 +367,56 @@ def test_levels_of_care_staff_and_who_goes_first_are_told_as_they_are():
     assert "Casualty B needs ward care after surgery" in at.warning[0].value
 
 
-@pytest.mark.parametrize("limits, told", [
-    (dict(nurse=False, doctor=False), "no casualty waits for a nurse or a doctor: "),
+@pytest.mark.parametrize("limits, told, boxes", [
+    (dict(nurse=False, doctor=False), "no casualty waits for a nurse or a doctor: ", []),
     (dict(nurse=False), "a casualty can wait for a doctor, and a run can lock for want of one; no casualty waits for a "
-                        "nurse: ")])
-def test_a_laydown_says_of_each_kind_of_staff_whether_a_casualty_waits_for_it(limits, told, monkeypatch):
+                        "nurse: ", ["Admission after surgery asks for"])])
+def test_a_laydown_says_of_each_kind_of_staff_whether_a_casualty_waits_for_it(limits, told, boxes, monkeypatch):
     staff_measured(monkeypatch, **limits)
     at = begun()
     said = text(at).replace("\\", "")
     assert (f"As the engine stands, {told}what is drawn beyond those written here is counted on Read.") in said
     assert "once it is fit to move and what that waits for is free" in said and "what that asks for" not in said
-    assert box(at, "policy.admission").label == "Admission after surgery asks for"
+    assert [b.label for b in at.selectbox if b.key.endswith("/policy.admission")] == boxes
+
+
+@pytest.mark.parametrize(**EACH_TABLE)
+def test_the_admission_setting_has_a_box_where_a_casualty_can_wait_for_staff_and_is_told_in_words_where_none_can(
+        limits, can, cannot, monkeypatch):
+    """Whichever value it has. What Laydown tells of a setting with no box, Read tells of the run, in the same words."""
+    staff_limit(monkeypatch, **limits)
+    at = begun()
+    for value, asked in words.CHOICES.items():
+        in_hand(at).put(edited(in_hand(at).laydowns["mine"], ADMISSION, value))
+        shown = [*go(at, "laydown").main]
+        boxes = [b.value for b in at.selectbox if b.key.endswith("/policy.admission")]
+        told, = (shown[n + 1].value.splitlines() for n, one in enumerate(shown)
+                 if one.type == "markdown" and "no box sets" in one.value)
+        of_it = [line for line in told if "admission after surgery" in line]
+        sentence = plain(f"admission after surgery asks for {asked}, and no casualty waits for {cannot}")
+        assert (boxes, of_it) == (([asked], []) if can else ([], [f"- {sentence}"]))
+        assert len(told) > 3 and {*told} <= {*text(go(at, "read")).splitlines()}
+
+
+@pytest.mark.parametrize(**EACH_TABLE)
+def test_a_design_that_differs_from_its_source_in_that_setting_alone_is_told_so_and_is_compared_by_what_it_changes(
+        limits, can, cannot, designs, monkeypatch):
+    """Opened from a file, which may carry either value whether or not there is a box for it."""
+    staff_limit(monkeypatch, **limits)
+    store.save(edited(copied(store.Laydown("01_110", run.load("01_110")["facility"]), "margin"), ADMISSION,
+                      "packaging_margin"))
+    at = quiet(app("laydown").selectbox(key="laydown/file").set_value("margin.toml").run())
+    quiet(at.button(key="laydown/open it").click().run())
+    asks = f"policy, admission after surgery {'asks' if cannot else 'waits'} for"
+    was, now = words.CHOICES.values()
+    assert f"{asks}: was {was}, now {now}" in text(at).replace("\\", "") and "nothing but its name" not in text(at)
+    said = text(go(at, "compare")).replace("\\", "")
+    if can:
+        assert "1 figure differs, and 21 are the same." in said
+        assert at.table[0].value.loc[asks].tolist() == [was, now]
+    else:
+        assert "No figure that can change a run differs between these laydowns." in said
+        assert said.count("Every figure is the same in every design.") == 3 and "admission" not in said
 
 
 def test_a_laydown_whose_file_has_another_rule_for_who_goes_first_is_told_so(designs):
@@ -372,13 +465,15 @@ def test_the_largest_figures_a_box_takes_are_played_and_read_whole():
     assert words.number(whole * 1000 + 1) == f"{BIGGEST * end * 1000 + 1:,}"  # a table's own whole number, and no float
 
 
-def test_a_page_opened_at_its_own_address_before_the_app_has_run_is_the_app_s_page(monkeypatch):
+@pytest.mark.parametrize("page, title", [("read", "What each resource did"), ("laydown", "Laydown"),
+                                         ("casualties", "Casualties"), ("compare", "Compare")])
+def test_a_page_opened_at_its_own_address_before_the_app_has_run_is_the_app_s_page(page, title, monkeypatch):
     """Streamlit runs a file of pages/ alone until app.py has run once; the page then sends the reader through it."""
     from streamlit.runtime.pages_manager import PagesManager
     monkeypatch.setattr(PagesManager, "uses_pages_directory", True)
     at = AppTest.from_file(str(run.ROOT / "planner" / "app.py"), default_timeout=30)
-    quiet(at.switch_page("pages/laydown.py").run())
-    assert at.title[0].value == "Laydown" and PagesManager.uses_pages_directory is False
+    quiet(at.switch_page(f"pages/{page}.py").run())
+    assert at.title[0].value == title and PagesManager.uses_pages_directory is False
     assert at.session_state["asked for"] == ""
 
 
@@ -392,7 +487,8 @@ def test_the_page_gives_no_advice_no_verdict_and_no_outcome():
 
 def test_a_copy_of_a_hand_case_goes_on_saying_what_nobody_has_stated():
     at = go(begun(), "read")
-    assert "does not state queue = priority_age, admission = coverage" in text(at).replace("\\", "")
-    put(go(at, "laydown"), "policy.admission", "the staff needed for packaging to leave")
-    assert "admission = " not in text(go(at, "read")).replace("\\", "")
+    said = "does not state queue = priority_age, admission = coverage, {}nonvent_packaging_points = 60"
+    assert said.format("ward_nurse_points = 30, ") in text(at).replace("\\", "")
+    put(go(at, "laydown"), "policy.ward_nurse_points", 45)
+    assert said.format("") in text(go(at, "read")).replace("\\", "")
     assert edited(in_hand(at).laydowns["mine"], ("name",), "x").copied[0] == "01_110"

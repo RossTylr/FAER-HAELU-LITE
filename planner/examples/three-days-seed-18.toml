@@ -1,0 +1,207 @@
+name = "three days, seed 18"
+
+[planner]
+drawn = "efe265faf78c"
+changed_since_drawn = false
+
+[planner.asked]
+seed = 18
+per_day = 4
+days = 3
+
+[planner.asked.priority]
+T1 = 2
+T2 = 1
+T3 = 0
+
+[[planner.asked.kind]]
+arrives_resuscitated = true
+type = "D1 blast polytrauma"
+ventilated_after_surgery = true
+weight = 1
+surgery_min = 150
+critical_care_need_min = 5760
+ward_need_min = 8640
+return_to_theatre_due_min = 1440
+packaging_min = 45
+handover_min = 15
+
+[[planner.asked.kind]]
+arrives_resuscitated = true
+type = "D3 limb gunshot wound"
+ventilated_after_surgery = false
+weight = 1
+surgery_min = 60
+critical_care_need_min = 0
+ward_need_min = 4320
+packaging_min = 15
+handover_min = 15
+
+[[planner.asked.kind]]
+arrives_resuscitated = true
+type = "D1 blast polytrauma"
+ventilated_after_surgery = false
+weight = 1
+surgery_min = 150
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "01"
+type = "D1 blast polytrauma"
+arrives_min = 272
+priority = "T1"
+arrives_resuscitated = true
+ventilated_after_surgery = false
+surgery_min = 150
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "02"
+type = "D3 limb gunshot wound"
+arrives_min = 880
+priority = "T1"
+arrives_resuscitated = true
+ventilated_after_surgery = false
+surgery_min = 60
+critical_care_need_min = 0
+ward_need_min = 4320
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "03"
+type = "D1 blast polytrauma"
+arrives_min = 1402
+priority = "T1"
+arrives_resuscitated = true
+ventilated_after_surgery = true
+surgery_min = 150
+critical_care_need_min = 5760
+ward_need_min = 8640
+return_to_theatre_due_min = 1440
+packaging_min = 45
+handover_min = 15
+
+[[casualty]]
+id = "04"
+type = "D3 limb gunshot wound"
+arrives_min = 1676
+priority = "T1"
+arrives_resuscitated = true
+ventilated_after_surgery = false
+surgery_min = 60
+critical_care_need_min = 0
+ward_need_min = 4320
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "05"
+type = "D1 blast polytrauma"
+arrives_min = 1880
+priority = "T1"
+arrives_resuscitated = true
+ventilated_after_surgery = true
+surgery_min = 150
+critical_care_need_min = 5760
+ward_need_min = 8640
+return_to_theatre_due_min = 1440
+packaging_min = 45
+handover_min = 15
+
+[[casualty]]
+id = "06"
+type = "D3 limb gunshot wound"
+arrives_min = 2305
+priority = "T1"
+arrives_resuscitated = true
+ventilated_after_surgery = false
+surgery_min = 60
+critical_care_need_min = 0
+ward_need_min = 4320
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "07"
+type = "D1 blast polytrauma"
+arrives_min = 2598
+priority = "T2"
+arrives_resuscitated = true
+ventilated_after_surgery = false
+surgery_min = 150
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "08"
+type = "D3 limb gunshot wound"
+arrives_min = 2913
+priority = "T1"
+arrives_resuscitated = true
+ventilated_after_surgery = false
+surgery_min = 60
+critical_care_need_min = 0
+ward_need_min = 4320
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "09"
+type = "D1 blast polytrauma"
+arrives_min = 3074
+priority = "T1"
+arrives_resuscitated = true
+ventilated_after_surgery = false
+surgery_min = 150
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "10"
+type = "D1 blast polytrauma"
+arrives_min = 3499
+priority = "T2"
+arrives_resuscitated = true
+ventilated_after_surgery = false
+surgery_min = 150
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "11"
+type = "D3 limb gunshot wound"
+arrives_min = 3572
+priority = "T2"
+arrives_resuscitated = true
+ventilated_after_surgery = false
+surgery_min = 60
+critical_care_need_min = 0
+ward_need_min = 4320
+packaging_min = 15
+handover_min = 15
+
+[[casualty]]
+id = "12"
+type = "D1 blast polytrauma"
+arrives_min = 3775
+priority = "T1"
+arrives_resuscitated = true
+ventilated_after_surgery = false
+surgery_min = 150
+critical_care_need_min = 5760
+ward_need_min = 8640
+packaging_min = 15
+handover_min = 15

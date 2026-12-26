@@ -1,6 +1,7 @@
 """What the pages share: widgets and layout. What they show comes from the modules beside this folder."""
 
 from collections.abc import Callable
+from html import escape
 
 import pandas as pd
 import streamlit as st
@@ -43,8 +44,8 @@ def table(rows: dict[str, dict], alt: str) -> None:
 
 def key_to_states(stood: set[str], none: str = "none in this run") -> None:
     """Every state, always, with those that nothing shown stood in said to be so."""
-    means = words.STATES | {"wanted": words.WANTED_MEANS}
-    items = "".join(f'<span>{charts.swatch(s)} <b>{words.WANTED if s == "wanted" else s}</b>: {means[s]}'
+    means = words.STATES | {"wanted": words.wanted(store.catalogue().staff[1])}
+    items = "".join(f'<span>{charts.swatch(s)} <b>{words.WANTED if s == "wanted" else s}</b>: {escape(means[s])}'
                     f'{"" if s in stood else f" <i>({none})</i>"}</span>'
                     for s in [*account.STATES, "wanted"])
     st.html("<style>.states{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;line-height:1.35}"
@@ -79,18 +80,19 @@ def in_hand(where, label: str, key: str, now: Callable[[], Kept]) -> None:
 
 
 def tried(where: str, act: Callable, *given: object) -> bool:
-    """Do what a button or a box asks for. If the store declines it, its sentence is kept to be shown there, once."""
+    """Do what a button or a box asks for. If the store declines it, its sentence is kept to be shown there, once, on
+    the page that is drawn next. If that page has no such place, app.py drops it."""
     try:
         act(*given)
     except store.Declined as said:
-        st.session_state[f"declined/{where}"] = str(said), said.words
+        st.session_state.setdefault("declined", {})[where] = str(said), said.words
         return False
     return True
 
 
 def declined(where: str) -> None:
     """What the store said when it last declined something here, with the engine's own words if it gave them."""
-    sentence, words = st.session_state.pop(f"declined/{where}", ("", ""))
+    sentence, words = st.session_state.get("declined", {}).pop(where, ("", ""))
     if sentence:
         st.warning(plain(sentence), icon=REFUSED)
     if words:
@@ -102,13 +104,15 @@ def declined(where: str) -> None:
 
 
 def shelf(columns: list, page: str, now: Callable[[], Kept]) -> None:
-    """Each box in its column. If the store declines what a box is to show, it says why there, and shows no more."""
-    for column, box in zip(columns, (begun, kept, opened)):
+    """Each box in its column. If the store declines what a box is to show, it says why there, and shows no more. Under
+    each stands what the store last declined to do there, whatever the box shows by then."""
+    for column, box, act in zip(columns, (begun, kept, opened), ("copy", "save", "open")):
         with column:
             try:
                 box(page, now)
             except store.Declined as said:
                 st.warning(plain(said))
+            declined(f"{page}/{act}")
 
 
 def source(one: Kept) -> str:
@@ -134,7 +138,6 @@ def begun(page: str, now: Callable[[], Kept]) -> None:
 
     st.text_input("Name for a copy", key=box, placeholder="a name of your own")
     st.button("Copy it", key=f"{page}/copy it", on_click=copy)
-    declined(box)
 
 
 def kept(page: str, now: Callable[[], Kept]) -> None:
@@ -156,12 +159,17 @@ def kept(page: str, now: Callable[[], Kept]) -> None:
     if there.lost:
         st.checkbox(f"Write over {plain(there.lost)}", key=over)
 
-    def save() -> None:  # what is in hand is then as the file gives it: nothing is said still of what it held before
-        tried(f"{page}/save", lambda: store.hand().named(one).update({one.name: store.opened(
-            store.save(now(), there.mark if st.session_state.get(over) else "").name, type(one))}))
+    def save() -> None:
+        """Save this one as it is by now, whichever is spoken of: a browser can send more than one change at once, and
+        what the button and the tick say is of this one. What is in hand is then as the file gives it: nothing is said
+        still of what it held before."""
+        now()  # which writes in it what was written a moment before
+        held = store.hand().named(one)
+        leave = there.mark if st.session_state.get(over) else ""
+        tried(f"{page}/save", lambda: held.update(
+            {one.name: store.opened(store.save(held[one.name], leave).name, type(one))}))
 
     st.button("Save it", key=f"{page}/save it", on_click=save, disabled=there.holds in ("this", "folder"))
-    declined(f"{page}/save")
 
 
 def opened(page: str, now: Callable[[], Kept]) -> None:
@@ -184,7 +192,6 @@ def opened(page: str, now: Callable[[], Kept]) -> None:
                 st.session_state[box] = None
 
         st.button("Open it", key=f"{page}/open it", on_click=take)
-    declined(f"{page}/open")
 
 
 def played(one: Laydown | None = None) -> tuple[dict, dict | None, messages.Told | None]:

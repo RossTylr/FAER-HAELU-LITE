@@ -9,9 +9,9 @@ import pytest
 import planner.catalogue
 from planner import run
 from planner.catalogue import BIGGEST, Catalogue, read, typed
-from planner.design import at
+from planner.design import at, put
 from planner.pages import shared
-from planner.tests.support import PLAYED
+from planner.tests.support import EACH_TABLE, PLAYED, staff_limit
 
 CATALOGUE = Catalogue(run.forms(), run.pools())
 
@@ -27,11 +27,34 @@ def leaves(value: object, path: tuple = ()) -> list[tuple]:
 def test_every_figure_of_every_case_has_one_box_that_holds_it_or_is_told_in_words(case):
     """But for a place's kind, which is what its form is for, and the laydown's name, which it is copied under."""
     facility = run.load(case)["facility"]
-    found = [box.path for part in CATALOGUE.parts(facility) for box in part.boxes]
-    told = [("policy", name) for name in ("send_on_when_fit", "surgery_reserves_itu_bay", "queue", "transfer")]
+    found = [box.path for part in CATALOGUE.parts(facility) for box in part.boxes if box.path not in CATALOGUE.moot]
+    told = [("policy", name) for name in (
+        "admission", "send_on_when_fit", "surgery_reserves_itu_bay", "queue", "transfer")]
     kinds = [("module", 0, "kind"), ("module", 1, "kind")]
     assert sorted(map(str, [("name",), *kinds, *told, *found])) == sorted(map(str, leaves(facility)))
     assert len(CATALOGUE.facts(facility)) == len(told) and not [*CATALOGUE.gaps(facility)]
+
+
+ADMISSION = ("policy", "admission")
+
+
+def ran(case: str, value: str) -> dict:
+    """A case's run under one value of the admission setting: what is taken, held and given back in each minute, and who
+    waits, but not the words of the request itself."""
+    raw = run.load(case)
+    record = run.play(raw | {"facility": put(raw["facility"], ADMISSION, value)})
+    return dict(until=record["until"], held=record["state"]["held"], events=[
+        {k: bool(v) if k in ("join", "take") else v for k, v in e.items() if k != "line"} for e in record["events"]])
+
+
+@pytest.mark.parametrize(**EACH_TABLE)
+def test_the_admission_setting_is_moot_while_no_casualty_can_wait_for_any_staff_and_it_then_changes_no_run(
+        limits, can, cannot, monkeypatch):
+    """It says how many staff admission after surgery asks for, so it changes who waits where one of them limits."""
+    staff_limit(monkeypatch, **limits)
+    assert Catalogue(run.forms(), run.pools()).moot == (set() if can else {ADMISSION})
+    changed = [case for case in PLAYED if ran(case, "coverage") != ran(case, "packaging_margin")]
+    assert bool(changed) == bool(can), changed
 
 
 def test_a_new_kind_of_place_and_a_new_field_appear_as_the_tables_write_them():
@@ -87,7 +110,7 @@ def test_who_goes_first_is_no_box_and_a_file_that_has_another_rule_is_told_as_it
     (("module", 0, "places"), True, "whole number"), (("module", 0, "places"), -1, "whole number"),
     (("module", 0, "places"), BIGGEST + 1, "whole number"), (("module", 0, "places"), None, "whole number"),
     (("module", 1, "name"), 7, "text"), (("module", 1, "name"), "a\nb", "text"),
-    (("module", 1, "stands_in_for"), ["theatre"], "critical care and ward care"),
+    (("module", 1, "stands_in_for"), ["theatre"], 'these: [] (critical care); ["ward"] (critical care and ward care)'),
     (("policy", "admission"), "never", "packaging to leave"), (("module", 1), "itu", "a table with its kind"),
     (("policy",), [], "a table of settings"), (("platform",), {}, "a list of platforms")])
 def test_what_no_box_can_hold_is_found_and_named(path, value, takes):

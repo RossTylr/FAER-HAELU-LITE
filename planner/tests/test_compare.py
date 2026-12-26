@@ -292,10 +292,10 @@ def test_facilities_side_by_side_are_matched_by_kind_whatever_the_order_they_are
     one, two, locks = (run.load(case)["facility"] for case in (ONE, TWO, LOCKS))
     turned = two | {"module": two["module"][::-1]}
     found, same = store.catalogue().beside([one, turned, locks])
-    assert found == [("itu bay, bays", ["1", "2", "2"]), ("itu bay, nurses", ["1", "2", "1"])] and same == 20
+    assert found == [("itu bay, bays", ["1", "2", "2"]), ("itu bay, nurses", ["1", "2", "1"])] and same == 19
     renamed = locks | {"module": [locks["module"][0], locks["module"][1] | {"name": "pod"}]}
     found, same = store.catalogue().beside([one, renamed])
-    assert found == [("itu bay or pod (critical care place), bays", ["1", "2"])] and same == 21
+    assert found == [("itu bay or pod (critical care place), bays", ["1", "2"])] and same == 20
 
 
 def test_two_designs_that_swap_the_names_of_two_things_have_them_told_apart_by_what_each_is():
@@ -331,7 +331,7 @@ def test_what_a_facility_a_place_or_a_platform_is_called_is_no_figure_that_diffe
     place = one | {"module": [one["module"][0], one["module"][1] | {"name": "High care"}]}
     platform = one | {"platform": [one["platform"][0] | {"name": "truck"}]}
     for other in (one | {"name": "other"}, place, platform):
-        assert store.catalogue().beside([one, other]) == ([], 22)
+        assert store.catalogue().beside([one, other]) == ([], 21)
 
 
 def test_two_resources_that_would_go_by_the_same_names_are_told_apart():

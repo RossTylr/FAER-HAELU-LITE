@@ -10,9 +10,9 @@ from planner import chain, charts, run
 from planner.account import Interval, Reading, read
 from planner.chain import Teller, opening, picked
 from planner.charts import blocks
-from planner.facts import facts
-from planner.tests.support import (LOCKED, PINNED, PLAYED, cut, drawn, facing, overdrawn, played, reading, stretches,
-                                   teller)
+from planner.facts import facts, idle
+from planner.tests.support import (LOCKED, PINNED, PLAYED, cut, drawn, facing, limiting, overdrawn, played, reading,
+                                   staff_limit, stretches, teller)
 from planner.tests.support import told as played_and_read
 from planner.words import Names, number
 
@@ -76,8 +76,8 @@ def test_what_a_chain_says_stood_free_is_the_shown_casualty_s_own_and_says_so():
 @pytest.mark.parametrize("case", PLAYED)
 def test_what_a_chain_says_stood_free_is_what_a_count_a_minute_at_a_time_finds_for_those_it_shows(case):
     """In every stretch of every case: in each minute, of each thing, as many units as those held up there asked for and
-    were not short of, and no more than stood free."""
-    r, teller_ = reading(case), teller(case)
+    were not short of, and no more than stood free; and none of what nobody waits for."""
+    r, teller_, limits = reading(case), teller(case), limiting()
     at = {minute: i for i in r.intervals for minute in range(i.start, i.end)}
     for s in stretches(case).values():
         found, whose = defaultdict(int), set()
@@ -85,7 +85,7 @@ def test_what_a_chain_says_stood_free_is_what_a_count_a_minute_at_a_time_finds_f
             i, asked = at[minute], defaultdict(int)
             for who, line in i.asks.items():
                 bill = {q: int(n) for q, n in (part.split("=") for part in line.split("/")[1].split(","))}
-                spare = {q: n for q, n in bill.items() if q not in i.missing[line] and i.free[q]}
+                spare = {q: n for q, n in bill.items() if q in limits and q not in i.missing[line] and i.free[q]}
                 if who in (s.of, s.who) if s.kind != "wanted" else s.of in spare:
                     for q, n in spare.items():
                         asked[q] += n
@@ -101,17 +101,30 @@ def test_what_a_chain_says_stood_free_is_what_a_count_a_minute_at_a_time_finds_f
                 who in told_[0] for who in whose)), s
 
 
-def test_a_request_is_not_said_to_wait_for_what_is_measured_nor_that_to_stand_free_when_none_of_it_does():
+def test_no_sentence_of_any_run_says_that_what_is_measured_stood_free_but_wanted_or_unusable(monkeypatch):
+    """Nobody waits for it, so none of it is wanted: not in the account, nor in the chain behind any stretch, nor in the
+    line under the account, nor in the facts. Where staff limit, each of these four does say so of some of them."""
+    def said(case: str) -> list[bool]:
+        t, staff = teller(case), re.compile("nurse|doctor")
+        chains = [x for s in t.found for link in t.chain(s)[0] for x in (link.head, *link.lines) if "unusable" in x]
+        return [any(t.reading.rows[r].wanted for r in ("nurse", "doctor")), any(map(staff.search, chains)), bool(
+            staff.search(idle(t.reading, t.names))), bool(staff.search(facts(t.reading, t.names)[2]))]
+
+    for limits, found in (({}, True), (dict(nurse=False, doctor=False), False)):
+        staff_limit(monkeypatch, **limits)
+        assert [any(one) for one in zip(*map(said, PLAYED))] == [found] * 4
+
+
+def test_a_request_is_not_said_to_wait_for_what_is_measured_nor_that_to_stand_free_whether_or_not_any_of_it_does():
     """Ruling R18, in the record written by hand: C and D ask for the ambulance and some of the nurse's time at 20, when
     none of it is left. C is given both at 40; D waits on to 60, and from 50 there are 15 points of the nurse free."""
     t = Teller(read(*overdrawn(), frozenset({"nurse"})), teller("01_110").names)
     c, d = (t.chain(s)[0] for s in t.found if s.kind == "waiting")
     rule = "packaging to leave asks for nurse and ambulance together, and takes none until ambulance is free"
-    assert [(link.head, link.lines) for link in c[:-1]] == [
-        ("ambulance: none free", ["ambulance: held by A (working to 40)"]),
-        ("nothing else stood blocked, or free but wanted", [rule])]
-    assert [link.head for link in d[:-1]] == ["ambulance: none free", "nurse: free, unusable"] and d[1].lines == [
-        "nurse: free and unusable for 2.5 person-minutes", "free and unusable: counted for D alone", rule]
+    for links, held in ((c, "held by A (working to 40)"), (d, "held by A (working to 40) and C (working to 60)")):
+        assert [(link.head, link.lines) for link in links[:-1]] == [
+            ("ambulance: none free", [f"ambulance: {held}"]),
+            ("nothing else stood blocked, or free but wanted", [rule])]
 
 
 @pytest.mark.usefixtures("staff_limit")

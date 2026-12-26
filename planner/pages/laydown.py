@@ -55,28 +55,28 @@ def rows(one: Laydown, boxes: list[Box], told: Told | None) -> None:
 
 
 def part(one: Laydown, p: Part, told: Told | None) -> None:
-    """One place, the platform or the policy: its own figures, then each table of figures within it."""
-    kind = words.KINDS.get(p.kind, p.kind)
+    """One place, the platform or the policy: its own figures, the things it has among them; then its staff, and each
+    other table of figures within it."""
+    kind, catalogue = words.KINDS.get(p.kind, p.kind), store.catalogue()
+    offered = [b for b in p.boxes if b.path not in catalogue.moot]
     with st.container(border=True):
         st.subheader(capital(kind) if p.name == kind else plain(f"{p.name} · {kind}"))
         if not p.boxes:
             st.markdown(plain("data/facility.toml has no form for a place of this kind, so its figures are not shown."))
-        rows(one, [b for b in p.boxes if not b.group], told)
-        for group in dict.fromkeys(b.group for b in p.boxes if b.group):
-            st.markdown(f"**{capital(words.GROUPS.get(group, group))}**")
-            within = [b for b in p.boxes if b.group == group]
+        rows(one, [b for b in offered if not b.under], told)
+        for head in dict.fromkeys(b.under for b in offered if b.under):
+            st.markdown(f"**{capital(head)}**")
+            within = [b for b in offered if b.under == head]
             rows(one, within, told)
-            staff = {b.counts: f"a {words.RESOURCES.get(b.counts, b.counts)}" for b in within if b.counts and b.scale > 1}
-            measured = " or ".join(name for r, name in staff.items() if r in store.catalogue().measured)
-            limits = " or ".join(name for r, name in staff.items() if r not in store.catalogue().measured)
-            if staff:
+            limits, measured = words.staffing({b.counts: b.scale for b in within if b.counts}, catalogue.measured)
+            if limits or measured:
                 st.markdown(plain("Staff do not rise by themselves when places do. As the engine stands, " + "; ".join(
                     filter(None, [limits and f"a casualty can wait for {limits}, and a run can lock for want of one",
                                   measured and f"no casualty waits for {measured}: what is drawn beyond those written "
                                   "here is counted on Read"])) + "."))
         if p.kind == "policy":
             st.markdown("**What the engine plays today, and no box sets**")
-            st.markdown(shared.bullets(store.catalogue().facts(one.facility)))
+            st.markdown(shared.bullets(catalogue.facts(one.facility)))
 
 
 def changed(one: Laydown) -> None:

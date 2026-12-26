@@ -137,6 +137,14 @@ def test_the_app_refuses_what_is_too_large_before_the_engine_plays_it_and_nothin
         assert messages.large(raw, CATALOGUE) is None
 
 
+def test_a_table_within_a_part_goes_by_what_stands_in_it_and_that_of_a_surgical_team_is_not_called_staff():
+    """Ruling R31. The facility file calls both of these tables staff."""
+    for n, part in enumerate(("theatre, surgical teams", "itu bay, staff")):
+        raw = BASE | {"facility": put(BASE["facility"], ("module", n, "staff"), 3)}
+        assert explain(run.refusal(raw), raw, CATALOGUE).sentence == (
+            f"{part}: the model needs a table of figures there. What is written there is 3.")
+
+
 def test_no_row_of_the_table_is_for_words_the_engine_does_not_say():
     for row in TABLE["refusal"]:
         assert [said for said in refused() if re.fullmatch(row["says"], said, re.DOTALL)], row["says"]

@@ -1,8 +1,10 @@
 """What is in hand in one session, and the files kept of it. The one module that touches either.
 
 In hand are the laydowns and the casualty lists the planner has opened or begun, each by its name, and which one of each
-the pages speak of. Every page reads them here. A laydown is kept as a TOML file in designs/ and a list in streams/, and
-neither anywhere else, by the same functions.
+the pages speak of. Every page reads them here. A laydown is saved as a TOML file in designs/, a list in streams/, and
+neither anywhere else, by the same functions. The list that a session begins with comes with the app, in
+planner/examples/, where nothing is written. Once a list has been saved in a file of that name, a session begins with
+that one.
 """
 
 from __future__ import annotations
@@ -25,8 +27,11 @@ from planner.design import Casualties, Laydown
 from planner.words import count, written
 
 OPENS_ON = "01_110"
-EXAMPLES = ("one-bay.toml", "two-bays.toml", "two-bays-one-ambulance.toml"), "three-days.toml"  # designs, and a list
 DESIGNS, STREAMS = run.ROOT / "designs", run.ROOT / "streams"
+# What a session begins with: designs, and a list, which is read in SUPPLIED, where it comes with the app, until one has
+# been saved in a file of that name
+EXAMPLES = ("one-bay.toml", "two-bays.toml", "two-bays-one-ambulance.toml"), "three-days-seed-18.toml"
+SUPPLIED = File(__file__).with_name("examples")
 HAND = "in hand"  # where the session keeps it
 Kept = Laydown | Casualties  # what is kept in files, each sort in a folder of its own
 WHAT = {Laydown: "laydown", Casualties: "list"}  # what each sort is called
@@ -98,8 +103,9 @@ def hand() -> Hand:
     if HAND not in st.session_state:
         st.session_state[HAND] = Hand()
         try:
+            folder = STREAMS if (STREAMS / EXAMPLES[1]).is_file() else SUPPLIED
             # all of them opened before any is put
-            for one in [*(opened(file, Laydown) for file in EXAMPLES[0]), opened(EXAMPLES[1], Casualties)]:
+            for one in [*(opened(file, Laydown) for file in EXAMPLES[0]), opened(EXAMPLES[1], Casualties, folder)]:
                 hand().put(one)
             hand().choose(next(iter(hand().laydowns.values())))
         except Declined:
@@ -205,10 +211,10 @@ def change(one: Kept) -> None:
 def whole(held: dict | list, told: str) -> None:
     """Declined, and told so, unless every figure of a facility is there and is one its box can hold, or every row of a
     list is one the grid can show as it is."""
-    gaps, shown = (roster.gaps(held, catalogue()), "grid") if isinstance(held, list) else (
-        catalogue().gaps(held), "form")
+    gaps, shown = (roster.gaps(held, catalogue()), "the grid") if isinstance(held, list) else (
+        catalogue().gaps(held), "it")
     for *which, value, takes in gaps:
-        raise Declined(f"{told}. {', '.join(which)}: {written(value)} is written there, and the {shown} takes {takes}.")
+        raise Declined(f"{told}. {', '.join(which)}: {written(value)} is written there, and {shown} takes {takes}.")
 
 
 # ---- the files
@@ -322,10 +328,11 @@ def read(path: File) -> dict:
         raise Declined(f"{file} cannot be opened: it is not TOML ({said}).") from said
 
 
-def opened(file: str, sort: type[Kept]) -> Kept:
+def opened(file: str, sort: type[Kept], folder: File | None = None) -> Kept:
     """The laydown, or the list of casualties, that a file holds, with what the file says of it for this app where that
-    is whole. Declined, naming the file, if it holds none that the forms, or the grid, can show."""
-    doc, key = read(place(sort) / file), FIGURES[sort]
+    is whole. It is read in the folder that keeps its sort, if no other is given. Declined, naming the file, if it holds
+    none that the forms, or the grid, can show."""
+    doc, key = read((folder or place(sort)) / file), FIGURES[sort]
     held = doc.get(key)
     if sort is Laydown and not isinstance(held, dict):
         raise Declined(f"{file} cannot be opened: it has no laydown in it, which a file writes under [facility].")

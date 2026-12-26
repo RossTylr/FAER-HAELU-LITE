@@ -9,7 +9,7 @@ import pytest
 from planner import run
 from planner.account import STATES, Holding, Reading, Unbalanced, account, read, runs, shares
 from planner.tests.support import (LOCKED, PINNED, arriving, by_hand, cut, drawn, facing, overdrawn, played, queued,
-                                   reading)
+                                   reading, staff_limit)
 
 # Ruling R26. For each case of ten casualties or more: the minute halfway from the first arrival to the last and how
 # many were waiting then, the minute of the last and how many were waiting just before it, and the minute from which
@@ -79,14 +79,17 @@ def test_a_platform_is_off_until_it_opens_and_nothing_else_is(case):
     assert off == {**dict.fromkeys(have, 0), "vehicle": shut}
 
 
-def test_a_bay_is_blocked_from_fit_to_move_until_the_ambulances_open():
+@pytest.mark.parametrize("limits, wanted", [(dict(nurse=False, doctor=False), {}), ({}, {"doctor": 15 * 60})])
+def test_a_bay_is_blocked_from_fit_to_move_until_the_ambulances_open(limits, wanted, monkeypatch):
     """r_delay: the one casualty is fit to move at 390, and the two ambulances open at 450."""
+    staff_limit(monkeypatch, **limits)
     rows = reading("r_delay").rows
     assert rows["vehicle"].states["off"] == 900 and rows["bay"].states["blocked"] == 60
     assert rows["vehicle"].held == 240 and rows["vehicle"].peak == 1  # neither of them held while they were shut
     assert rows["bay"].blocks == {"vehicle": 60}
-    # packaging asks for a quarter of a doctor, 15 points, along with the ambulance: free, and no use without it
-    assert {r: row.wanted for r, row in rows.items() if row.wanted} == {"doctor": 15 * 60}
+    # packaging asks for a quarter of a doctor, 15 points, along with the ambulance: free, and no use without it; but
+    # nobody waits for a doctor who is measured
+    assert {r: row.wanted for r, row in rows.items() if row.wanted} == wanted
 
 
 @pytest.mark.parametrize("until", [100, 480, 500])
@@ -227,8 +230,9 @@ def test_what_is_measured_is_counted_beyond_what_there_is_and_is_never_free_belo
     assert sum(nurse.states.values()) - nurse.short == 60 * 70 and sum(vehicle.states.values()) == 70
     assert [(i.free["nurse"], i.short["nurse"]) for i in r.intervals] == [
         (0, 0), (0, 30), (0, 30), (0, 45), (15, 0), (0, 0), (60, 0)]
-    # 15 points stand free for ten minutes as D, who asked for 30, waits for the ambulance: free but wanted (ruling R23)
-    assert nurse.wants == {"vehicle": 15 * 10} and (nurse.waited, vehicle.waited, vehicle.short) == (0, 20 + 40, 0)
+    # 15 points stand free for ten minutes as D, who asked for 30, waits for the ambulance. Nobody waits for the nurse,
+    # so they are not free but wanted
+    assert (nurse.wanted, nurse.wants, nurse.waited, vehicle.waited, vehicle.short) == (0, {}, 0, 20 + 40, 0)
     assert all(lacks == {"vehicle": (1, 0)} for i in r.intervals for lacks in map(i.lacks, i.asks))
     cut_up(r, 15, 0, 70)
 

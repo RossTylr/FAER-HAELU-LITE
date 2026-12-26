@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from planner.account import JUDGED, Reading, Row
 from planner.chain import Teller
-from planner.words import TOGETHER, WANTED, Names, capital, count, listed, number, setting
+from planner.words import TOGETHER, WANTED, Names, capital, count, listed, number, setting, staffing
 
 
 # How long a resource stood so, from its row: the unit-minutes, and those of them for want of each other resource.
@@ -110,9 +110,9 @@ def fullest(reading: Reading, names: Names, things: dict[str, Row]) -> str:
 
 
 def stood(reading: Reading, names: Names, how: str) -> dict[str, tuple[float, str]]:
-    """Every resource that stood blocked, or free but wanted, staff among them: its unit-minutes, one person's counting
-    as one unit's, and in words these and what was lacking. One that came to stand so in the run's last minute, and
-    stands so still, has none, and is told so."""
+    """Every resource that stood blocked, or free but wanted, staff among them where a casualty can wait for them: its
+    unit-minutes, one person's counting as one unit's, and in words these and what was lacking. One that came to stand
+    so in the run's last minute, and stands so still, has none, and is told so."""
     found, stood_so = {}, STOOD[how]
     for r, row in reading.rows.items():
         (minutes, lacked), (_, late) = stood_so(row), stood_so(reading.last[r])
@@ -129,7 +129,7 @@ def stopped(reading: Reading, names: Names) -> str:
     resource did, whether or not it has a lane."""
     told = []
     for how, whose, none in (("blocked", "", "Nothing stood blocked."),
-                             (WANTED, f", {TOGETHER}", "Nothing stood free while a waiting casualty asked for it.")):
+                             (WANTED, f", {TOGETHER}", f"Nothing stood {WANTED}.")):
         found = stood(reading, names, how)
         largest = most({r: minutes for r, (minutes, _) in found.items()}) or found
         told.append(f"{capital(how)} most{whose}: {'; '.join(found[r][1] for r in largest)}." if found else none)
@@ -143,16 +143,13 @@ def idle(reading: Reading, names: Names) -> str:
 
 
 def kinds(reading: Reading, names: Names) -> tuple[str, str]:
-    """What the staff who limit are called, and what those who are measured (ruling R18): staff, if that is all of them;
-    otherwise by their own names, doctor staff; "" if there are none."""
-    staff = {r for r in reading.rows if names.staff(r)}
-    return tuple("" if not some else "staff" if some == staff else f"{names.all(some)} staff"
-                 for some in (staff - reading.measured, staff & reading.measured))
+    """Of the resources of a run, the staff a casualty can wait for, and those nobody waits for: see words.staffing."""
+    return staffing({r: names.scale[r] for r in reading.rows}, reading.measured)
 
 
 def staffed(reading: Reading, names: Names) -> str:
     """The most staff drawn at once; whether any casualty waited for want of those who limit, those among it who began to
-    wait in the run's last minute; and that those who are measured held nobody back."""
+    wait in the run's last minute; and that nobody waits for those who are measured. Each kind goes by its own name."""
     staff, last = {r: row for r, row in reading.rows.items() if names.staff(r)}, reading.intervals[-1]
     drawn = [f"{names.of(r)} {names.amount(r, row.peak)} of {names.amount(r, row.have)} present" if row.have
              else f"{names.of(r)} none, there being none here" for r, row in staff.items()]
@@ -164,10 +161,10 @@ def staffed(reading: Reading, names: Names) -> str:
     limits, measured = kinds(reading, names)
     return " ".join(filter(None, [
         f"Most staff drawn at once: {listed(drawn)}.",
-        limits and (f"{held_back}: as the engine stands, {limits} can still hold a casualty back." if waited or still
+        limits and (f"{held_back}: as the engine stands, a casualty can wait for {limits}." if waited or still
                     else f"No casualty waited for {limits}."),
-        measured and f"{capital(measured)} never held a casualty back: as the engine stands, they are drawn whether "
-                     "present or not."]))
+        measured and f"As the engine stands, no casualty waits for {measured}: what is drawn beyond those present is "
+                     "counted as short."]))
 
 
 def facts(reading: Reading, names: Names) -> list[str]:
@@ -179,10 +176,11 @@ def facts(reading: Reading, names: Names) -> list[str]:
 def assumptions(reading: Reading, names: Names, filled: dict[str, object], engine: str) -> list[str]:
     """What the run was played by: the facility's own settings, those nobody stated, and which engine and plan."""
     policy = reading.record["input"]["facility"]["policy"]
+    _, unwaited = kinds(reading, names)
     given = listed(f"{name} = {value}" for name, value in filled.items())
     unstated = [f"the hand case this laydown is from does not state {given}: taken from data/assumptions.toml, working "
                 "assumptions and not the owner's rulings"] if filled else []
-    return [*(setting(k, v, reading.measured) for k, v in policy.items()), *unstated,
+    return [*(setting(k, v, unwaited) for k, v in policy.items()), *unstated,
             "care times, shares and staff ratios are planner placeholders, except where the case file marks a source",
             f"engine {engine[:12]} (the start of the SHA-256 of its source); plan "
             f"{reading.record['state']['world'][:12]}; {number(len(reading.record['events']))} events in the record"]

@@ -48,9 +48,10 @@ SETTINGS = {
                                 "its care draws where that is more",
 }
 # What is said instead, where any staff are measured and no request waits for them (ruling R18), of the settings that
-# speak of waiting for all that is asked for; and of the figure of a laydown that does.
+# speak of waiting for all that is asked for; and of the figure of a laydown that does. {unwaited} is who they are.
 UNWAITED = {
-    "admission": {name: f"admission after surgery asks for {what}" for name, what in CHOICES.items()},
+    "admission": {name: f"admission after surgery asks for {what}, and no casualty waits for {{unwaited}}"
+                  for name, what in CHOICES.items()},
     "send_on_when_fit": {True: "a casualty is packaged to leave once it is fit to move and what that waits for is free"},
 }
 ASKED = {"admission": "admission after surgery asks for"}
@@ -78,8 +79,10 @@ FIGURES = {
     "nonvent_packaging_points": "nurse points while a casualty who is not ventilated is packaged, where its care does "
                                 "not draw more ({scale} to a nurse)",
 }
-# The tables of figures within a part of a laydown, by the field that holds each.
-GROUPS = {"staff": "staff", "patients_per": "patients to each member of staff", "places": "places on each trip"}
+# The tables of figures within a part of a laydown, by the field that holds each; and what staff stand under, whatever
+# table of the file they are in.
+GROUPS = {"patients_per": "patients to each member of staff", "places": "places on each trip"}
+STAFF = "staff"
 # What a casualty list writes of each casualty.
 CASUALTY = Known({
     "id": "id", "type": "type", "arrives_min": "arrives (minute)", "arrives_resuscitated": "arrives resuscitated",
@@ -91,7 +94,6 @@ CASUALTY = Known({
 })
 WANTED = "free but wanted"
 TOGETHER = "counted for every waiting casualty together, each free unit once"  # said beside any figure of it (R28)
-WANTED_MEANS = f"a waiting casualty asks for it and is short of something else; {TOGETHER}"
 
 SYNTHETIC = ("This shows how {} spent their time against one list of casualties, written or drawn before the run. "
              "Every figure on this page is synthetic model output. It says nothing about what happens to patients and is "
@@ -161,6 +163,32 @@ def figure(field: str, scale: int = 1, measured: Collection[str] = ()) -> str:
     return known.format(scale=scale) if known else field.rpartition(".")[2]
 
 
+def people(scale: int) -> bool:
+    """Whether what is counted at this scale is people, so many points to each: staff, on every page. Whatever else is
+    counted is a place or a thing, and a surgical team is a thing (ruling R31)."""
+    return scale > 1
+
+
+def heading(table: str, counts: str, scale: int) -> str:
+    """What a figure of a laydown stands under within its part; "" for one of the part's own. A count goes by what it
+    counts, whatever table of the file it is in: staff stand together, and a place or a thing with the part's own."""
+    return (STAFF if people(scale) else "") if counts else GROUPS.get(table, table)
+
+
+def staffing(scale: dict[str, int], measured: Collection[str]) -> tuple[str, str]:
+    """Of resources, by their scale: the staff a casualty can wait for, and those nobody waits for, because they are
+    measured (ruling R18). Each as "a nurse or a doctor", in the order given; "" if there are none."""
+    staff = [r for r, points in scale.items() if people(points)]
+    return tuple(" or ".join(f"a {RESOURCES[r]}" for r in staff if (r in measured) is so) for so in (False, True))
+
+
+def wanted(unwaited: str = "") -> str:
+    """What free but wanted means, by the staff nobody waits for, as staffing tells them, if there are any: they are
+    never counted so."""
+    never = f"; never said of {unwaited}, because no casualty waits for one" if unwaited else ""
+    return f"a waiting casualty asks for it and is short of something else; {TOGETHER}{never}"
+
+
 def written(value: object) -> str:
     """A figure as the planner wrote it, and as a box shows it: 1440, T4, true, ward and stretcher."""
     if isinstance(value, bool):
@@ -194,8 +222,8 @@ class Names:
         return listed(self.of(r) for r in self.sort(resources))
 
     def staff(self, resource: str) -> bool:
-        """Whether a resource is people counted in points, drawn as a load and not as lanes."""
-        return self.scale.get(resource, 1) > 1
+        """Whether a resource is people, drawn as a load and not as lanes."""
+        return people(self.scale.get(resource, 1))
 
     def amount(self, resource: str, units: int) -> str:
         """The engine's units of a resource as a planner counts it: 30 points of a nurse are 0.5."""
@@ -243,8 +271,10 @@ def still(cut: bool) -> str:
     return "still so at the last minute read" if cut else "still so at the end"
 
 
-def setting(name: str, value: object, measured: Collection[str] = ()) -> str:
-    """One setting of the facility's policy in words, by what staff are measured, if any; or as the facility file writes
-    it if there are none for it."""
-    known = (SETTINGS | UNWAITED if measured else SETTINGS).get(name, {})
-    return known.format(value) if isinstance(known, str) else known.get(value, f"{name} = {value}")
+def setting(name: str, value: object, unwaited: str = "") -> str:
+    """One setting of the facility's policy in words, by the staff nobody waits for, as staffing tells them, if there
+    are any; or as the facility file writes it if there are no words for it."""
+    known = (SETTINGS | UNWAITED if unwaited else SETTINGS).get(name, {})
+    if isinstance(known, str):
+        return known.format(value)
+    return known[value].format(unwaited=unwaited) if value in known else f"{name} = {value}"

@@ -17,7 +17,7 @@ import re
 
 from planner import words
 from planner.design import Path, at, differs
-from planner.tomlio import same
+from planner.tomlio import same, value as toml
 
 # A number as a planner writes one: 1440, 1,440 or 1.5, and not 1_5, 1,5 or 0,500, each of which may be meant for another
 NUMBER = re.compile(r"[+-]?(\d+|[1-9]\d{0,2}(,\d{3})+)(\.\d*)?(e[+-]?\d{1,3})?", re.ASCII | re.IGNORECASE)
@@ -25,7 +25,7 @@ BIGGEST = 10**9  # the greatest figure a box or a cell takes: the last minute th
 WHOLE = f"a whole number from {{}} to {words.number(BIGGEST)}"  # which it takes, in words, from the least it may be
 # The settings of the policy a planner may change, as data/facility.toml writes the form of a place, and for a choice
 # the values the engine plays. Every other setting is told in words: the engine plays one value of it, or, for who goes
-# first, the owner has ruled (HC-12).
+# first, the owner has ruled (HC-12). So is one of these while it is moot.
 POLICY = {"fields": "fit_to_move_min admission ward_nurse_points nonvent_packaging_points",
           "check": {"admission": {"among": ["coverage", "packaging_margin"]}}}
 
@@ -44,15 +44,22 @@ class Box:
     counts: str = ""  # for a count, the resource it counts
     scale: int = 1  # the points of one person, for a figure of staff time
 
+    @property
+    def under(self) -> str:
+        """What it stands under within its part, in words; "" for one of the part's own."""
+        return words.heading(self.group, self.counts, self.scale)
+
     def takes(self, value: object) -> str:
-        """What a box holds, in words, if it cannot show this value as it is; "" if it can. Whether the engine plays the
-        value is the engine's to say."""
+        """What a box holds, in words, if it cannot show this value as it is; "" if it can. It is said of what a file
+        holds, so for a choice it gives what a file writes for each. Whether the engine plays the value is the engine's
+        to say."""
         if self.kind == "number":
             return "" if type(value) is int and 0 <= value <= BIGGEST else WHOLE.format(0)
         if self.kind == "text":
             return "" if isinstance(value, str) and not {"\n", "\r"} & {*value} else "one line of text"
         shown = any(same(value, choice) for choice in self.choices.values())
-        return "" if shown else f"one of these: {'; '.join(self.choices)}"
+        each = (f"{toml(choice, ())} ({name})" for name, choice in self.choices.items())
+        return "" if shown else f"one of these: {'; '.join(each)}"
 
     def written(self, value: object) -> str:
         """What stands there: in the words of its choice, if it is one; otherwise as the planner wrote it."""
@@ -80,6 +87,18 @@ class Catalogue:
         """The resources no request waits for (ruling R18)."""
         return {row["name"] for row in self.pools if row.get("measured")}
 
+    @property
+    def staff(self) -> tuple[str, str]:
+        """The staff a casualty can wait for, and those nobody waits for: see words.staffing."""
+        return words.staffing({row["name"]: row["scale"] for row in self.pools}, self.measured)
+
+    @property
+    def moot(self) -> set[Path]:
+        """The settings of the policy that change nothing in a run, as the tables stand. Admission after surgery is one
+        while no casualty waits for any staff, for it says how many of them are asked for and nothing else. Each is told
+        in words: no box is offered for it, and no run differs from another by it."""
+        return set() if self.staff[0] else {("policy", "admission")}
+
     def form(self, kind: str) -> dict:
         """How a part of this kind is written. A kind the tables do not have has no fields to show."""
         by = {row["kind"]: row for row in self.forms["module"]} | {"platform": self.forms["platform"], "policy": POLICY}
@@ -104,15 +123,19 @@ class Catalogue:
     def beside(self, facilities: list[dict]) -> tuple[list[tuple[str, list[str]]], int]:
         """Several facilities side by side: each figure that is not the same in all of them, in the forms' words, with
         what it is in each; and how many of the forms' figures are the same in all. What a facility, a place or a
-        platform is called is no figure, and changes nothing in a run: one goes by each name it has. Places are matched
-        by kind, in whatever order each file writes them, and two that are called alike are told apart by it."""
+        platform is called is no figure, and changes nothing in a run: one goes by each name it has. Nor is a setting
+        that is moot. Places are matched by kind, in whatever order each file writes them, and two that are called alike
+        are told apart by it."""
+        def counts(path: Path) -> bool:
+            return path[-1] != "name" and path not in self.moot
+
         alike = [one | {"name": "", "module": sorted(one["module"], key=lambda row: row["kind"])} for one in facilities]
         parts = [part for one in alike for part in self.parts(one) if part.boxes]
         names = {kind: [part.name for part in parts if part.kind == kind] for kind in {part.kind for part in parts}}
         called = words.together(names, words.KINDS)
         boxes = {box.path: (called[part.kind], box) for part in reversed(parts) for box in part.boxes
-                 if box.path[-1] != "name"}
-        paths = dict.fromkeys(path for one in alike[1:] for path, *_ in differs(alike[0], one) if path[-1] != "name")
+                 if counts(box.path)}
+        paths = dict.fromkeys(path for one in alike[1:] for path, *_ in differs(alike[0], one) if counts(path))
         found = [told(boxes, path, [at(one, path) for one in alike]) for path in paths]
         return found, len(boxes.keys() - paths.keys())
 
@@ -134,9 +157,10 @@ class Catalogue:
         return out
 
     def facts(self, facility: dict) -> list[str]:
-        """The settings of the policy that are not the planner's to change, each told as what it does."""
-        ours = POLICY["fields"].split()
-        return [words.setting(k, v, self.measured) for k, v in facility["policy"].items() if k not in ours]
+        """The settings of the policy that no box is offered for, each told as what it does: those that are not the
+        planner's to change, and those that are moot."""
+        ours = [name for name in POLICY["fields"].split() if ("policy", name) not in self.moot]
+        return [words.setting(k, v, self.staff[1]) for k, v in facility["policy"].items() if k not in ours]
 
     def misshapen(self, facility: object) -> list[tuple[str, object, str]]:
         """Where a facility is not made of the tables the forms are drawn from: what of it, what is written there (None

@@ -43,6 +43,7 @@ class Interval:
     short: dict[str, int]  # by resource: the units drawn beyond what the facility has, of what is measured (R18)
     asks: dict[str, str]  # by waiting casualty, in the order the queue serves them: the line of the request it waits in
     missing: dict[str, dict[str, tuple[int, int]]]  # by line, each resource it is short of: units asked for, units free
+    measured: frozenset[str] = frozenset()  # the resources no request waits for (R18), so that none is ever wanted
 
     @property
     def length(self) -> int:
@@ -59,8 +60,9 @@ class Interval:
     @cached_property
     def spare(self) -> dict[str, set[str]]:
         """By request, what it asks for that is free, and that it is not short of. It is short of something else, so
-        whoever waits in it cannot use them."""
-        return {line: {r for r in bill(line) if self.free[r] and r not in self.missing[line]} for line in self.lines}
+        whoever waits in it cannot use them. What is measured is none of it: nobody waits for that."""
+        return {line: {r for r in bill(line) if self.free[r] and r not in self.missing[line] and r not in self.measured}
+                for line in self.lines}
 
     @cached_property
     def wanted(self) -> dict[str, dict[frozenset[str], int]]:
@@ -129,7 +131,8 @@ class Standing:
             lacks = {r: (n, free[r]) for r, n in bill(line).items() if n > free[r] and r not in measured}
             require(bool(lacks) and lacks == self.missing.get(line),
                     f"minute {start}: the record does not say truly what {line} waits for")
-        return Interval(start, end, {r: dict(v) for r, v in self.held.items()}, free, short, asks, dict(self.missing))
+        return Interval(start, end, {r: dict(v) for r, v in self.held.items()}, free, short, asks, dict(self.missing),
+                        measured)
 
     def turn(self, who: str) -> tuple[str, int, str]:
         """Where a waiting casualty comes in the order the engine serves: its rank, the minute it asked, its id."""
@@ -169,7 +172,7 @@ class Row:
     have: int  # units the facility has
     states: dict[str, int]  # unit-minutes in each of STATES; less short, they sum to have x the length of the run
     short: int  # the unit-minutes drawn beyond what the facility has: nought, unless it is measured (ruling R18)
-    wanted: int  # the part of free in which a waiting casualty asked for it and was short of something else (R23)
+    wanted: int  # the part of free that a waiting casualty short of something else asked for (R23): nought, if measured
     wants: dict[str, int]  # of those, the unit-minutes that would go to a casualty short of each other resource
     blocks: dict[str, int]  # of the blocked, the unit-minutes in which the casualty holding it was short of each other
     peak: int  # the most units held at any one minute

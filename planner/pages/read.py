@@ -5,6 +5,10 @@ from functools import partial
 
 import streamlit as st
 
+if "asked for" not in st.session_state:  # opened at its own address, and app.py has not run: Streamlit runs it alone
+    st.session_state["asked for"] = "pages/read.py"
+    st.switch_page("app.py")
+
 from planner import account, chain, charts, facts, run, store, words
 from planner.pages.shared import (bullets, called, declined, in_hand, key_to_states, labelled, played, refused, table,
                                   told, tried)
@@ -118,8 +122,8 @@ def staffed(teller: chain.Teller, title: str) -> None:
     labelled(facts.growing(reading))
     st.caption(" ".join(filter(None, [
         "The level dashed line is those present.", measured and "What is drawn above it is short.",
-        limits and f"As the engine stands, no more {limits} are drawn than are present: a casualty waits instead, and the "
-                   "last column counts those waits."])))
+        limits and f"As the engine stands, a casualty can wait for {limits}, and none is drawn beyond those present: "
+                   "the last column counts those waits."])))
 
 
 def page() -> None:

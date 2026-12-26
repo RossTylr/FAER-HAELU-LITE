@@ -10,12 +10,13 @@ import tomllib
 
 import pytest
 
-from planner import run, store
+from planner import run, store, stream
 from planner.catalogue import BIGGEST, Catalogue
 from planner.design import Casualties, Laydown, at, copied, edited
 from planner.store import Declined
-from planner.tests.support import app
+from planner.tests.support import EACH_TABLE, app, go, staff_limit, text, told
 from planner.tomlio import dumps, same
+from planner.words import number
 
 CATALOGUE = Catalogue(run.forms(), run.pools())
 OWN = Laydown("01_110", run.load("01_110")["facility"], own=True, assumed=(("policy", "queue"),))
@@ -53,6 +54,20 @@ def test_whatever_is_saved_is_opened_again_as_it_was(box, designs):
             assert box.takes(value) or value == "\ud800", value  # half a character, which no text file can hold
         else:
             assert back == one and same(back.facility, one.facility) and not box.takes(value), value
+
+
+@pytest.mark.parametrize(**EACH_TABLE)
+@pytest.mark.parametrize("value", ["coverage", "packaging_margin"])
+def test_a_design_with_either_admission_setting_is_opened_played_and_saved_back_byte_for_byte(
+        value, limits, can, cannot, designs, monkeypatch):
+    """Whether or not a box is offered for it, which the pool table decides."""
+    staff_limit(monkeypatch, **limits)
+    one, people = edited(MINE, ("policy", "admission"), value), run.load("01_110")["casualty"]
+    path = store.save(one)
+    before, back = path.read_bytes(), store.opened(path.name, Laydown)
+    path.unlink()
+    assert back.facility["policy"]["admission"] == value and store.save(back).read_bytes() == before
+    assert run.play(run.world("a", back.facility, "b", people)) == run.play(run.world("a", one.facility, "b", people))
 
 
 def test_a_file_holds_the_name_what_it_was_copied_from_and_the_facility_exactly_as_in_hand(designs):
@@ -214,6 +229,7 @@ def test_a_file_that_is_not_there_or_is_a_folder_is_named_in_a_sentence(designs)
     (("module", 1, "places"), 2.5, "itu bay, bays"), (("module", 1, "places"), True, "itu bay, bays"),
     (("module", 1, "places"), BIGGEST + 1, "itu bay, bays"), (("module", 1, "stands_in_for"), ["x"], "levels of care"),
     (("module", 0, "turnaround_min"), None, "theatre, turnaround"), (("policy", "admission"), "never", "admission"),
+    (("policy", "admission"), None, "admission"),
     (("platform", 0, "places"), {}, "critical care places"), (("module", 1, "kind"), 4, "module 2")])
 def test_a_figure_no_box_can_hold_is_named_with_the_file_and_never_reaches_a_box(path, value, figure, designs):
     facility = deepcopy(MINE.facility)
@@ -226,7 +242,21 @@ def test_a_figure_no_box_can_hold_is_named_with_the_file_and_never_reaches_a_box
     (designs / "x.toml").write_text(text, encoding="utf-8")
     with pytest.raises(Declined) as said:
         store.opened("x.toml", Laydown)
-    assert "x.toml" in str(said.value) and figure in str(said.value) and "the form takes" in str(said.value)
+    assert "x.toml" in str(said.value) and figure in str(said.value) and "and it takes" in str(said.value)
+
+
+@pytest.mark.parametrize(**EACH_TABLE)
+@pytest.mark.parametrize("value", ["never", "the staff needed at that moment"])
+def test_a_setting_written_wrongly_is_refused_by_what_a_file_writes_for_each_whether_or_not_it_has_a_box(
+        value, limits, can, cannot, designs, monkeypatch):
+    """The words of a box are no more what a file writes than anything else."""
+    staff_limit(monkeypatch, **limits)
+    written(designs, edited(MINE, ("policy", "admission"), value).facility)
+    with pytest.raises(Declined) as said:
+        store.opened("x.toml", Laydown)
+    assert str(said.value).endswith(
+        f': {value} is written there, and it takes one of these: "coverage" (the staff needed at that moment); '
+        '"packaging_margin" (the staff needed for packaging to leave).')
 
 
 @pytest.mark.parametrize("name", ["", "two\nlines", "01_110"])
@@ -245,17 +275,76 @@ def test_a_note_that_is_not_as_the_app_writes_it_does_not_stop_a_laydown_being_o
     assert same(one.facility, MINE.facility) and one.copied is None
 
 
-def test_the_app_opens_with_the_worked_examples_that_are_kept_and_each_is_played(designs, streams):
-    """The files in the repository's own designs/ and streams/, copied to where a test may look for them."""
-    for kept, folder in ((run.ROOT / "designs", designs), (run.ROOT / "streams", streams)):
-        shutil.copytree(kept, folder)
-    at = app()
-    now = at.session_state[store.HAND]
-    assert [*now.laydowns] == ["one bay", "two bays", "two bays, one ambulance"] and [*now.lists] == ["three days"]
+def test_the_app_opens_with_the_worked_examples_that_are_kept_and_each_is_played(
+        designs, streams, monkeypatch, tmp_path):
+    """The laydowns in the repository's own designs/ and the list that comes with the app, copied to where a test may
+    look for them, and take each away in turn."""
+    shutil.copytree(run.ROOT / "designs", designs)
+    supplied = shutil.copytree(store.SUPPLIED, tmp_path / "examples")
+    monkeypatch.setattr(store, "SUPPLIED", supplied)
+    now = app().session_state[store.HAND]
+    assert [*now.laydowns] == ["one bay", "two bays", "two bays, one ambulance"]
+    assert [*now.lists] == ["three days, seed 18"] and not streams.exists()  # and it is read in no other folder
     assert now.laydown == "one bay" and now.compared() == ["one bay", "two bays"]
     assert not any(one.own for one in (*now.laydowns.values(), *now.lists.values()))
-    people = now.lists["three days"].casualty
+    people = now.lists["three days, seed 18"].casualty
     for name, one in now.laydowns.items():
         assert run.play(run.world(name, one.facility, "three days", people))["state"]["status"] == "drained"
-    (streams / "three-days.toml").unlink()  # with any of them gone, the app opens on the hand case, as it did
-    assert [*app().session_state[store.HAND].laydowns] == [store.OPENS_ON]
+    for path in [designs / file for file in store.EXAMPLES[0]] + [supplied / store.EXAMPLES[1]]:
+        there = path.read_bytes()
+        path.unlink()  # with any of them gone, the app opens on the hand case, as it did
+        gone = app().session_state[store.HAND]
+        assert [*gone.laydowns] == [*gone.lists] == [store.OPENS_ON], path
+        path.write_bytes(there)
+
+
+def test_the_app_opens_with_the_list_as_it_was_last_saved_under_that_name_and_the_page_says_it_is_saved(designs):
+    """And with the one that comes with the app, which stays as it was, until one has been. One that cannot be opened is
+    as any other of the files it opens with: it opens on the hand case."""
+    shutil.copytree(run.ROOT / "designs", designs)
+    before, one = held(store.SUPPLIED), app().session_state[store.HAND].lists["three days, seed 18"]
+    path = store.save(replace(one, casualty=one.casualty[1:]))
+    at = go(app(), "casualties")
+    now = at.session_state[store.HAND]
+    assert now.laydown == "one bay" and [x.casualty for x in now.lists.values()] == [one.casualty[1:]]
+    assert "Saved: streams/three-days-seed-18.toml holds it as it is now." in text(at).replace("\\", "")
+    path.write_bytes(b"not toml =")
+    assert [*app().session_state[store.HAND].lists] == [store.OPENS_ON] and held(store.SUPPLIED) == before
+
+
+def test_the_app_opens_on_a_run_whose_capacity_was_exceeded_and_compare_sets_it_beside_one_that_kept_up(designs):
+    shutil.copytree(run.ROOT / "designs", designs)
+    at = app()
+    head, = (one.value.replace("\\", "") for one in at.warning)
+    assert head.startswith("**Capacity exceeded from minute 2,305: arrivals outran the facility.") and not at.info
+    go(at, "compare")
+    assert [one.value.replace("\\", "").partition(" minute ")[0] for one in (*at.warning, *at.info)] == [
+        "**one bay. Capacity exceeded from", "**two bays. Run complete at"]
+
+
+def test_the_list_the_app_opens_with_is_as_its_own_draw_and_its_own_save_make_it_and_is_saved_to_streams(streams):
+    """It was drawn and saved by the app, and not typed; and the folder it comes in is written in by nothing."""
+    before, one = held(store.SUPPLIED), store.opened(store.EXAMPLES[1], Casualties, store.SUPPLIED)
+    assert same(stream.draw(one.asked), one.casualty) and not one.changed
+    path = store.save(one)
+    assert path.parent == streams and {path.name: path.read_bytes()} == before == held(store.SUPPLIED)
+
+
+def test_the_readme_says_of_the_worked_examples_what_their_runs_say():
+    readme = " ".join((run.ROOT / "planner" / "README.md").read_text(encoding="utf-8").split())
+    three_days = store.opened(store.EXAMPLES[1], Casualties, store.SUPPLIED)
+    assert len(three_days.casualty) == 12 and [three_days.asked[of] for of in ("per_day", "days", "seed")] == [4, 3, 18]
+    one, two, lone = (told(run.world("", store.opened(file, Laydown, run.ROOT / "designs").facility, "x",
+                                     three_days.casualty)).reading for file in store.EXAMPLES[0])
+    (half, then), (last, before) = one.queue
+    assert (then, before) == (1, 3) and two.queue == [(half, 0), (last, 0)] and lone.exceeded is None
+    stood = [h.end - h.start for h in lone.holdings if (h.resource, h.state) == ("bay", "blocked") and h.end > h.start]
+    assert len(stood) == 2 and sum(stood) == lone.rows["bay"].states["blocked"]
+    for said in ("*three days, seed 18*, is twelve casualties drawn at four a day for three days, with seed 18.",
+                 f"One casualty is waiting at minute {number(half)}, halfway from the first arrival to the last, and "
+                 f"three are waiting just before the last one arrives at minute {number(last)}, so the page says that "
+                 f"capacity was exceeded, and from minute {number(one.exceeded)}.",
+                 "*Two bays* adds a second bay and a second nurse, and nobody is waiting at either of those two "
+                 "minutes.", "twice a casualty is ready to leave while the ambulance is out, and the bay cannot be "
+                 f"used until it is back, for {sum(stood)} minutes in all."):
+        assert said in readme, said

@@ -14,8 +14,8 @@ from streamlit.testing.v1 import AppTest
 
 from planner import account, chain, charts, design, run, store, words
 from planner.facts import facts, growing, lined, status
-from planner.tests.support import (PLAYED, app, by_hand, by_table, cut, drawn, facing, go, played, quiet,
-                                   reading, staff_measured, stretches, teller, text)
+from planner.tests.support import (EACH_TABLE, PLAYED, app, by_hand, by_table, cut, drawn, facing, go, played, quiet,
+                                   reading, staff_limit, staff_measured, stretches, teller, text)
 from planner.tests.test_account import QUEUES
 from planner.words import plain
 
@@ -62,8 +62,9 @@ def test_the_page_opens_on_a_finished_run_with_nothing_configured():
     assert run.ENGINE[:12] in text(at)
 
 
-@pytest.mark.parametrize("case, absent", [("01_110", {"blocked", "off"}), ("r_delay", set()),
-                                          ("r_alone", {"blocked", "off", "free but wanted"})])
+@pytest.mark.parametrize("case, absent", [
+    ("01_110", {"blocked", "off"}), ("r_delay", {"free but wanted"}), ("r_w01", set()),
+    ("r_alone", {"blocked", "off", "free but wanted"})])
 def test_every_state_is_in_the_key_and_one_the_run_does_not_have_is_said_to_be_absent(case, absent):
     key = opened(case).main.get("html")[0].proto.body
     items = {item.partition("<b>")[2].partition("</b>")[0]: item for item in key.split("<span>")[1:]}
@@ -103,18 +104,26 @@ def test_every_case_that_writes_both_opens_and_says_in_one_box_how_it_ended():
     assert any("The chain closes on itself" in told for told in page["markdown"])  # and again under the chain
 
 
-def test_every_case_opens_by_the_pool_table_as_it_stands_and_says_of_its_staff_what_is_true_by_it():
-    """Whether staff limit or are measured, which data/pools.toml says: each page has the words of one, and not the
-    other's, and as many waiting at the end as the record has."""
+@pytest.mark.parametrize(**EACH_TABLE)
+def test_every_case_opens_by_the_pool_table_as_it_may_stand_and_says_of_its_staff_what_is_true_by_it(
+        limits, can, cannot, monkeypatch):
+    """Whether staff limit or are measured, which data/pools.toml says, and says of each kind: a page has the words of
+    one, and not the other's, for each by its own name. No sentence is about staff as a whole, for a surgical team that
+    a casualty waited for is no staff, and a reader may take it for some (ruling R31)."""
+    staff_limit(monkeypatch, **limits)
     for case in PLAYED:
         page, r = every_case()[case], reading(case)
+        asked = words.CHOICES[r.record["input"]["facility"]["policy"]["admission"]]
         assert page[("error" if r.status == "locked" else "info" if r.exceeded is None else "warning")] and len(
             page["table"]) == 3, case
         said = "\n".join(line for kind in ("caption", "markdown") for line in page[kind]).replace("\\", "")
-        waits = ("a casualty waits instead", "No casualty waited for staff" if not r.rows["nurse"].waited
-                 and not r.rows["doctor"].waited else "can still hold a casualty back", "surgery waits for the staff")
-        never = ("What is drawn above it is short", "Staff never held a casualty back", "surgery asks for the staff")
-        assert [x in said for x in (*waits, *never)] == [not run.measured()] * 3 + [bool(run.measured())] * 3, case
+        waits = (f"a casualty can wait for {can}, and none is drawn beyond those present",
+                 f": as the engine stands, a casualty can wait for {can}." if r.rows["nurse"].waited
+                 or r.rows["doctor"].waited else f"No casualty waited for {can}.")
+        never = ("What is drawn above it is short", f"As the engine stands, no casualty waits for {cannot}: what is ",
+                 f"surgery asks for {asked}, and no casualty waits for {cannot}")
+        assert [x in said for x in (*waits, *never)] == [bool(can)] * 2 + [bool(cannot)] * 3, case
+        assert ("surgery waits for the staff" in said) == (not cannot) and "a casualty back" not in said, case
 
 
 @pytest.mark.usefixtures("staff_limit")
@@ -172,9 +181,12 @@ def test_a_case_that_writes_no_laydown_says_why_not_and_what_was_in_hand_stays_a
     assert len(others) == 6
 
 
-def test_the_line_under_the_account_lists_all_that_stood_free_but_wanted_staff_among_it():
+@pytest.mark.parametrize(**EACH_TABLE)
+def test_the_line_under_the_account_lists_all_that_stood_free_but_wanted_staff_among_it_where_they_limit(
+        limits, can, cannot, monkeypatch):
     """In every case, by the count by hand. What was lacking is told in the same minutes, parts that together cover
     it."""
+    staff_limit(monkeypatch, **limits)
     for case in PLAYED:
         line, = [m for m in every_case()[case]["markdown"] if m.startswith("Free but wanted is part of free: ")]
         line, names = re.sub(r"\\(.)", r"\1", line), teller(case).names  # as it is read, its marks no longer escaped
@@ -253,10 +265,10 @@ def test_the_staff_table_counts_the_minutes_casualties_waited_for_them_as_the_re
 
 
 @pytest.mark.parametrize("limits, columns, never, waits", [
-    (dict(nurse=False, doctor=False), [], "Staff never held", ""),
-    (dict(nurse=False), ["casualty-minutes waited for them"], "No casualty waited for doctor staff. Nurse staff never held",
-     " As the engine stands, no more doctor staff are drawn than are present: a casualty waits instead, and the last "
-     "column counts those waits.")])
+    (dict(nurse=False, doctor=False), [], "As the engine stands, no casualty waits for a nurse or a doctor", ""),
+    (dict(nurse=False), ["casualty-minutes waited for them"], "No casualty waited for a doctor. As the engine stands, "
+     "no casualty waits for a nurse", " As the engine stands, a casualty can wait for a doctor, and none is drawn "
+     "beyond those present: the last column counts those waits.")])
 def test_staff_drawn_beyond_those_present_are_told_as_a_load_and_as_the_engine_counts_them(
         limits, columns, never, waits, monkeypatch):
     """l1, two bays and one nurse, played as if she were measured, and the doctor with her or not: 4,050 points in all are
@@ -268,14 +280,26 @@ def test_staff_drawn_beyond_those_present_are_told_as_a_load_and_as_the_engine_c
     assert [*staff.columns] == ["present", "person-minutes drawn", "most drawn at once", "drawn beyond those present",
                                 "person-minutes short", "unit-minutes short", *columns]
     assert [*staff.loc["nurse"]][:6] == [1, 585, 1.5, 0.5, 67.5, 4050] and not any(staff.loc["doctor"][3:])
-    assert (f"Most staff drawn at once: nurse 1.5 of 1 present and doctor 0.5 of 1 present. {never} a casualty back: as "
-            "the engine stands, they are drawn whether present or not.") in said
+    assert (f"Most staff drawn at once: nurse 1.5 of 1 present and doctor 0.5 of 1 present. {never}: what is drawn "
+            "beyond those present is counted as short.") in said
     assert ("turnaround + off + free − short = have × 990 minutes, the length of the run. Short is what was drawn of "
             "staff beyond those present.") in said
     assert f"The level dashed line is those present. What is drawn above it is short.{waits}" in [
         c.value for c in at.caption]
     assert "admission after surgery asks for the staff needed at that moment" in said
     assert "fit to move and what that waits for is free" in said
+
+
+def test_a_surgical_team_has_its_lane_and_its_row_among_the_things_and_nothing_said_of_staff_covers_it():
+    """Ruling R31. Casualties of l1 wait 360 minutes short of a surgical team, and none for a nurse or a doctor."""
+    at = opened("l1_two_bays_one_nurse")
+    where, short, staff = (t.value for t in at.table)
+    assert [*where.index] == ["table", "surgical team", "itu bay", "ventilator", "ambulance"]
+    assert short.loc["surgical team"].tolist() == [360] and [*staff.index] == ["nurse", "doctor"]
+    lanes, load = map(json.dumps, figures(at))
+    assert "surgical team" in lanes and "surgical team" not in load
+    assert "360 short of surgical team" in said_of(at) and "no casualty waits for a nurse or a doctor" in said_of(at)
+    assert not [line for line in said_of(at).splitlines() if re.search("staff", line, re.I) and "team" in line]
 
 
 def test_the_page_says_that_lanes_are_pools_and_when_there_is_no_chain_to_show():
@@ -330,7 +354,7 @@ def said_of(at: AppTest) -> str:
 
 def test_the_page_says_for_whom_free_but_wanted_is_counted_in_its_key_and_beside_each_figure_of_it():
     at = opened("01_110")
-    assert said_of(at).lower().count(words.TOGETHER) == 2 and words.TOGETHER in words.WANTED_MEANS
+    assert said_of(at).lower().count(words.TOGETHER) == 2 and words.TOGETHER in words.wanted()
     assert "Free but wanted is part of free: table, 570 unit-minutes" in said_of(at)
 
 

@@ -22,3 +22,4 @@ st.session_state["asked for"] = ""
 if asked:  # a page opened at its own address before this file had run sent the reader here: go on to it
     st.switch_page(asked)
 page.run()
+st.session_state.pop("declined", None)  # what this page had no place to say is not said later, over something else

@@ -56,7 +56,7 @@ def designs(sides: list[Side]) -> None:
     names = [side.name for side in sides]
     found, same = store.catalogue().beside([store.hand().laydowns[name].facility for name in names])
     if not found:
-        st.markdown("No figure differs: these laydowns are the same but for names.")
+        st.markdown("No figure that can change a run differs between these laydowns.")
         return
     table({figure: dict(zip(map(plain, names), map(plain, values))) for figure, values in found},
           "Each figure that differs")

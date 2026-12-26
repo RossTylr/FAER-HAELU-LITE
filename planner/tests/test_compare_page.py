@@ -1,6 +1,7 @@
 """The Compare page, driven as a planner drives it."""
 
 import json
+import re
 
 import pytest
 from streamlit.testing.v1 import AppTest
@@ -8,7 +9,7 @@ from streamlit.testing.v1 import AppTest
 from planner import run, store, words
 from planner.catalogue import BIGGEST
 from planner.design import Casualties, Laydown
-from planner.tests.support import app, go, locked_at_once, quiet, text
+from planner.tests.support import EACH_TABLE, app, go, locked_at_once, quiet, staff_limit, text
 from planner.tests.test_casualties_page import ask, grid
 from planner.tests.test_compare import NEVER_HERE
 from planner.tests.test_facts import NEVER
@@ -45,7 +46,7 @@ def test_two_designs_are_compared_against_the_one_list_in_hand():
     assert "the same for every laydown here: the list 01_110, 3 casualties" in said(at)
     differ, went, waited, staff = (t.value for t in at.table)
     assert differ.loc["itu bay, bays"].tolist() == ["1", "2"] and differ.loc["itu bay, nurses"].tolist() == ["1", "2"]
-    assert ("2 figures differ, and 20 are the same. two differs from 01_110 in 2 of them, so a difference between "
+    assert ("2 figures differ, and 19 are the same. two differs from 01_110 in 2 of them, so a difference between "
             "those two cannot be put down to one alone.") in said(at)
     assert went.index[0] == plain("minutes the run is read for") and went.iloc[0].tolist() == [1440, 990, -450]
     assert "read to its own last minute and no further: 01_110 to minute 1,440 and two to minute 990." in said(at)
@@ -61,6 +62,17 @@ def test_two_designs_are_compared_against_the_one_list_in_hand():
     assert "Free but wanted is part of free: of the unit-minutes free, those in which a waiting casualty" in said(at)
 
 
+def test_a_surgical_team_is_compared_and_drawn_among_the_things_and_is_not_among_the_staff():
+    """Ruling R31."""
+    at = go(two_bays(), "compare")
+    _, went, _, staff = (t.value for t in at.table)
+    assert went.loc["surgical team, free but wanted"].tolist() == [630, 180, -450]
+    assert "surgical team" in at.main.get("plotly_chart")[0].proto.spec
+    alike, = (one.value for one in at.caption if one.value.startswith("In people, and person"))  # what is in both
+    assert "nurse, present" in staff.index and "doctor, present" in alike
+    assert "team" not in " ".join([*staff.index, alike])
+
+
 @pytest.mark.usefixtures("staff_limit")
 def test_a_third_that_locks_is_told_first_and_in_full():
     at = pick(go(two_bays(two_bays(), "one nurse", 1), "compare"), "01_110", "two", "one nurse")
@@ -73,8 +85,8 @@ def test_a_third_that_locks_is_told_first_and_in_full():
 
 def test_of_three_the_page_says_which_of_them_differ_from_the_first_in_one_figure_and_which_in_more():
     at = pick(go(two_bays(two_bays(), "one nurse", 1), "compare"), "01_110", "two", "one nurse")
-    assert ("2 figures differ, and 20 are the same. two differs from 01_110 in 2 of them, so a difference between those "
-            "two cannot be put down to one alone. one nurse differs from 01_110 in 1 of them.") in said(at)
+    assert ("2 figures differ, and 19 are the same. two differs from 01_110 in 2 of them, so a difference between "
+            "those two cannot be put down to one alone. one nurse differs from 01_110 in 1 of them.") in said(at)
     pick(at, "one nurse", "01_110", "two")  # each now differs from the first in one figure, and not in the same one
     assert "cannot be put down" not in said(at) and said(at).count("differs from one nurse in 1 of them.") == 2
 
@@ -84,10 +96,18 @@ def test_a_place_called_something_else_is_no_figure_and_what_differs_is_still_pu
     before = [t.value.to_numpy().tolist() for t in at.table]
     go(put(go(at, "laydown"), "module.1.name", "High care"), "compare")
     assert [t.value.to_numpy().tolist() for t in at.table] == before
-    assert "1 figure differs, and 21 are the same." in said(at) and "cannot be put down" not in said(at)
+    assert "1 figure differs, and 20 are the same." in said(at)
+    assert "cannot be put down" not in said(at)
     assert [*at.table[0].value.index] == [plain("itu bay or High care (critical care place), bays")]
     go(put(go(at, "laydown"), BAYS, 1), "compare")
-    assert "No figure differs: these laydowns are the same but for names." in said(at)
+    assert "No figure that can change a run differs between these laydowns." in said(at)
+
+
+def test_laydowns_that_differ_in_the_nurses_alone_differ_in_a_figure_and_none_is_said_to_change_the_run():
+    """While no casualty waits for a nurse, how many of them there are changes no minute of any run."""
+    at = go(put(begun("two"), NURSES, 2), "compare")
+    assert "1 figure differs, and 20 are the same." in said(at) and "can change a run" not in said(at)
+    assert said(at).count("Every figure is the same in every design.") == 2
 
 
 def test_two_parts_of_one_name_have_a_row_each():
@@ -97,7 +117,7 @@ def test_two_parts_of_one_name_have_a_row_each():
     assert {row: [*found.loc[row]] for row in found.index} == {
         plain("theatre (theatre), turnaround (minutes)"): ["30", "45"],
         plain("theatre (critical care place), turnaround (minutes)"): ["30", "40"]}
-    assert "2 figures differ, and 20 are the same." in said(at)
+    assert "2 figures differ, and 19 are the same." in said(at)
 
 
 def test_a_design_called_as_a_difference_would_be_keeps_its_own_figures():
@@ -203,9 +223,20 @@ def test_what_tells_whether_capacity_was_exceeded_stands_under_the_status_of_eac
 def test_every_figure_of_free_but_wanted_is_said_to_be_for_every_waiting_casualty_and_no_row_repeats_it():
     at = go(two_bays(), "compare")
     fact = next(one for one in said(at).splitlines() if "free but wanted: 570" in one)
-    assert f"Free but wanted is {words.TOGETHER}." in fact and words.TOGETHER in words.WANTED_MEANS
+    assert f"Free but wanted is {words.TOGETHER}." in fact and words.TOGETHER in words.wanted()
     assert f"short of something else, {words.TOGETHER}." in said(at)
     assert words.TOGETHER not in " ".join(str(row) for t in at.table for row in t.value.index)
+
+
+@pytest.mark.parametrize(**EACH_TABLE)
+def test_the_key_of_both_pages_says_of_which_staff_free_but_wanted_is_never_said(limits, can, cannot, monkeypatch):
+    """Of those nobody waits for, by their own names; and where a casualty can wait for all of them, of none."""
+    staff_limit(monkeypatch, **limits)
+    at, never = two_bays(), f"; never said of {cannot}, because no casualty waits for one" if cannot else ""
+    for page in ("compare", "read"):
+        _, _, means = go(at, page).main.get("html")[0].proto.body.partition(f"<b>{words.WANTED}</b>: ")
+        assert re.split(" <i>|</span>", means)[0] == (
+            f"a waiting casualty asks for it and is short of something else; {words.TOGETHER}{never}"), page
 
 
 def test_the_page_of_runs_that_kept_up_says_nothing_of_capacity_exceeded_and_promises_nothing():
@@ -225,7 +256,7 @@ def test_the_order_is_the_order_they_are_picked_in_and_outlasts_a_look_at_anothe
 def test_an_edit_on_the_laydown_page_and_another_list_are_followed():
     at = go(two_bays(), "compare")
     go(put(go(at, "laydown"), BAYS, 1), "compare")
-    assert "1 figure differs, and 21 are the same." in said(at)
+    assert "1 figure differs, and 20 are the same." in said(at)
     at.selectbox(key="compare/casualties")
     go(at, "read").selectbox(key="read/case").set_value("03_priority").run()
     pick(go(at, "compare"), "01_110", "two")
@@ -244,7 +275,8 @@ def test_a_design_the_engine_refuses_is_named_and_the_others_are_still_compared(
 
 def test_a_copy_that_was_not_changed_differs_in_nothing():
     at = go(begun(), "compare")
-    assert "No figure differs" in said(at) and said(at).count("Every figure is the same in every design.") == 3
+    assert "No figure that can change a run differs between these laydowns." in said(at)
+    assert said(at).count("Every figure is the same in every design.") == 3
 
 
 def test_no_sentence_of_the_page_prefers_a_design():
