@@ -3,6 +3,59 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## E2
+
+Round 2, fresh skeptic, after the one revision: **VERDICT: REVISE**. F1 and F2 of round 1 are closed. Two findings, and they
+stand: the loop has no second revision. Both are slips in `data/facility.toml` itself, which no facility file can make and
+no row there makes today. Turn E3 rewrites the same function and is given both.
+- (stands) F1: ORDER — `engine/contract.py:168` — a kind of place spelt "policy" or "platform" takes no part in the checks of
+  its figures, because the platform's and the policy's own forms stand under those names in the same table. — A third row
+  with `kind = "policy"` that gives `settle` plays, and A is fit to move at 170 where the policy's own figure makes it
+  390; with `kind = "rest"` the same row is refused, "Figures given twice: ['settle']". HEAD refused both.
+- (stands) F2: GENERAL — `engine/contract.py:172`, `:214` — the values of `least` and `drawn` in a figure's row are not checked.
+  — `least = "1"` is refused by Python's own words, which name no figure; `drawn = "no"` is taken as true. No wrong figure
+  came of either.
+- U1: GENERAL — older than this turn: a step whose timer is nought minutes is played by the scheduler and refused by the
+  reader ("Late action"). A figure with `least = 0` now lets a new kind reach it, as `ready` did before.
+- U2: MUTATE — For the owner: no line holds the four refusals the revision added: that the two tables agree on what is
+  drawn, that a figure's field is one its kind has, that the policy gives settle, that `figures` is a table. A data table
+  would have to differ, held to the words of its refusal; `scripts/refusals.toml` changes only a case's world.
+- U3: GENERAL — older than this turn: an item of a `[[figure]]` row that is neither a staff ratio nor a field of the policy
+  is refused by its bare name.
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. F1 and F2 went back to the builder, with S1 and S2 from checkers run beside
+it.
+- (fixed) F1: GENERAL — `engine/contract.py:210` — a slip in the pool table that HEAD refuses was played in silence, and
+  the cap on that figure was lost: with nonvent_packaging_points misspelt in, or taken out of, the nurse pool's `drawn`,
+  case 01 with 240 points for packaging played, and C drew four nurses' worth at minute 870. Now a figure's own row says
+  `drawn = true`, and the two tables must agree on what is drawn in a pool.
+- (fixed) F2: GENERAL — `engine/contract.py:209`, `:304` — a figure whose field its kind does not carry, and a `[policy]`
+  that leaves out settle, were refused by the bare word alone, and `figures` written as a list ended in a traceback.
+- (fixed) S1: the head of `data/facility.toml` said that the self-checks catch a wrong edit to any of its refusals; they
+  state none for the label or the least of a figure.
+- (fixed) S2: `data/route.toml` said that a timer may name each figure the facility file gives, and then listed five of
+  eight; the other three are staff points.
+- U1: ORDER — older than this turn: two kinds that give a staff ratio of one name are not refused. The later row of
+  `data/facility.toml` silently takes the other's place, so the order of the rows changes a run. Given to turn E3.
+- U2: ORDER — older than this turn: `data/facility.toml` says of a `[[figure]]` row that the order of its items decides
+  only which refusal is given. The draws read the items by their place, so it changes what a casualty draws. Given to E3.
+- U3: MUTATE — For the owner: no line holds that a third kind of place brings its own figures. Two runs by tables with a
+  third kind, whose figure a timer reads, would have to differ in that figure alone.
+- U4: MUTATE — For the owner: no line holds the refusal of a figure given twice, nor that a figure nobody brings is
+  refused and not read as nought. A data table would have to differ; `scripts/refusals.toml` changes only a case's world.
+- U5: MUTATE — For the owner: no line holds a figure's least, its cap, or that a fault in a casualty is named before one in
+  a turnaround. The facility would have to differ: turnaround_min = 0; nonvent_packaging_points = 61; a wrong turnaround
+  beside a wrong casualty.
+- U6: `planner/catalogue.py` says that the policy is in neither table; since this turn `data/facility.toml` has it. Given to
+  turn A12.
+- From the checkers, older than this turn: SCALING.md on where the loop stands, on what is still unbuilt, and on gate M1's
+  count (given to E3); the reader refuses a timer of nought minutes started by a granted step when anything else is
+  written in that minute, which only `least = 1` keeps out of reach.
+- Found clean by a checker: 69,283 single changes to the three data tables, every one that both engines play giving the
+  same events, state and report; 17 stops partway resumed, restored and opened as the unbroken run.
+- New names in `data/facility.toml`, listed for the owner to sign: `figures` (of a module kind, `[platform]` or `[policy]`),
+  with `field`, `label`, `least` and `drawn`; the table `[policy]` with `fields` and `check`. Gone: `turnaround`.
+
 ## A11
 
 Round 2, fresh skeptic, after the one revision: **VERDICT: REVISE**. One finding, and it stands: the loop has no second

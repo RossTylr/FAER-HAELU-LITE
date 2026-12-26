@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from .contract import ROUTE, Plan, Person, label, number, read, require, schema
+from .contract import ROUTE, Plan, Person, figure, label, number, read, require, schema, stated
 
 Edit = tuple[str, str, int]
 
@@ -242,22 +242,6 @@ def read_route(path: Path = ROUTE) -> Chart:
     require(wanted <= given, f"Holdings or bills name draws no level gives: {sorted(wanted - given)}")
     require(all(row.owed.keys() == fields for row in leaves), "All leaves must give the same fields")
     return Chart(steps, levels, billed, leaves, late)
-
-
-def stated(world: Plan, j: Person | None, whose: str, which: str) -> object:
-    """One figure of the patient or the facility, as the plan holds it. With no patient, the facility's only."""
-    known = {"casualty": vars(j) if j else {}, "facility": vars(world)}
-    require(which in known.get(whose, {}), f"No such figure: {whose} {which}")
-    return known[whose][which]
-
-
-def figure(world: Plan, j: Person | None, whose: str, which: str, *index: int) -> int:
-    """One whole-number figure of the patient or the facility, or one item of a list of such figures."""
-    value = stated(world, j, whose, which)
-    for k in index:
-        require(isinstance(value, tuple) and k < len(value), f"No such item: {whose} {which} {k}")
-        value = value[k]
-    return number(value, which, 0)
 
 
 def units(world: Plan, j: Person, value: object) -> int:

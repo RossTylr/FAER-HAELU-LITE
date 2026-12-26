@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from heapq import heapify, heappop, heappush
 from itertools import groupby, pairwise
 from pathlib import Path
-from .contract import Person, Plan, label, read, require, resolve, digest, number, loads, schema, encode
+from .contract import Person, Plan, figure, label, read, require, resolve, digest, number, loads, schema, encode
 
 ROUTE = Path(__file__).resolve().parent.parent / "data" / "route.toml"
 # what a resource may be doing; what is free nobody holds
@@ -68,13 +68,6 @@ def roles(path: Path = ROUTE) -> Roles:
     timers |= {step: [opened] for step, _, opened in late} | {opened[2]: [] for _, _, opened in late}
     require(len(timers) == len(steps) + 2 * len(late), "A step is written twice")
     return Roles(first[0]["name"], last[0]["name"], asks, late, timers)
-
-
-def figure(plan: Plan, j: Person | None, whose: str, which: str) -> int:
-    """One whole-number figure of a casualty or of the facility, as the route names it."""
-    known = {"casualty": vars(j) if j else {}, "facility": vars(plan)}
-    require(which in known.get(whose, {}), f"No such figure: {whose} {which}")
-    return number(known[whose][which], which, 0)
 
 
 @dataclass

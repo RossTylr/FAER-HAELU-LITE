@@ -28,9 +28,10 @@
 #           whose is "casualty" (a draw fixed at the door) or "facility" (a setting of the facility), and which
 #           names one whole-number figure of it:
 #             casualty  entry = arrives_min, surgery = surgery_min, pack = packaging_min, handover = handover_min
-#             facility  table_reset = the theatre's turnaround_min, bay_reset = the critical care module's
-#                       turnaround_min (each kind's turnaround in data/facility.toml), settle = fit_to_move_min,
-#                       trip = the platform's round_trip_min, ready = the platform's ready_min
+#             facility  a figure data/facility.toml gives in minutes, by its name there: table_reset = the theatre's
+#                       turnaround_min, bay_reset = the critical care module's, settle = the policy's fit_to_move_min,
+#                       trip = the platform's round_trip_min, ready = its ready_min. The others it gives, nursing,
+#                       medical and pack_points, are staff points and are for draws (see [[level]])
 #
 # [[level]] what a casualty draws, looked up from its state at the door. Each casualty is in exactly one level; the
 #           order of the rows changes nothing. This is the standing-need table in embryo.
@@ -40,8 +41,8 @@
 #           Every level gives the same draws. Units are a whole number; a figure [whose, which] as for a timer, or
 #           [whose, which, index] for one item of a list of figures, counting from 0; or a list of these, of which
 #           the largest is drawn. Figures of the facility for staff, in points, as data/facility.toml's [[figure]]
-#           rows make them, scale being the points of one member of staff of the pool the figure is drawn in
-#           (data/pools.toml):
+#           rows make them and its [policy] gives the last, scale being the points of one member of staff of the pool
+#           the figure is drawn in (data/pools.toml):
 #             nursing = [ward_nurse_points, scale / nurse_not_ventilated, scale / nurse_ventilated]
 #             medical = [scale / doctor_cover, scale / doctor_packaging]
 #             pack_points = nonvent_packaging_points

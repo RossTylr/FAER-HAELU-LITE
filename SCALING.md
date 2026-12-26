@@ -19,7 +19,7 @@ rulings; `design/` holds the papers. The first plan is kept whole in
 | The planner app (`planner/`, no engine change) | A1 read a run; A2 design by counts; A3 casualty streams; A4 compare | built, 24 December |
 | The planner app, after the five reviews | A5 to A11: what the pages say is true of the run; chains and long streams can be read; capacity exceeded, by R26; the staff shortfall | built, 25 and 26 December |
 | The planner app, later | any laydown, with a route composer | waits on the engine line; in no turn yet |
-| The engine | the laws as general rules (R21); staff measured, never limiting (R18); facility figures by name; any module kinds, with the route carried by the facility; a ward with surge places (R25); resuscitation in front; bays kept for the highest priority (R24) | the first two are built (L1 and E1, 25 December); facility figures by name is turn N06, held by the owner; the rest are in no turn yet. The design is `design/engine-any-laydown.md` |
+| The engine | the laws as general rules (R21); staff measured, never limiting (R18); facility figures by name; any module kinds, with the route carried by the facility; a ward with surge places (R25); resuscitation in front; bays kept for the highest priority (R24) | the first three are built (L1 and E1, 25 December; E2, 26 December); any module kinds, with the route carried by the facility, is turn E3; the rest are in no turn yet. The design is `design/engine-any-laydown.md` |
 | Then | the owner designs two or three facilities and reads them; what is missing sets the next turns | |
 
 **Parked with no date:** case 02, turns T06 and T07 and the rules of care behind them (R13 to R15, R19, R20); the
@@ -50,7 +50,8 @@ Taken from `ledger.jsonl`; the ledger is the authority.
 | A1 to A4 | The planner app, slices 1 to 4 | 24 Dec |
 
 Still in `turns.toml` and not built: T06, T07 (parked); T12 to T16 (their cases `s1` to `s5` have no rows, and the
-engine line above replaces the frozen-engine premise they were written under); N06 (the owner's, held); N07 (dropped).
+engine line above replaces the frozen-engine premise they were written under); N06 (replaced by E2, which is built);
+N07 (dropped).
 
 ## 3. What each step lets the owner claim
 
@@ -98,8 +99,8 @@ the finding was written and move as the engine is edited.
   both staff scales are 60. Needs a pinned case played under nurse and doctor scales that differ from 60 and each other.
 - `ventilated` in `data/pools.toml` (R3): a patient state written as a table field, not signed. Goes when patient state
   is built as a general lookup of what a patient in a given state needs.
-- `scripts/selfcheck.py` imports engine internals (the names it imports, and Plan, Person, Route and Action's fields)
-  that N06 would reshape. Needs the owner's edit of it in step with that turn. The laws turn (L1) needed none.
+- `scripts/selfcheck.py` imports engine internals (the names it imports, and Plan, Person, Route and Action's fields).
+  A turn that reshapes one needs the owner's edit of it in step. The laws turn (L1) and figures by name (E2) needed none.
 - Care accruing while a patient is held: R13 rules that it keeps counting, but no expected row fixes it or what may
   fall due on it (`02_held` has none, and marks two of its rules TO CONFIRM). Needs `02_held`'s rows before T06 and T07.
 - Platform settings: the case runner refuses every one (`engine/case.py:58`, "Unsupported platform setting"), and each

@@ -23,10 +23,12 @@
 #           are recorded as drawn, beyond what the facility has if it comes to that; no request waits for them; and the
 #           report prints those present, the most drawn at once and the shortfall in unit-minutes. least and ventilated
 #           are held as for any pool: a facility that gives too few by them is refused, not short.
-#   drawn   optional. The figures of the facility, by name, that say what a casualty draws of this pool: a ratio of
-#           patients to each one the field counts (patients_per), which gives each casualty scale / ratio units and
-#           must divide scale; or a figure written in this pool's units (points), which may be at most scale. A
-#           figure is drawn in one pool at most.
+#   drawn   optional. What says how much a casualty draws of this pool, by the names the facility file gives: a ratio
+#           of patients to each one the field counts (patients_per), which gives each casualty scale / ratio units and
+#           must divide scale; or a field written in this pool's units (points), which may be at most scale. Each is
+#           drawn in one pool at most. data/facility.toml says it too, by the items of its [[figure]] rows and by the
+#           figures it marks drawn = true: a name in one table and not in the other is refused, "Drawn in
+#           data/pools.toml, by data/facility.toml: missing [...], unsupported [...]".
 
 [[pool]]
 name = "table"

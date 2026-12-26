@@ -20,7 +20,7 @@ it is built.
 |---|---|
 | The engine (`engine/`, 1,181 lines of Python, standard library only) | Plays one facility of one theatre, one critical care module and one platform pool. Counts within those can be changed by data alone. Every queue is ordered by clinical priority, then by time of asking. Nurses and doctors are measured: what is drawn of them is recorded, beyond those present if it comes to that, and nobody waits for them. Lean staff no longer lock a run, and the app says how far short of staff it was |
 | The planner app (`planner/`, Streamlit) | Four screens: read a run; design a facility by counts; write or draw a casualty stream; compare two or three designs against the same casualties |
-| The checks (`scripts/`, `tests/`) | 316 evaluator lines pass, none fail, 8 wait for cases I have not yet written. 41 inputs are pinned event by event |
+| The checks (`scripts/`, `tests/`) | 317 evaluator lines pass, none fail, 8 wait for cases I have not yet written. 41 inputs are pinned event by event |
 | Not yet built | A facility with a ward, with resuscitation in front, or with no table; patient types; many runs; a second node |
 
 ## Run it
@@ -38,7 +38,7 @@ python3 -m engine.case cases/01_110.toml --save run.json
 python3 viewer/page.py run.json --case cases/01_110.toml --out page.html
 
 # check everything
-python3 scripts/evaluate.py          # ends: 316 pass, 0 fail, 8 waiting for the owner
+python3 scripts/evaluate.py          # ends: 317 pass, 0 fail, 8 waiting for the owner
 python3 -m pytest tests -q           # the build kit's own tests (several minutes)
 python3 -m pytest planner/tests -q   # the app's tests
 ```
