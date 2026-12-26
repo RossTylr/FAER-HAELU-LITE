@@ -14,14 +14,14 @@ Every number in it is a planning placeholder and every figure it prints is synth
 The rest of this file is the full account: what works today, how to run it, how the repository is laid out and how
 it is built.
 
-## What works today (24 December 2026)
+## What works today (26 December 2026)
 
 | Part | State |
 |---|---|
-| The engine (`engine/`, 1,159 lines of Python, standard library only) | Plays one facility of one theatre, one critical care module and one platform pool. Counts within those can be changed by data alone. Every queue is ordered by clinical priority, then by time of asking |
+| The engine (`engine/`, 1,181 lines of Python, standard library only) | Plays one facility of one theatre, one critical care module and one platform pool. Counts within those can be changed by data alone. Every queue is ordered by clinical priority, then by time of asking. Nurses and doctors are measured: what is drawn of them is recorded, beyond those present if it comes to that, and nobody waits for them. Lean staff no longer lock a run, and the app says how far short of staff it was |
 | The planner app (`planner/`, Streamlit) | Four screens: read a run; design a facility by counts; write or draw a casualty stream; compare two or three designs against the same casualties |
-| The checks (`scripts/`, `tests/`) | 275 evaluator lines pass, none fail, 12 wait for cases I have not yet written. 41 inputs are pinned event by event |
-| Not yet built | A facility with a ward, with resuscitation in front, or with no table; staff measured rather than limiting; patient types; many runs; a second node. A facility with lean staff can lock, and the run says so |
+| The checks (`scripts/`, `tests/`) | 316 evaluator lines pass, none fail, 8 wait for cases I have not yet written. 41 inputs are pinned event by event |
+| Not yet built | A facility with a ward, with resuscitation in front, or with no table; patient types; many runs; a second node |
 
 ## Run it
 
@@ -38,7 +38,7 @@ python3 -m engine.case cases/01_110.toml --save run.json
 python3 viewer/page.py run.json --case cases/01_110.toml --out page.html
 
 # check everything
-python3 scripts/evaluate.py          # ends: 275 pass, 0 fail, 12 waiting for the owner
+python3 scripts/evaluate.py          # ends: 316 pass, 0 fail, 8 waiting for the owner
 python3 -m pytest tests -q           # the build kit's own tests (several minutes)
 python3 -m pytest planner/tests -q   # the app's tests
 ```
@@ -88,9 +88,9 @@ python3 -m pytest planner/tests -q   # the app's tests
 |---|---|---|---|
 | `01_` to `08_` | 8 | Hand cases: the specification. `02_held` has no expected rows yet; `08_` was written for a ruling since withdrawn | expected rows; `01_110` is also pinned |
 | `s0_` to `s5_` | 6 | The 1/1/0 modified by data alone. Only `s0_110_two_bays` has rows | expected rows |
-| `l1_` to `l4_` | 4 | Runs that are meant to lock: two bays and one nurse, at the boundary | final status and pin |
+| `l1_` to `l4_` | 4 | Two bays and one nurse, the last arrival on either side of the minute that decided whether the run locked while staff limited. Since staff are measured (R18) all four drain | final status and pin |
 | `r_w01` to `r_w24` | 24 | Generated inputs, pinned to widen what "behaviour did not change" means. Not specification | pin |
-| `r_l01` to `r_l04` | 4 | Generated inputs that lock on nurse points | final status and pin |
+| `r_l01` to `r_l04` | 4 | Generated inputs that locked on nurse points while staff limited, and drain now | final status and pin |
 | `r_age`, `r_alone`, `r_delay`, `r_half`, `r_longer`, `r_margin`, `r_supported`, `r_o01` | 8 | The engine's own first examples and one reordering, pinned | pin |
 
 ## How it is built

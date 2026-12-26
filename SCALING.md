@@ -17,8 +17,9 @@ rulings; `design/` holds the papers. The first plan is kept whole in
 | Line | Turns, in order | State |
 |---|---|---|
 | The planner app (`planner/`, no engine change) | A1 read a run; A2 design by counts; A3 casualty streams; A4 compare | built, 24 December |
-| The planner app, later | A5 any laydown with a route composer; A6 staff shortfall | wait on the engine line; in no turn yet |
-| The engine | the laws as general rules (R21); staff measured, never limiting (R18); facility figures by name; any module kinds, with the route carried by the facility; a ward with surge places (R25); resuscitation in front; bays kept for the highest priority (R24) | the first is built (L1, 25 December); the second is turn E1; the rest are in no turn yet. The design is `design/engine-any-laydown.md` |
+| The planner app, after the five reviews | A5 to A11: what the pages say is true of the run; chains and long streams can be read; capacity exceeded, by R26; the staff shortfall | built, 25 and 26 December |
+| The planner app, later | any laydown, with a route composer | waits on the engine line; in no turn yet |
+| The engine | the laws as general rules (R21); staff measured, never limiting (R18); facility figures by name; any module kinds, with the route carried by the facility; a ward with surge places (R25); resuscitation in front; bays kept for the highest priority (R24) | the first two are built (L1 and E1, 25 December); facility figures by name is turn N06, held by the owner; the rest are in no turn yet. The design is `design/engine-any-laydown.md` |
 | Then | the owner designs two or three facilities and reads them; what is missing sets the next turns | |
 
 **Parked with no date:** case 02, turns T06 and T07 and the rules of care behind them (R13 to R15, R19, R20); the
@@ -26,9 +27,10 @@ table removed (Role 1+); patient types; interventions; staff that block; the sec
 
 **Dropped:** turn N07 (R21) and the hold-back rule R17 (withdrawn by R22).
 
-**Where the loop stands.** `python3 scripts/next.py` names T06 and says it is not ready: `turns.toml` still lists the
-parked turns T06 and T07 ahead of everything else unbuilt, and case `02_held` has no expected rows. The loop builds
-nothing further until the owner writes the engine line's turns into `turns.toml` ahead of them.
+**Where the loop stands.** Every turn written ahead of the parked ones is built: A1 to A11, L1, and E1 (its pins
+re-recorded by the owner). `python3 scripts/next.py` names T06 and says it is not ready: `turns.toml` lists the parked
+turns T06 and T07 ahead of everything else unbuilt, and case `02_held` has no expected rows. The loop builds nothing
+further until the owner writes the engine line's next turns into `turns.toml` ahead of them.
 
 ## 2. What is built
 
@@ -71,9 +73,10 @@ for locks, do not cover staff that block patients, and do not cover routing betw
   earlier T2; under `queue = "age"` it is not. T08 held it with hand cases. Removing the `age` setting is debt (below).
 - **Blocking can show as a queue.** Operating reserves the bay first, so a casualty waiting on the bay queues for the
   table while the table is recorded as free. Settled by R8 (print it as recorded) and R23 (mark "free but wanted").
-- **Lean staff lock the engine.** 4 of 240 generated facilities ended locked, each on nurse points. Settled for now
-  by R9 (staff rise with the bays; the locking runs are kept as cases `l1` to `l4` and `r_l01` to `r_l04`), and for
-  good by R18 when it is built.
+- **Lean staff locked the engine.** 4 of 240 generated facilities ended locked, each on nurse points. Settled at first
+  by R9 (staff rise with the bays), and for good by R18, built as turn E1: staff are measured and nobody waits for
+  them. The runs that locked are kept as cases `l1` to `l3` and `r_l01` to `r_l04`. They drain now, and the report says
+  how far beyond those present staff were drawn.
 
 ## 5. What is not to be built yet
 

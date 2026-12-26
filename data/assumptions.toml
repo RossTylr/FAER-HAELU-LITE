@@ -6,7 +6,8 @@
 
 [facility.policy]
 queue = "priority_age"           # a free resource goes to the most urgent request, then the oldest, then by id
-admission = "coverage"           # admission to the bay checks the cover the patient needs now, not packaging cover
+admission = "coverage"           # admission to the bay asks for the cover the patient needs now, not packaging cover;
+                                 # staff are measured (R18), so it waits for neither and the setting holds nobody up
 ward_nurse_points = 30           # P: nurse points (of 60) for a ward-level patient in the substitute bay
 nonvent_packaging_points = 60    # P: nurse points for packaging a patient who is not ventilated
 transfer = "single"              # one patient per platform mission

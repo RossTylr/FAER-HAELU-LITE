@@ -48,14 +48,18 @@
 #           cover is what the casualty draws while it is cared for here; packing is what it draws while it is
 #           packaged to leave. Holdings and bills read these two draws by name.
 #
-# [[bill]]  what a request asks for: the units of each pool that must all be free at once before it is granted.
+# [[bill]]  what a request asks for: the units of each pool. All that it asks of the pools that limit must be free at
+#           once before it is granted. It never waits for what it asks of a pool that is measured (limits = false in
+#           data/pools.toml).
 #           Each request a step asks has exactly one bill for the facility's settings; the order of the rows
 #           changes nothing.
 #   request the request the bill is for, by the name a step's ask gives it.
 #   setting optional. The settings of the facility the bill is for, each name = value: the facility's setting of
 #           that name must have that value. A bill with no setting is for every facility.
-#             admission = the facility's admission policy: "coverage" (admission checks the cover the casualty
-#                         draws now) or "packaging_margin" (admission checks what it will draw while packaged)
+#             admission = the facility's admission policy: "coverage" (admission asks for the cover the casualty
+#                         draws now) or "packaging_margin" (admission asks for what it will draw while packaged).
+#                         Either way it asks for staff alone. While staff are measured it waits for none of them, so
+#                         the setting changes nothing in a run but what the record says was asked for.
 #   units   what the bill asks for, by pool: a whole number, or the name of one of the casualty's draws (see
 #           [[level]]), then what that draw gives of the pool. A bill names a pool as a holding does: the role it
 #           asks for, which the facility gives as data/pools.toml says. A bill naming a pool the facility does
