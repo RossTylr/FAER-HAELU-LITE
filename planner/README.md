@@ -36,12 +36,17 @@ it as you saved it from then on. If any of these files is not there, the app ope
 
 ## The four pages
 
-**Read** plays the laydown in hand against the casualties in hand and shows the run. At the top it says how the run
-ended. Below that are the lanes: a row for each unit of each place and thing, coloured and patterned by what it was
+Every page has the same head: the four pages, the laydown and the list in hand, and how the run of the one against the
+other stands.
+
+**Read** plays the laydown in hand against the casualties in hand and shows the run. It opens with one sentence: what
+stood blocked, or free but wanted, for the most unit-minutes, and for want of what. Four figures follow, and how the
+run ended. Below that are the lanes: a row for each unit of each place and thing, coloured and patterned by what it was
 doing, with the casualties who waited above them. Click a block or a wait, or choose a stretch from the list, and
 the page sets out the chain behind it: what was full and who held it, what stood idle because of it, and who
 waited. Under the chart is the account, where the minutes of every resource, less any that were drawn of staff
-beyond those present, add up to what the facility has of it times the length of the run.
+beyond those present, add up to what the facility has of it times the length of the run. A bar to each place and thing
+shows the same minutes in the fills and patterns of the lanes. "The four facts in full" opens the longer sentences.
 
 A run with too much in it for that, such as a few days of casualties, is drawn by its shares. Time is cut into
 equal intervals. In each, a lane is filled from its foot with how the minutes of its units were spent, and above
@@ -103,6 +108,12 @@ them.
 "Save" writes a laydown to `designs/` and a list to `streams/`, each as one TOML file that can be read, copied and
 sent to somebody else. Nothing else is kept: what you have not saved is gone when the browser tab is closed. The
 app never writes in `cases/`, where the owner's hand cases stand, nor in `planner/examples/`.
+
+## How it looks
+
+Every colour, size and space is written once, in `planner/ui/tokens.py`; `planner/ui/` also has the style sheet and the
+blocks that pages are built of, and no page styles itself. The theme is in `planner/.streamlit/config.toml`. The
+typeface is IBM Plex, which comes with the app in `planner/static/fonts/` with its licence, so nothing is fetched.
 
 ## Its tests
 

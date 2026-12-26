@@ -79,7 +79,7 @@ def headed(at: AppTest) -> dict[tuple[str, str], list[str]]:
 def test_a_hand_case_s_own_laydown_is_shown_and_cannot_be_changed():
     at = app("laydown")
     assert at.title[0].value == "Laydown" and "Copy it to change it" in text(at)
-    assert "the planner sets every figure of it, and this app neither chooses the facility nor improves it" in text(at)
+    assert "The planner sets every figure of the facility: this app neither chooses the facility nor improves it" in text(at)
     figures = [b for kind in ("number_input", "text_input", "selectbox") for b in getattr(at, kind)
                if b.key.startswith("01_110/")]
     assert len(figures) == 23 and all(b.disabled for b in figures)

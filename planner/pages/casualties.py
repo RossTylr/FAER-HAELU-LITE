@@ -178,8 +178,7 @@ def drawing(one: Casualties) -> None:
 
 def page() -> None:
     ui.title("Casualties")
-    ui.body("Set out who arrives, when, and what each needs. The list is written or drawn by the planner: it is an "
-                "input to a run, and not a forecast.")
+    ui.note("The list is written or drawn by the planner: it is an input to a run, and not a forecast.")
     boxes, head = st.columns(3), st.container()
     ui.section("When they arrive")
     strip = st.container()

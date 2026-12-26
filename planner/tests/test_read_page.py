@@ -375,7 +375,8 @@ def test_a_day_s_stream_is_drawn_whole_and_under_it_the_stretch_that_is_chosen()
     whole, part, staff = figures(at)
     assert len(figures(small)) == 2 and "cut into intervals of" not in text(small) and "Minutes " not in text(small)
     assert "too many waits or blocks here for each to be drawn, so time is cut into intervals of 240 minutes" in text(at)
-    under = [x.value for x in at.caption if "A lane is a pool" in x.value]
+    under = [x.value for x in at.caption if "The letters in a block" in x.value or "A lane is a pool" in x.value]
+    assert text(at).count("A lane is a pool") == 1
     assert ["The height of a bar under Casualties waiting" in x for x in under] == [True, False]
     assert ["The letters in a block" in x for x in under] == [False, True]
     assert "click a bar on either chart." in stretch(at).label and "or a wait on the chart." in stretch(small).label
@@ -397,7 +398,7 @@ def test_under_a_stretch_drawn_by_shares_of_its_own_minutes_the_page_says_how_lo
                       if (part := charts.near(t.reading, things, s)).step)
     at = streamed(100)
     quiet(stretch(at).set_value(long.id).run())
-    whole, own = (x.value for x in at.caption if "A lane is a pool" in x.value)
+    whole, own = (x.value for x in at.caption if "cut into intervals of" in x.value)
     assert f"cut into intervals of {step:,} minutes" in own and "under Casualties waiting" not in own
     assert "cut into intervals of" in whole and f"intervals of {step:,} minutes" not in whole
 

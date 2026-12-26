@@ -68,7 +68,7 @@ def drawn(title: str, teller: chain.Teller) -> None:
     if whole.step:
         part = charts.near(reading, things, shown)
         chart(part, f"part/{title}", f"{charts.LABEL}. {part.about}")
-        ui.note(words.lanes(part.step, False))
+        ui.note(words.lanes(part.step, False, again=True))
     explained(teller, shown)
 
 

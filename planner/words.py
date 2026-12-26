@@ -129,9 +129,13 @@ SPARE = ("Free but wanted is worked out from the record's own lines on what each
 MOST = 12  # the names or the lines given in one place, "2 more" counted as one of them
 
 
-def lanes(step: int, queue: bool) -> str:
+def lanes(step: int, queue: bool, again: bool = False) -> str:
     """How the lanes of a figure are read, which are drawn block by block or, if step is a length, by the shares of
-    intervals so long; and the bars over them, if they are of how many waited."""
+    intervals so long; and the bars over them, if they are of how many waited. Of a second figure on a page, again, what
+    is said of the first is not repeated."""
+    if again:
+        return "The letters in a block are the casualty it is held for." if not step else (
+            f"Time is cut into intervals of {number(step)} minutes here.")
     if not step:
         return ("A lane is a pool, not a bed or a vehicle: the record says how many units are held and by whom, never "
                 "which one, so the row a block sits on is a drawing convention. The letters in a block are the casualty "

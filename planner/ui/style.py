@@ -55,8 +55,9 @@ TABLE = f"""
 FIELDS = f"""
 [data-testid="stNumberInput"] input {{ text-align: right; font-family: {t.MONO}; }}
 [data-testid="stNumberInput"] button {{ display: none; }}
+[data-testid="stCheckbox"] [data-testid="stWidgetLabel"] :is(div, p) {{ white-space: normal; overflow: visible; }}
 [data-testid="stElementToolbarButtonContainer"] {{ box-shadow: none; border: 1px solid {t.RULE}; }}
-[data-testid="stMultiSelect"] [data-baseweb="tag"] span {{ font-size: {t.CAPTION}px; }}
+[data-testid="stMain"] [data-testid="stMultiSelect"] * {{ font-size: {t.CAPTION}px; }}
 """
 
 BLOCKS = f"""

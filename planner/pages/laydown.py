@@ -120,8 +120,7 @@ def changed(one: Laydown) -> None:
 
 def page() -> None:
     ui.title("Laydown")
-    ui.body("Set out a facility here: the planner sets every figure of it, and this app neither chooses the "
-                "facility nor improves it.")
+    ui.note("The planner sets every figure of the facility: this app neither chooses the facility nor improves it.")
     one = store.laydown()
     shared.shelf(st.columns(3), "laydown", store.laydown)
     told = shared.answered(f"{one.name} against the casualties in hand, {store.casualties().name}")
