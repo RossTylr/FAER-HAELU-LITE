@@ -366,4 +366,10 @@ R41. A casualty needing only ward care is fit to move fit_to_move_min after it i
 Hand cases 12 (one ward bed) and 13 (one bed and one surge place) hold R25 and R37 to R41. The owner signed them in
 principle on 26 December; their arithmetic is in `design/drafts/ward_arithmetic.py`, which uses none of the engine.
 The ward's pool is named `ward`, its rows are written "ward bed", and its route is `data/routes/ward.toml`.
+R42. Turn W1 may add two general capabilities to the engine, not one: `when` on a timer (a timer that runs only for
+   casualties at a stated level of care) and `plus` on a pool (a pool that counts more than one field, as beds and
+   surge places). Both were needed by the rulings and the hand cases, and together cost 24 lines. The self-checks
+   were corrected for a facility with a ward on 27 December: a ward-care refusal is tested in a facility without a
+   ward; `restore` and `arrivals` rewrite the route the case names; `scarce` passes over a casualty who is not
+   billed for a pool the facility must have at least one of.
 
