@@ -9,7 +9,8 @@ The engine plays a case and writes its record (engine/case.py). These are checks
                     the case gives two the same value, so that it cannot wait on, take units by, be billed by, or count
                     what is still owed by one figure in place of another unseen
   scarce            each casualty alone, in its facility with none of one pool (the field data/pools.toml says counts
-                    the pool written as nought), is refused exactly when the laws bill it for some of that pool
+                    the pool written as nought), is refused exactly when the laws bill it for some of that pool; or
+                    whoever it is, where data/pools.toml says that a facility must give at least one
   refusals          each change scripts/refusals.toml puts into the case's world is refused, in the words that row gives
   opened            the record is opened at each minute it writes something, as a planner may open it: each report,
                     and the summary printed from it, must say what the record has written by then
@@ -17,7 +18,8 @@ The engine plays a case and writes its record (engine/case.py). These are checks
                     them, at any depth, in reverse order gives the same events: the order of a table's rows changes no
                     run, as the tables say
   restore           the case saved at minute 180 is played on by the engine that saved it, and refused by a copy of
-                    the engine whose route reads one timer from another figure (a copy whose scheduler still plays the
+                    the engine whose route, the one the case names or else data/route.toml, reads one timer from
+                    another figure (a copy whose scheduler still plays the
                     case from the start): a saved state names the rules it was played by
   arrivals          a record whose casualties enter at minutes other than their stated arrivals is refused by the
                     reader, even when the route table it reads agrees with the scheduler that wrote it: a copy of the
@@ -56,7 +58,6 @@ from engine.readback import observe  # noqa: E402
 
 ERRORS = (ValueError, TypeError, KeyError, IndexError, UnicodeError, OSError)
 POOLS = Path(ROOT, "data", "pools.toml")
-ROUTE = Path(ROOT, "data", "route.toml")
 REFUSALS = Path(ROOT, "scripts", "refusals.toml")
 LIMIT = 5   # seconds for each play in a copy, half the evaluator's limit, so that a play that never ends is named here
 CUT, FAR = 180, 10**9   # the minute the restore check saves the case at; a minute past the end of any run
@@ -151,7 +152,8 @@ def none_of(raw: dict, row: dict) -> dict:
 
 def scarce(plan: Plan, raw: dict, chart: Chart) -> None:
     """Each casualty alone, in its facility with none of one pool, is refused exactly when the laws bill it for some
-    of that pool."""
+    of that pool. A facility with fewer of a pool than its least in data/pools.toml is refused whoever comes, so a
+    casualty who is not billed for such a pool shows nothing by it: with a ward, one who never needs a bay."""
     rows, given = read(POOLS)["pool"], {r["id"]: r for r in raw["casualty"]}
     for j in plan.people:
         compiled = route(plan, j, chart)
@@ -167,6 +169,8 @@ def scarce(plan: Plan, raw: dict, chart: Chart) -> None:
             pool, played = row["name"], False
             with suppress(ValueError):
                 played = bool(resolve(none_of(alone, row)))
+            if row["least"] and pool not in billed and not played:
+                continue
             require(played != (pool in billed), f"With no {pool}, {j.id} is {'played' if played else 'refused'}")
 
 
@@ -334,10 +338,16 @@ def figures(route: dict, whose: str) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-def others(find) -> Iterator[tuple[dict, str, str]]:
-    """data/route.toml again, once for each other figure of the same holder that the route reads, with the figure
-    [whose, which] that find picks out of the route read from that figure instead; and which figure it was and is."""
-    route = read(ROUTE)
+def table(raw: dict) -> Path:
+    """The route table the case is played by, from the kit's root: the one its facility names, or data/route.toml."""
+    name = raw["facility"].get("route")
+    return Path("data", "routes", name + ".toml") if isinstance(name, str) else Path("data", "route.toml")
+
+
+def others(find, path: Path) -> Iterator[tuple[dict, str, str]]:
+    """The route table at path again, once for each other figure of the same holder that the route reads, with the
+    figure [whose, which] that find picks out of the route read from that figure instead; and which it was and is."""
+    route = read(Path(ROOT, path))
     whose, which = find(route)
     for other in figures(route, whose):
         if other != which:
@@ -366,8 +376,8 @@ def restore(raw: dict) -> None:
         again = ("-m", "engine", "restore", state, "--pin", pin, "--plan", plan, "--until", str(FAR))
         played = call(ROOT, *again)
         require(played.returncode == 0, f"the engine that saved the state at minute {CUT} refuses it: {last(played)}")
-        for route, was, now in others(first_timer):
-            Path(root, "data", "route.toml").write_text(written(route), encoding="utf-8")
+        for route, was, now in others(first_timer, table(raw)):
+            Path(root, table(raw)).write_text(written(route), encoding="utf-8")
             if call(root, "-c", WRITE, plan, os.path.join(tmp, "copy.json")).returncode == 0:
                 break
         else:
@@ -387,8 +397,8 @@ def arrivals(raw: dict) -> None:
         require(made.returncode == 0, f"the engine's scheduler alone does not write the record: {last(made)}")
         read_back = call(ROOT, "-m", "engine", "open", out, "--pin", made.stdout.strip())
         require(read_back.returncode == 0, f"the reader refuses the record the engine writes: {last(read_back)}")
-        for route, was, now in others(start):
-            Path(root, "data", "route.toml").write_text(written(route), encoding="utf-8")
+        for route, was, now in others(start, table(raw)):
+            Path(root, table(raw)).write_text(written(route), encoding="utf-8")
             Path(out).unlink(missing_ok=True)
             made = call(root, "-c", WRITE, plan, out)
             entered = {}

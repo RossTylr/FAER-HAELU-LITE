@@ -81,8 +81,12 @@ says = "Unsupported staff ratio"
 put.casualty = { critical_care_need_min = 0, ward_need_min = 0 }
 says = "no supported post-op place"
 
+# The modules are written whole here, so that a case whose facility has a ward is put without one.
 [[refusal]]
-put.facility.module = { stands_in_for = [] }
+put.facility.module = [
+    { kind = "theatre", places = 1, staff = { surgical_team = 1 }, turnaround_min = 30 },
+    { kind = "critical_care", name = "itu bay", places = 1, ventilators = 1, staff = { nurse = 1, doctor = 1 }, patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, doctor_cover = 4, doctor_packaging = 2 }, stands_in_for = [], turnaround_min = 30 },
+]
 put.facility.policy = { fit_to_move_min = 1 }
 put.casualty = { ventilated_after_surgery = false, critical_care_need_min = 0, ward_need_min = 2 }
 says = "no supported post-op place"
