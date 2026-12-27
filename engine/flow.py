@@ -3,8 +3,8 @@ commitments. How each part of a route is written is in the head of data/route.to
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
-from .contract import Plan, Person, figure, label, number, pool_rows, read_when, require, schema, stated, suits
+from dataclasses import dataclass
+from .contract import Plan, Person, figure, label, number, pool_rows, require, schema, stated
 
 Edit = tuple[str, str, int]
 
@@ -23,7 +23,7 @@ class Step:
 
     name: str
     ask: str
-    timers: tuple[tuple[str, str, str, dict], ...]  # (whose figure, which figure, the step it starts, whom it is for)
+    timers: tuple[tuple[str, str, str], ...]  # (whose figure, which figure, the step it starts)
     hold: tuple[tuple[str, str, int | str], ...]  # (pool, class, units or the draw that gives them), as written
     start: tuple[str, ...]  # (whose figure, which figure) after which each patient starts here, or () if not here
     leave: bool  # whether each patient leaves at this step, its record carrying the leaving record
@@ -91,11 +91,11 @@ def read_figure(source: object, message: str) -> tuple[str, str]:
     return label(source[0], "whose"), label(source[1], "which")
 
 
-def read_timer(row: dict) -> tuple[str, str, str, dict]:
-    """One timer: whose figure, which figure, the step it starts, and the figures a patient must have for it to run."""
-    schema(row, "after then", "timer", "when")
+def read_timer(row: dict) -> tuple[str, str, str]:
+    """One timer: whose figure, which figure, and the step it starts."""
+    schema(row, "after then", "timer")
     whose, which = read_figure(row["after"], "Timer needs after = [whose, which]")
-    return whose, which, label(row["then"], "then"), read_when(row.get("when", {}))
+    return whose, which, label(row["then"], "then")
 
 
 def read_amount(value: object) -> int | str:
@@ -150,6 +150,12 @@ def read_units(value: object) -> object:
     else:
         number(value, "units", 0)
     return value
+
+
+def read_when(test: object) -> dict[str, bool]:
+    """The figures a patient must have for a row: each, and whether it must be other than nought or false."""
+    require(isinstance(test, dict) and all(isinstance(v, bool) for v in test.values()), "Expected when = {k = bool}")
+    return {label(k, "figure"): v for k, v in test.items()}
 
 
 def read_level(row: dict) -> Level:
@@ -212,7 +218,7 @@ def read_route(raw: dict) -> Chart:
     require(len({row.holder for row in late}) == len(late), "Two late pools have the same holder")
     require(len({row.pool for row in late}) == len(late), "A pool opens late in two rows")
     names, asked = {s.name for s in steps}, {s.ask for s in steps if s.ask}
-    starts = {s.name: {s.ask, *(then for _, _, then, _ in s.timers)} - {""} for s in steps}  # by step: those it starts
+    starts = {s.name: {s.ask, *(then for _, _, then in s.timers)} - {""} for s in steps}  # by step: those it starts
     begun, stray = {s.name for s in steps if s.start}.union(*starts.values()), {b.request for b in billed} - asked
     written = [(p, n) for s in steps for p, _, n in s.hold]
     written += [pair for b in billed for part in (b.units, b.less) for pair in part.items()]
@@ -244,8 +250,13 @@ def units(world: Plan, j: Person, value: object) -> int:
 
 
 def lookup(j: Person, options: tuple[Level, ...] | tuple[Leave, ...], what: str) -> Level | Leave:
-    """The one row whose figures this patient has."""
-    found = [row for row in options if suits(j, row.requires)]
+    """The one row whose figures this patient has: each figure the row names is other than nought or false, or
+    nought or false, as the row says."""
+    own = vars(j)
+    asked = {k for row in options for k in row.requires}
+    unknown = sorted(k for k in asked if k not in own or (own[k] is not None and not isinstance(own[k], int)))
+    require(not unknown, f"No such figure of the patient: {unknown}")
+    found = [row for row in options if all(bool(own[k]) == v for k, v in row.requires.items())]
     require(len(found) == 1, f"Casualty {j.id} has the figures of {len(found)} {what}; it needs exactly one")
     return found[0]
 
@@ -258,26 +269,12 @@ def amount(world: Plan, j: Person, level: Level, pool: str, value: int | str) ->
     return units(world, j, written)
 
 
-def way(j: Person, chart: Chart) -> Chart:
-    """The chart as this patient goes by it: only the timers that are for it, and only the steps that these and its
-    requests lead to from its first. The step it leaves at must be one of them."""
-    steps = [replace(s, timers=tuple(t for t in s.timers if suits(j, t[3]))) for s in chart.steps]
-    names = {s.name for s in steps if s.start}
-    for _ in steps:  # each time, add the steps that those found so far start
-        names |= {step for s in steps if s.name in names for step in (s.ask, *(then for _, _, then, _ in s.timers))}
-    found = tuple(s for s in steps if s.name in names)
-    require(any(s.leave for s in found), f"{j.id} never comes to the step it leaves at")
-    return replace(chart, steps=found)
-
-
 def route(world: Plan, j: Person, chart: Chart) -> Route:
-    """Compile the resolved needs once, for the steps the patient comes to. The chart's steps say which timer or
-    request starts each and what each takes and gives back, in the units the patient's draws give where a holding
-    names one, its bills say what each request asks for, and its leaves what the patient goes on with still owed,
-    carried by the step it leaves at. Holdings of nought units are left out, and a pool the patient takes at none of
-    its steps is not given back. The patient starts at the step that has a start, when that figure runs out, counted
-    from minute 0."""
-    chart = way(j, chart)
+    """Compile the resolved needs once. The chart's steps say which timer or request starts each and what each
+    takes and gives back, in the units the patient's draws give where a holding names one, its bills say what
+    each request asks for, and its leaves what the patient goes on with still owed, carried by the step it leaves
+    at. Holdings of nought units are left out, and a pool the patient takes at no step is not given back. The
+    patient starts at the step that has a start, when that figure runs out, counted from minute 0."""
     level = lookup(j, chart.levels, "levels")
     billed = bills(world, j, level, chart)
     owed = leaving(world, j, chart.leaves)
@@ -286,7 +283,7 @@ def route(world: Plan, j: Person, chart: Chart) -> Route:
     actions = {
         s.name: Action(
             tuple((p, c, n) for p, c, n in holds[s.name] if n or (c == "free" and p in taken)),
-            tuple((figure(world, j, whose, which), then) for whose, which, then, _ in s.timers),
+            tuple((figure(world, j, whose, which), then) for whose, which, then in s.timers),
             s.ask,
             owed if s.leave else None,
         )
