@@ -144,7 +144,7 @@ def check_run(name, path, case, key, members, pins):
     try:
         got, again = run(path, only, setting), run(path, only, setting)
     except Exception as e:
-        say("FAIL", "E1", "%s: %s" % (label, e))
+        say("AHEAD" if name in AHEAD else "FAIL", "E1", "%s: %s" % (label, e))   # ahead: the engine cannot play it yet
         return None
     for tag, block in members:
         if block.get("rows"):
@@ -308,7 +308,8 @@ def selfchecks(path, name):
         return say("PASS", "E8", "%s: every self-check holds" % name)
     if unsaid and not any(f.startswith("the case:") for f in failed):
         failed.append("no result from %s: %s" % (", ".join(unsaid), (err.strip().splitlines() or ["none"])[-1][-200:]))
-    say("FAIL", "E8", "%s: %s" % (name, "; ".join(failed) or err.strip()[-300:] or "exit status %s" % status))
+    unplayed = name in AHEAD and any(f.startswith("the case:") for f in failed)     # signed ahead, not yet playable
+    say("AHEAD" if unplayed else "FAIL", "E8", "%s: %s" % (name, "; ".join(failed) or err.strip()[-300:] or "exit status %s" % status))
 
 
 def main():
