@@ -1,8 +1,9 @@
 """Read a journal, verify its claims and integrate only the written intervals.
 
 The reader names no step. The route the plan carries says which step each casualty starts and leaves at, which steps
-join a request once done and which a granted request starts, each step's timers, and which steps are written at minute
-0, first of all, for whoever holds a pool that opens late. Each casualty starts at the case's own arrival minute.
+join a request once done and which a granted request starts, each step's timers and whom they are for, and which steps
+are written at minute 0, first of all, for whoever holds a pool that opens late. Each casualty starts at the case's own
+arrival minute.
 """
 # The rules held here are those every record must keep, whatever its route says (the owner's ruling R21). Nothing is
 # held twice and no pool that limits is overdrawn (change). A holding is given back only by whoever has it (change), and
@@ -19,7 +20,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from heapq import heapify, heappop, heappush
 from itertools import groupby, pairwise
-from .contract import Person, Plan, figure, label, require, resolve, digest, number, schema, encode
+from .contract import Person, Plan, figure, label, read_when, require, resolve, digest, number, schema, encode, suits
 
 # what a resource may be doing; what is free nobody holds
 STATES = ("working", "reserved", "blocked", "turnaround", "off", "free")
@@ -32,8 +33,8 @@ class Roles:
     first: str  # the step each casualty starts at, at the minute the case says it arrives
     last: str  # the step at which each casualty leaves; its record carries the leaving record
     asks: dict[str, str]  # by step after which the casualty joins a request: the request, named as the step it starts
-    late: tuple[tuple[str, str, tuple[str, str, str]], ...]  # (step, holder, timer) for each pool that opens late
-    timers: dict[str, list]  # by step, each timer it starts: (whose figure, which figure, the step it starts)
+    late: tuple[tuple[str, str, tuple], ...]  # (step, holder, timer) for each pool that opens late
+    timers: dict[str, list]  # by step, each timer: (whose figure, which figure, the step it starts, whom it is for)
 
 
 def tables(value: object, what: str) -> list[dict]:
@@ -42,11 +43,12 @@ def tables(value: object, what: str) -> list[dict]:
     return value
 
 
-def timer(row: dict) -> tuple[str, str, str]:
-    """One timer as the route writes it: the figure [whose, which] it runs for, and the step it starts."""
-    after = row.get("after")
+def timer(row: dict) -> tuple[str, str, str, dict]:
+    """One timer as the route writes it: the figure [whose, which] it runs for, the step it starts, and the figures a
+    patient must have for it to run."""
+    after, when = row.get("after"), read_when(row.get("when", {}))
     require(isinstance(after, list) and len(after) == 2, "after needs [whose, which]")
-    return label(after[0], "whose"), label(after[1], "which"), label(row.get("then"), "then")
+    return label(after[0], "whose"), label(after[1], "which"), label(row.get("then"), "then"), when
 
 
 def roles(raw: dict) -> Roles:
@@ -58,7 +60,7 @@ def roles(raw: dict) -> Roles:
     require(len(first) == 1 and len(last) == 1, "The route needs one step with a start and one with leave = true")
     timers = {label(s.get("name"), "step"): [timer(x) for x in tables(s.get("timer", []), "timers")] for s in steps}
     asks = {s["name"]: label(s["ask"], "ask", "/,=") for s in steps if "ask" in s}
-    starts = {*asks.values(), *(then for each in timers.values() for _, _, then in each)}
+    starts = {*asks.values(), *(then for each in timers.values() for _, _, then, _ in each)}
     require(starts <= timers.keys(), f"No such step: {sorted(starts - timers.keys())}")
     late = tuple((label(r.get("step"), "step"), label(r.get("holder"), "holder"), timer(r)) for r in opens)
     timers |= {step: [opened] for step, _, opened in late} | {opened[2]: [] for _, _, opened in late}
@@ -243,7 +245,7 @@ def observe(plan: Plan, events: list[dict], until: int) -> tuple[dict, dict]:
     jobs = {j.id: j for j in plan.people}
     due = [(j.entry, route.first, pid) for pid, j in jobs.items()]  # the case's own arrival minute, not a route figure
     heapify(due)
-    opening = sorted((0, step, who) for step, who, (whose, which, _) in route.late if figure(plan, None, whose, which))
+    opening = sorted((0, step, who) for step, who, (whose, which, *_) in route.late if figure(plan, None, whose, which))
     holdings = Holdings(dict(plan.capacities), plan.measured, {k: {} for k, _ in plan.capacities}, starts={},
                         spans=defaultdict(list), loads=defaultdict(Counter))
     queues = Queues(defaultdict(list), bills={}, causes={}, since={}, pressure=[], waits=[])
@@ -289,8 +291,9 @@ def read_action(r: Reading, e: dict, t: int) -> None:
     else:
         expect = r.opening.pop(0) if r.opening else heappop(r.due) if r.due else None
         require(e["take"] == "" and expect == (t, what, pid), "Missing or mistimed event")
-    for whose, which, then in route.timers[what]:
-        heappush(r.due, (t + figure(r.plan, j, whose, which), then, pid))
+    for whose, which, then, when in route.timers[what]:
+        if suits(j, when):
+            heappush(r.due, (t + figure(r.plan, j, whose, which), then, pid))
     if j is not None:
         if what == route.first:
             r.people[pid] = {"times": {}}

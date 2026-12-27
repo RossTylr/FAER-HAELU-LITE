@@ -3,6 +3,34 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## W1
+
+Attempt 1: **BLOCKED** at the evaluator (333 pass, 2 fail, 8 waiting for the owner). No skeptic has read it. The two are line
+E8 on cases 12 and 13, and the reason is inside `scripts/`, which the loop may not edit, so the turn stopped there
+(instruction 16). The attempt is kept in the commit `turn(W1): A ward with surge places — BLOCKED attempt 1`; the commit after
+it puts `engine/` and `data/` back.
+- (stands) E8 `12_ward_one_bed`, and `13_ward_surge` the same but for its name: "scarce: With no bay, W is refused; refusals:
+  {'facility': {'module': {'stands_in_for': []}, 'policy': {'fit_to_move_min': 1}}, 'casualty': {'ventilated_after_surgery':
+  False, 'critical_care_need_min': 0, 'ward_need_min': 2}} put in place: 'nothing: 12_ward_one_bed is played', not ['no
+  supported post-op place']; restore: the state saved at minute 180 is played on by a copy of the engine whose route runs its
+  first timer for entry, not surgery; arrivals: no other figure the route reads can start each casualty, play the case and
+  move an arrival". The same four fail with the ward in data alone and the engine as it was.
+  - refusals: `scripts/refusals.toml:85` takes away only what stands in for a ward place, and a facility with a ward still
+    takes a casualty who needs ward care (R37).
+  - restore, arrivals: `scripts/selfcheck.py:340`, `:370` and `:391` alter `data/route.toml`, which a facility that names its
+    own route never reads.
+  - scarce: `scripts/selfcheck.py:170` wants W played with no bay, and `data/pools.toml` refuses a facility with no bay
+    whoever comes (`least = 1`).
+- For the owner: `scratch/ward_selfchecks.patch`, not applied, corrects the four. On a copy with it, E8 passes on cases 12 and
+  13 and on every other case, and the kit's tests pass. It loosens one check: `scarce` no longer asks for a casualty to be
+  played without a pool that every facility must have.
+- U1: `scripts/selfcheck.py:304` (`rows_reversed`) reverses `data/*.toml` only, so no line holds that the order of the rows in
+  a file under `data/routes/` changes no run.
+- U2: `scripts/journal.py:222` (`capacities`) counts a pool by its `field` alone, so with the attempt `viewer/` counts the
+  ward of case 13 as 1 place, not 2.
+- U3: with the attempt, case 12 without its `route` line is played by the standard route: its ward is never used, and nothing
+  says so.
+
 ## A12
 
 Round 2, fresh skeptic, after the one revision: **VERDICT: REVISE**. F1 to F3 and S1 to S5 of round 1 are closed. One finding,

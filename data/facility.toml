@@ -4,7 +4,8 @@
 # gives it. Read by engine/contract.py, which names no kind, no field of a kind and no place: a facility the engine
 # cannot play is refused by field, in the words written here. What the policy's other settings may be, and the
 # casualty's other fields, are read in the engine. A facility may also carry its own route: the head of data/route.toml
-# says how.
+# says how. One that holds a ward names the ward's, route = "ward" (data/routes/ward.toml), for the standard route takes
+# nobody to a ward.
 # The owner's self-checks (scripts/selfcheck.py, which the evaluator runs as E8) state some of these refusals again,
 # apart from this file, in scripts/refusals.toml, and require the engine to refuse each change listed there, in the
 # words given there, so a wrong edit that alters one of those is caught. They list none for the label or the least of a
@@ -111,6 +112,14 @@ check.patients_per = { label = "ratios", keys = "nurse_ventilated nurse_not_vent
 figures.bay_reset = { field = "turnaround_min", label = "critical_care turnaround", least = 1 }
 ratios = "patients_per"
 also = "stands_in_for"
+
+[[module]]
+kind = "ward"
+count = 1
+fields = "kind name beds surge_places turnaround_min step_down_after_min"
+check.name = { label = "ward.name" }
+figures.ward_reset = { field = "turnaround_min", label = "ward turnaround", least = 1 }
+figures.step_down = { field = "step_down_after_min", label = "ward step-down", least = 1 }
 
 [platform]
 fields = "name count ready_min round_trip_min places"

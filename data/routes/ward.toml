@@ -1,0 +1,196 @@
+# The route of a facility with a ward: a facility file names it, route = "ward" in [facility] (the owner's rulings R25
+# and R37 to R41). How a route is written, and what each table and each field says, is in the head of data/route.toml.
+# This head says what is this route's own. A casualty goes one of three ways, by its state at the door:
+#
+#   ventilated       to a bay after surgery, and it leaves from there. It never steps down (R40) and asks for no ward
+#                    place. Its steps, their minutes and what it holds are those of the standard route.
+#   critical care,   to a bay after surgery. It is fit to step down step_down_after_min after it is admitted there, and
+#   not ventilated   asks for a ward place; until one is free it stays in the bay, which is blocked (R39). The step that
+#                    takes the ward place gives the bay to its turnaround. It is fit to move fit_to_move_min after that
+#                    (R41), and leaves from the ward, in a critical care place on the platform.
+#   ward care only   to a ward place after surgery, and it leaves from there. It never takes a bay, however full the
+#                    ward is (R25). It is fit to move fit_to_move_min after it is admitted there (R41).
+#
+# The ways part by the timers that are for some casualties only: those of admit, and those of exit, where the place the
+# casualty leaves is turned round. A ward place is a bed or a surge place: data/pools.toml counts both in one pool. The
+# place a casualty goes to after surgery is reserved before surgery starts, whichever it is (R10, R38).
+#
+# What a casualty draws, by the names its holdings and bills read:
+#   first_place  what it takes in the place it goes to after surgery: the place, the staff and the ventilator.
+#   last_place   what it takes in the place it leaves from: the place and the staff. Whoever does not step down stays
+#                in the first place, and draws the same staff there.
+#   packing      the staff it draws while it is packaged to leave, in its last place.
+# Whoever is in the ward draws the nurse points of ward care, the first item of nursing, whatever care it came for.
+
+[[step]]
+name = "entry"
+start = ["casualty", "entry"]
+ask = "operate"
+
+[[step]]
+name = "operate"
+hold = [
+  ["table", "working", 1], ["team", "working", 1], ["bay", "reserved", "first_place"],
+  ["ward", "reserved", "first_place"], ["vent", "reserved", "first_place"],
+]
+timer = [{ after = ["casualty", "surgery"], then = "finished" }]
+
+[[step]]
+name = "finished"
+ask = "admit"
+hold = [["table", "blocked", 1], ["team", "blocked", 1], ["vent", "working", "first_place"]]
+
+[[step]]
+name = "admit"
+hold = [
+  ["table", "turnaround", 1], ["team", "free", 0], ["bay", "working", "first_place"],
+  ["ward", "working", "first_place"], ["nurse", "working", "first_place"], ["doctor", "working", "first_place"],
+]
+timer = [
+  { after = ["facility", "table_reset"], then = "table_ready" },
+  { after = ["facility", "settle"], then = "fit", when = { vent = true } },
+  { after = ["facility", "step_down"], then = "fit_to_step_down", when = { vent = false, critical = true } },
+  { after = ["facility", "settle"], then = "fit", when = { vent = false, critical = false } },
+]
+
+[[step]]
+name = "table_ready"
+hold = [["table", "free", 0]]
+
+[[step]]
+name = "fit_to_step_down"
+ask = "step_down"
+hold = [["bay", "blocked", 1]]
+
+[[step]]
+name = "step_down"
+hold = [["bay", "turnaround", 1], ["ward", "working", "last_place"], ["nurse", "working", "last_place"]]
+timer = [
+  { after = ["facility", "bay_reset"], then = "bay_ready" },
+  { after = ["facility", "settle"], then = "fit" },
+]
+
+[[step]]
+name = "fit"
+ask = "package"
+hold = [["bay", "blocked", "last_place"], ["ward", "blocked", "last_place"]]
+
+[[step]]
+name = "package"
+hold = [
+  ["vehicle", "reserved", 1], ["bay", "working", "last_place"], ["ward", "working", "last_place"],
+  ["nurse", "working", "packing"], ["doctor", "working", "packing"],
+]
+timer = [{ after = ["casualty", "pack"], then = "handover" }]
+
+[[step]]
+name = "handover"
+hold = [["nurse", "working", "last_place"], ["doctor", "working", "last_place"]]
+timer = [{ after = ["casualty", "handover"], then = "exit" }]
+
+[[step]]
+name = "exit"
+leave = true
+hold = [
+  ["bay", "turnaround", "last_place"], ["ward", "turnaround", "last_place"], ["vehicle", "working", 1],
+  ["nurse", "free", 0], ["vent", "free", 0], ["doctor", "free", 0],
+]
+timer = [
+  { after = ["facility", "bay_reset"], then = "bay_ready", when = { vent = true } },
+  { after = ["facility", "ward_reset"], then = "ward_ready", when = { vent = false } },
+  { after = ["facility", "trip"], then = "returned" },
+]
+
+[[step]]
+name = "returned"
+hold = [["vehicle", "free", 0]]
+
+[[step]]
+name = "bay_ready"
+hold = [["bay", "free", 0]]
+
+[[step]]
+name = "ward_ready"
+hold = [["ward", "free", 0]]
+
+[[level]]                          # ventilated: the bay throughout
+when = { vent = true }
+draw.first_place = { bay = 1, nurse = ["facility", "nursing", 2], doctor = ["facility", "medical", 0], vent = 1 }
+draw.last_place = { bay = 1, nurse = ["facility", "nursing", 2], doctor = ["facility", "medical", 0] }
+draw.packing = { nurse = ["facility", "nursing", 2], doctor = ["facility", "medical", 1] }
+
+[[level]]                          # critical care, not ventilated: the bay, then the ward
+when = { vent = false, critical = true }
+draw.first_place = { bay = 1, nurse = ["facility", "nursing", 1] }
+draw.last_place = { ward = 1, nurse = ["facility", "nursing", 0] }
+draw.packing = { nurse = [["facility", "nursing", 0], ["facility", "pack_points"]] }
+
+[[level]]                          # ward care only: the ward throughout
+when = { vent = false, critical = false }
+draw.first_place = { ward = 1, nurse = ["facility", "nursing", 0] }
+draw.last_place = { ward = 1, nurse = ["facility", "nursing", 0] }
+draw.packing = { nurse = [["facility", "nursing", 0], ["facility", "pack_points"]] }
+
+[[bill]]
+request = "operate"
+units = { table = 1, team = 1, bay = "first_place", ward = "first_place", vent = "first_place" }
+
+[[bill]]
+request = "admit"
+setting = { admission = "coverage" }
+units = { nurse = "first_place", doctor = "first_place" }
+
+[[bill]]
+request = "admit"
+setting = { admission = "packaging_margin" }
+units = { nurse = "packing", doctor = "packing" }
+
+[[bill]]
+request = "step_down"
+units = { ward = "last_place", nurse = "last_place" }
+less = { nurse = "first_place" }
+
+[[bill]]
+request = "package"
+units = { vehicle = 1, nurse = "packing", doctor = "packing" }
+less = { nurse = "last_place", doctor = "last_place" }
+
+[[leave]]                          # as on the standard route
+when = { vent = true }
+owed.critical = ["casualty", "critical"]
+owed.ward = ["casualty", "ward"]
+owed.repeat_after_care = ["casualty", "repeat"]
+owed.class = "critical_care"
+less.critical = ["facility", "settle"]
+less.repeat_after_care = ["facility", "settle"]
+
+# One who stepped down. Each level of care is counted in the place that gives it: critical care for the minutes in the
+# bay before it was fit to step down, ward care for those in the ward before it was fit to move. No wait is counted, nor
+# packaging and handover, as on the standard route. Where the minutes are more than the care it needs, as in the ward
+# for one who needs no ward care, none of that care is still owed. A return to theatre is due before the critical care
+# it needs is over, so only the minutes in the bay are counted towards it.
+[[leave]]
+when = { vent = false, critical = true }
+owed.critical = [["casualty", "critical"], ["facility", "step_down"]]
+owed.ward = [["casualty", "ward"], ["facility", "settle"]]
+owed.repeat_after_care = ["casualty", "repeat"]
+owed.class = "critical_care"
+less.critical = ["facility", "step_down"]
+less.ward = ["facility", "settle"]
+less.repeat_after_care = ["facility", "step_down"]
+
+[[leave]]                          # as on the standard route
+when = { vent = false, critical = false }
+owed.critical = 0
+owed.ward = ["casualty", "ward"]
+owed.repeat_after_care = ["casualty", "repeat"]
+owed.class = "stretcher"
+less.ward = ["facility", "settle"]
+less.repeat_after_care = ["facility", "settle"]
+
+[[late]]
+pool = "vehicle"
+holder = "@fleet"
+step = "closed"
+after = ["facility", "ready"]
+then = "available"
