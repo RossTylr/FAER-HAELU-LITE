@@ -18,8 +18,8 @@ rulings; `design/` holds the papers. The first plan is kept whole in
 |---|---|---|
 | The planner app (`planner/`, no engine change) | A1 read a run; A2 design by counts; A3 casualty streams; A4 compare | built, 24 December |
 | The planner app, after the five reviews | A5 to A12: what the pages say is true of the run; chains and long streams can be read; capacity exceeded, by R26; the staff shortfall; no unsaved work is lost | built, 25 and 26 December |
-| The planner app, later | any laydown, with a route composer | waits on the engine line; in no turn yet |
-| The engine | the laws as general rules (R21); staff measured, never limiting (R18); facility figures by name; any module kinds, with the route carried by the facility; a ward with surge places (R25); resuscitation in front; bays kept for the highest priority (R24) | the first four are built (L1 and E1, 25 December; E2 and E3, 26 December); the rest are in no turn yet. The design is `design/engine-any-laydown.md` |
+| The planner app, next | A13: any laydown, with a route composer | in `turns.toml`, next in order. Until it is built the app refuses any laydown without a ward, its own worked examples among them |
+| The engine | the laws as general rules (R21); staff measured, never limiting (R18); facility figures by name; any module kinds, with the route carried by the facility; a ward with surge places (R25); resuscitation in front; bays kept for the highest priority (R24) | the first five are built (L1 and E1, 25 December; E2 and E3, 26 December; W1, 27 December); the rest are in no turn yet. The design is `design/engine-any-laydown.md` |
 | Then | the owner designs two or three facilities and reads them; what is missing sets the next turns | |
 
 **Parked with no date:** case 02, turns T06 and T07 and the rules of care behind them (R13 to R15, R19, R20); the
@@ -28,10 +28,10 @@ table removed (Role 1+); patient types; interventions; staff that block; the sec
 **Dropped:** turn N07 (R21) and the hold-back rule R17 (withdrawn by R22).
 
 **Where the loop stands.** The engine turns written ahead of the parked ones are built: L1, E1 (its pins re-recorded
-by the owner), E2 and E3. Of the app's, A1 to A12 are built. `python3 scripts/next.py` now names T06 and says it is not
-ready: `turns.toml` lists the parked turns T06 and T07 ahead of everything else unbuilt, and case `02_held` has no
-expected rows. The loop builds nothing further until the owner writes the engine line's next turns into `turns.toml`
-ahead of them.
+by the owner), E2, E3 and W1. Of the app's, A1 to A12 are built, and `python3 scripts/next.py` now names A13 and says
+it is ready. After it `turns.toml` lists the parked turns T06 and T07 ahead of everything else unbuilt. They are not
+ready, because case `02_held` has no expected rows. Once A13 is built the loop builds nothing further until the owner
+writes the engine line's next turns into `turns.toml` ahead of them.
 
 ## 2. What is built
 
@@ -57,19 +57,20 @@ Taken from `ledger.jsonl`; the ledger is the authority.
 | E2 | A facility's figures carried by name, from `data/facility.toml` | 26 Dec |
 | E3 | A facility may lack any kind of module, and may carry its own route (R36) | 26 Dec |
 | A12 | The planner app: no unsaved work is lost when a file or a hand case is opened; a setting written as a list or a table is refused in words | 26 Dec |
+| W1 | A ward with surge places (R25, R37 to R41; cases 12 and 13): its kind, pool and route by data, and two general capabilities in the engine, a timer for some casualties only and a pool that counts more than one field (R42) | 27 Dec |
 
-Still in `turns.toml` and not built: T06, T07 (parked); T12 to T16 (their cases `s1` to `s5` have no rows, and the
-engine line above replaces the frozen-engine premise they were written under); N06 (replaced by E2, which is built);
-N07 (dropped).
+Still in `turns.toml` and not built: A13 (next); T06, T07 (parked); T12 to T16 (their cases `s1` to `s5` have no rows,
+and the engine line above replaces the frozen-engine premise they were written under); N06 (replaced by E2, which is
+built); N07 (dropped).
 
 ## 3. What each step lets the owner claim
 
 | Claim | Stands today? |
 |---|---|
-| The engine's code names nothing a planner names, and behaves exactly as it did on 18 December on every pinned input (41 pins, rows and events) | In part. The words turns N01 to N05 list are gone from the files they list (line E7), and all 41 pins match. But gate M1, which counts every word the data names that is also written in engine code, reports 1,536 against a target of nought (`python3 scripts/gates.py .`), and the gates are not armed: `ratchet.json` is not recorded, so line E6 does not run. `ventilated` is a standing exception (R3) |
+| The engine's code names nothing a planner names, and behaves exactly as it did on 18 December on every pinned input (41 pins, rows and events) | In part. The words turns N01 to N05 list are gone from the files they list (line E7), and all 41 pins match. But gate M1, which counts every word the data names that is also written in engine code, reports 1,644 against a target of nought (`python3 scripts/gates.py .`), and the gates are not armed: `ratchet.json` is not recorded, so line E6 does not run. `ventilated` is a standing exception (R3) |
 | A 1/1/0 plays a casualty stream with care going to the most needed first, and shows where it blocks | Yes (cases 03 to 07) |
-| The facility is changed by data with the engine untouched | For a count (two bays, T11), a kind of place left out and a route of the facility's own (E3, shown by two unsigned drafts in `design/drafts/`). No case or draft shows a new kind of place |
-| A planner can design a facility by counts, play it against a stream of their choosing, and compare designs | Yes, in the app, within what its pages offer: one theatre, one critical care module, one platform pool |
+| The facility is changed by data with the engine untouched | For a count (two bays, T11), a kind of place left out and a route of the facility's own (E3, shown by two unsigned drafts in `design/drafts/`). Not for the one new kind of place so far: the ward (cases 12 and 13) needed two general capabilities added to the engine (W1, R42) |
+| A planner can design a facility by counts, play it against a stream of their choosing, and compare designs | Yes, in the app, within what its pages offer: one theatre, one critical care module, one ward, one platform pool. Until turn A13 only for a laydown with a ward: the app refuses any other, a 1/1/0 among them |
 | One engine runs a 1/1/0, a Role 1+ and a Role 2 | No |
 | The casualty rate band at which a laydown stops coping | No. One run is one run |
 | A two-node chain | No |
@@ -102,7 +103,7 @@ Left open, each with what would close it. Each is the owner's to close (R4, R5).
 the finding was written and move as the engine is edited.
 
 - The ratchet is not recorded. `ratchet.json` does not exist, so the modularity gates are not armed (the evaluator
-  prints `NOT ARMED E6`; `gates.py .` gives M1 as 1,536 hits against a target of nought) and the data field names added by T01 to T05 and N01 to N05 are not yet signed (R1). Closed
+  prints `NOT ARMED E6`; `gates.py .` gives M1 as 1,644 hits against a target of nought) and the data field names added by T01 to T05 and N01 to N05 are not yet signed (R1). Closed
   by the owner running `python3 scripts/gates.py . --record` (`BUILD.md`, Part 2).
 - N04 U2: a scale written back into code (in `staffing()` and the cap, `engine/contract.py`) fails nothing while
   both staff scales are 60. Needs a pinned case played under nurse and doctor scales that differ from 60 and each other.

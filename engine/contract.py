@@ -119,20 +119,38 @@ def figure(plan: Plan, j: Person | None, whose: str, which: str, *index: int) ->
     return number(value, which, 0)
 
 
+def read_when(test: object) -> dict[str, bool]:
+    """The figures a patient must have for a row: each, and whether it must be other than nought or false."""
+    require(isinstance(test, dict) and all(isinstance(v, bool) for v in test.values()), "Expected when = {k = bool}")
+    return {label(k, "figure"): v for k, v in test.items()}
+
+
+def suits(j: Person | None, when: dict[str, bool]) -> bool:
+    """Whether the patient has the figures a row is for: each is other than nought or false, or nought or false, as the
+    row says. A row that names none is for everybody, and so for a holder that is no patient (None)."""
+    own = {k: v for k, v in vars(j).items() if v is None or isinstance(v, int)} if j else {}
+    unknown = sorted(when.keys() - own.keys())
+    require(not unknown, f"No such figure of the patient: {unknown}")
+    return all(bool(own[k]) == v for k, v in when.items())
+
+
 def pool_rows(path: Path = POOLS) -> tuple[list[dict], dict[str, int]]:
     """The rows of data/pools.toml, each checked; and by each field or ratio drawn in a pool, the pool's scale."""
     raw = read(path)
     schema(raw, "pool", "pools")
     require(isinstance(raw["pool"], list) and len(raw["pool"]) > 0, "Expected a list of pools")
     for row in raw["pool"]:
-        schema(row, "name module field counts least scale", "pool", "ventilated limits drawn")
-        name, drawn = label(row["name"], "pool", "/,="), row.get("drawn", [])
+        schema(row, "name module field counts least scale", "pool", "ventilated limits drawn plus")
+        name, drawn, plus = label(row["name"], "pool", "/,="), row.get("drawn", []), row.get("plus", {})
         require([r.get("name") for r in raw["pool"]].count(name) == 1, f"The pool {name} is in two rows")
         require(isinstance(row["field"], list), f"The pool {name} needs field = [name, ...]")
         for flag in ("ventilated", "limits"):
             require(flag not in row or isinstance(row[flag], bool), f"The pool {name} needs {flag} = true or false")
         require(isinstance(drawn, list) and all(type(k) is str for k in drawn), f"The pool {name} needs drawn = [...]")
-        label(row["module"], "module"), label(row["counts"], "counts")
+        require(type(plus) is dict, f"The pool {name} needs plus = {{field = counts}}")
+        label(row["module"], "module")
+        for counts in (row["counts"], *plus.values()):
+            label(counts, "counts")
         number(row["least"], "least", 0), number(row["scale"], "scale")
     scale = {k: row["scale"] for row in raw["pool"] for k in row.get("drawn", [])}
     require(len(scale) == sum(len(row.get("drawn", [])) for row in raw["pool"]), "A figure is drawn in two pools")
@@ -141,14 +159,18 @@ def pool_rows(path: Path = POOLS) -> tuple[list[dict], dict[str, int]]:
 
 def pools(given: dict[str, dict], rows: list[dict]) -> tuple[dict[str, int], bool]:
     """The facility's capacities by pool: what one field of one module (given holds them by kind, with the platform)
-    counts, times the pool's scale; a kind it lacks gives it no pool. And whether it has each pool to ventilate."""
+    counts, and any that add to it, times the pool's scale; a kind it lacks gives it no pool. And whether it has each
+    pool to ventilate."""
     capacities = {}
     for row in (row for row in rows if row["module"] in given):
-        name, part = row["name"], given[row["module"]]
-        for key in row["field"]:
-            require(isinstance(part, dict) and label(key, "field") in part, f"The pool {name} has no {key}")
-            part = part[key]
-        capacities[name] = row["scale"] * number(part, row["counts"], row["least"])
+        name, more = row["name"], [([key], counts, 0) for key, counts in row.get("plus", {}).items()]
+        capacities[name] = 0
+        for path, counts, least in [(row["field"], row["counts"], row["least"]), *more]:
+            part = given[row["module"]]
+            for key in path:
+                require(isinstance(part, dict) and label(key, "field") in part, f"The pool {name} has no {key}")
+                part = part[key]
+            capacities[name] += row["scale"] * number(part, counts, least)
     return capacities, all(capacities.get(row["name"]) for row in rows if row.get("ventilated", False))
 
 

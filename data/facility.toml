@@ -4,7 +4,10 @@
 # gives it. Read by engine/contract.py, which names no kind, no field of a kind and no place: a facility the engine
 # cannot play is refused by field, in the words written here. What the policy's other settings may be, and the
 # casualty's other fields, are read in the engine. A facility may also carry its own route: the head of data/route.toml
-# says how.
+# says how. One that holds a ward must carry a route that uses it: route = "ward", for data/routes/ward.toml. If it
+# carries none it is not refused for that, and its record gives no warning, but its ward is never used. It is played by
+# the standard route, which takes every casualty to a bay after surgery, one who needs only ward care too, whatever the
+# bay's stands_in_for says.
 # The owner's self-checks (scripts/selfcheck.py, which the evaluator runs as E8) state some of these refusals again,
 # apart from this file, in scripts/refusals.toml, and require the engine to refuse each change listed there, in the
 # words given there, so a wrong edit that alters one of those is caught. They list none for the label or the least of a
@@ -32,10 +35,12 @@
 #             [...]"; with among, one of the values listed, or "Unsupported <label>".
 #   figures   optional. The whole-number figures of the plan that a module of the kind gives, each <name> = { field,
 #             label, least }, with drawn = true if it is drawn in a pool. A new kind brings its own here, and a route
-#             reads each by its name, ["facility", <name>]. A facility that lacks the kind does not have its figures,
-#             and a route that reads one there is refused: "No such figure: facility <name>". No two rows of this file
-#             may give one name, whether here, in [platform] or [policy], or as a [[figure]]: "Figures given twice:
-#             [...]".
+#             reads each by its name, ["facility", <name>]. A facility that lacks the kind does not have its figures. A
+#             route that names one there is refused only where the figure is read: for a casualty who comes to the
+#             timer, the draw or the leaving row that names it, or for a pool that opens late by it. The refusal is "No
+#             such figure: facility <name>". A casualty who asks for a pool of that kind may be refused for that first.
+#             No two rows of this file may give one name, whether here, in [platform] or [policy], or as a [[figure]]:
+#             "Figures given twice: [...]".
 #               field  the field that gives it, one of the kind's fields, or "The figure <name> of <kind> has no
 #                      <field>".
 #               label  names the figure in a refusal.
@@ -50,7 +55,9 @@
 #             member of staff, by name. [[figure]] items name them, so no two kinds may list one name among the keys
 #             of that check: "Staff ratios given twice: [...]".
 #   also      optional. The field of the kind that lists the other kinds of place a module of it gives care for,
-#             standing in for them. A module gives the care of its own kind and of each kind listed there.
+#             standing in for them. It says only which casualties the facility takes (see [[need]]). Which place each
+#             goes to is the route's to say: the standard route takes them all to a bay after surgery, whatever is
+#             listed here and whatever other places the facility holds.
 #
 # [platform]  the facility's one platform, [[facility.platform]]: its fields, check and figures, written as for a module
 #             kind.
@@ -111,6 +118,14 @@ check.patients_per = { label = "ratios", keys = "nurse_ventilated nurse_not_vent
 figures.bay_reset = { field = "turnaround_min", label = "critical_care turnaround", least = 1 }
 ratios = "patients_per"
 also = "stands_in_for"
+
+[[module]]
+kind = "ward"
+count = 1
+fields = "kind name beds surge_places turnaround_min step_down_after_min"
+check.name = { label = "ward.name" }
+figures.ward_reset = { field = "turnaround_min", label = "ward turnaround", least = 1 }
+figures.step_down = { field = "step_down_after_min", label = "ward step-down", least = 1 }
 
 [platform]
 fields = "name count ready_min round_trip_min places"

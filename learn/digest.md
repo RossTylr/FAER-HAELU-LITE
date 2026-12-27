@@ -5,6 +5,66 @@ Written by the build loop (/build-next step 7).
 
 ## W1
 
+Attempt 2: **BUILT**. The owner corrected the four checks in `scripts/` (be6441e) and accepted both capabilities (R42), so the
+attempt was brought back as it stood: 335 pass, 0 fail, 8 waiting for the owner. Attempt 1's E8 line stands no longer, and the
+patch it names is applied; its U3 is U1 here.
+
+Round 1, fresh skeptic: **VERDICT: PASS**, no finding. Four checkers ran beside it on copies, and a second agent tried to
+refute each thing they found. What they found in sentences went to the builder as S1 to S8; no line of `engine/` and no row of
+a table changed after the PASS.
+- U1: TRIAGE — Unknown — whether a facility that has a ward and names no route may be played at all. R36 gives it the standard
+  route; HC-12 and R37 put a ward-care casualty in the ward first. Case 12 without its `route` line now plays to 1275 (HEAD
+  refused it: "Unsupported module kind"). W, ward care only, is in the ITU bay from 435 to 720, though that bay has
+  `stands_in_for = []`. The ward is free for all 1,275 minutes, 5 beds change nothing for W, and the record does not say so.
+  Only the comment at data/facility.toml:7 tells the writer to name the route. — The checkers found the same. For the owner: a
+  refusal, in general words, when the route takes nobody to a kind of place the facility holds, is two or three lines of
+  `engine/`; it was tried on a copy, 335 pass.
+- U2: GENERAL — Unknown — whether minutes in the ward count towards a return to theatre. data/routes/ward.toml:171 and :180
+  say they do not; no ruling says either. With B alone and a return due at 1440, moving fit_to_move_min from 240 to 480 keeps
+  B 240 minutes longer in the ward. Ward care owed moves from 4080 to 3840, but repeat_after_care stays at 1200 (on the
+  standard route it moves from 1200 to 960). If they do count, a return due at 300 falls due while B is in the ward, and
+  engine/contract.py:320, which compares it with settling alone, lets it through: B leaves 525 minutes after admission with 60
+  "still to come".
+- U3: For the owner: MUTATE — made a casualty fit to step down after fit_to_move_min (R39), then made the two waits of R41 run
+  for step_down_after_min; 335 pass, 0 fail each time — step_down_after_min and fit_to_move_min (both 240 in cases 12 and 13).
+- U4: For the owner: MUTATE — made a ventilated casualty step down to the ward (R40), then gave it no ventilator; 335 pass, 0
+  fail each time — a ventilated casualty beside one who is not, in a facility with a ward (cases 12 and 13 have none).
+- U5: For the owner: MUTATE — took `ward` out of the `operate` bill (data/routes/ward.toml:136), so surgery no longer waits
+  for a ward place (R38); 335 pass, 0 fail — a ward-care casualty who asks while the ward is full and the table is free,
+  beside one who asks while a ward place is free (a second W arriving at 160 in case 12 shows it).
+- U6: For the owner: MUTATE — changed what a stepped-down casualty leaves with: fit_to_move_min instead of step_down_after_min
+  taken off critical care; nothing taken off critical care, ward care or the return to theatre; class "stretcher". 335 pass, 0
+  fail each time — step_down_after_min and fit_to_move_min, with a leaves_with for B and a return_to_theatre_due_min (neither
+  case gives a leaves_with).
+- U7: For the owner: MUTATE — turned the ward place round in the bay's minutes, then the bay in the ward's at step-down; 335
+  pass, 0 fail each time — the ward's and the bay's turnaround_min (both 30).
+- U8: For the owner: MUTATE — drew 60 nurse points instead of 30 for a stepped-down casualty in the ward, then drew none for
+  anyone in the ward; 335 pass, 0 fail each time — nurse rows for the ward stays (neither case has any), with
+  ward_nurse_points and 60 / nurse_not_ventilated apart (both 30).
+- U9: For the owner: MUTATE — on the ward's route, let packaging start without an ambulance; left the ward place "working"
+  while its casualty waits for one; left out the ambulances that open late. 335 pass, 0 fail each time — the ambulances'
+  ready_min and the minute a casualty in the ward is fit to move (ready_min = 500 in case 12 shows all three; one ambulance
+  instead of two does not).
+- U10: For the owner: MUTATE — in `way` (engine/flow.py:261), kept the steps a casualty never comes to, then dropped the
+  refusal "never comes to the step it leaves at"; 335 pass, 0 fail each time, and no route in data/ shows either — for the
+  first, the steps two casualties come to, where one step takes by number a pool the facility lacks; for the second, a
+  casualty whose timers reach the leaving step beside one whose do not, with that refusal's words expected (without it the
+  reader still refuses, as "A holding is never released").
+- U11 (checkers): `engine/contract.py:313` and `:320` hold a casualty's critical care, and its return to theatre, against
+  fit_to_move_min, also where the ward's route gives it step_down_after_min in the bay. Critical care of 200 with a step-down
+  after 120 is refused though 80 would still be owed; a return due at 300 with a step-down after 480 is refused as "B care
+  still owed needs an integer >= 0", which names no figure a planner wrote; one due at 480 is played, with 0 still to come.
+- U12 (checkers): a route in which some casualties come to a step by a timer and others by a request of its name is played by
+  the scheduler and refused by the reader ("Dispatch before due items", `engine/readback.py`, `read_action`). No route in
+  data/ has one.
+- U13 (checkers): `plus` in `data/pools.toml` may name the pool's own field, which is then counted twice; a wrong row there is
+  caught by the pins, and by nothing else.
+- U14 (the builder): out of date before this turn, and left: README.md's table of hand cases stops at `08_`; SCALING.md lists
+  T08 U2 as open, which case 09 closed, and says that B and C of case 01 wait for rows.
+- (fixed) S1 to S8 (R35), sentences: what a facility with a ward and no route is played as; when a figure the facility lacks
+  is refused; the nurse points of a casualty being packaged in the ward; why a route that comes round is refused; the words a
+  second way to the leaving step is refused in; and what README.md and SCALING.md said of the ward, the counts and the app.
+
 Attempt 1: **BLOCKED** at the evaluator (333 pass, 2 fail, 8 waiting for the owner). No skeptic has read it. The two are line
 E8 on cases 12 and 13, and the reason is inside `scripts/`, which the loop may not edit, so the turn stopped there
 (instruction 16). The attempt is kept in the commit `turn(W1): A ward with surge places — BLOCKED attempt 1`; the commit after
