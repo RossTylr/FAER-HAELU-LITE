@@ -19,6 +19,7 @@ run = "python3 -B -m engine.case {case} --save {out} {setting}"
 "doctor points" = "doctor"
 "platform critical care place" = "vehicle"
 "platform stretcher place" = "vehicle"
+"ward bed" = "ward"
 
 [capacity]                        # only for the viewer's free-time share; the engine's own plan is the authority
 table = 1

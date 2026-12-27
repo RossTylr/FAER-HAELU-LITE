@@ -1,0 +1,156 @@
+# SIGNED IN PRINCIPLE by the owner, 26 December 2026. The timeline was worked out by hand by Claude (chat session) from
+# the owner's rulings and the figures below, then checked with a separate short script that uses none of the engine's
+# code (two runs, every minute agreeing), and shown to the owner as a table before any engine played it.
+#
+# HAELU-lite hand case 13: a ward of one bed and one surge place. Rulings R25 and R37 to R41.
+name = "13_ward_surge"
+expect_status = "drained"
+
+# What it must show:
+#   what a surge place buys, against 12_ward_one_bed.toml, which differs only in having none. B steps down at 300
+#   into the surge place, so the bay is never blocked; C is operated on at 330, not 495; the run ends at 1095, not
+#   1260. Two casualties are in a ward of one bed from 300 to 435: the page marks those 135 minutes as surge.
+#
+# The rules it rests on:
+#   R37  a casualty needing only ward care goes straight to the ward after surgery; one needing critical care goes to
+#        the bay and steps down to the ward before leaving.
+#   R38  the place a casualty goes to after surgery, bay or ward bed, is reserved before surgery starts (as R10).
+#   R39  a critical-care casualty is fit to step down after step_down_after_min in the bay. With no ward place free
+#        it stays in the bay, which is BLOCKED.
+#   R40  a ventilated casualty never steps down: it stays in the bay until it leaves (R14). None is in this case.
+#   R41  a ward-care casualty is fit to move fit_to_move_min after it is admitted to the ward; a casualty who stepped
+#        down is fit to move fit_to_move_min after stepping down.
+#   R25  a ward has beds and surge places, both the planner's; the engine sees one pool of beds + surge_places, and
+#        never puts a ward-care casualty in a bay. R18: staff are measured and never limit, so no row here is staff.
+#   R22  no hold-back: W takes the table at 90 although C, who asked later, waits for a bay.
+#
+# Rows name places and things only, and are not marked complete: staff rows are left to the report.
+
+# ---------------------------------------------------------------- the facility
+[facility]
+name = "1/1/0 with a ward, one bed and one surge place"
+route = "ward"                     # data/routes/ward.toml (R36)
+
+[[facility.module]]
+kind = "theatre"
+places = 1
+staff = { surgical_team = 1 }
+turnaround_min = 30                # P
+
+[[facility.module]]
+kind = "critical_care"
+name = "itu bay"
+places = 1
+ventilators = 1
+staff = { nurse = 1, doctor = 1 }
+patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, doctor_cover = 4, doctor_packaging = 2 }   # P
+stands_in_for = []                 # R25: with a ward, the bay never takes a ward-care casualty
+turnaround_min = 30                # P
+
+[[facility.module]]
+kind = "ward"
+name = "ward"
+beds = 1
+surge_places = 1                   # R25: the pool is beds + surge_places
+turnaround_min = 30                # P
+step_down_after_min = 240          # P, R39
+
+[facility.policy]
+fit_to_move_min = 240              # P
+send_on_when_fit = true
+surgery_reserves_itu_bay = true    # R10, and R38 for the ward bed
+queue = "priority_age"             # HC-12
+
+[[facility.platform]]
+name = "ambulance"
+count = 2
+round_trip_min = 180               # P
+places = { critical_care = 1, stretcher = 2 }
+
+# ---------------------------------------------------------------- the casualties
+[[casualty]]
+id = "B"                           # critical care, not ventilated
+type = "synthetic"
+arrives_min = 0
+arrives_resuscitated = true
+priority = "T1"
+surgery_min = 60
+ventilated_after_surgery = false
+critical_care_need_min = 2880
+ward_need_min = 4320
+packaging_min = 30
+handover_min = 15
+
+[[casualty]]
+id = "W"                           # ward care only
+type = "synthetic"
+arrives_min = 30
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 60
+ventilated_after_surgery = false
+critical_care_need_min = 0
+ward_need_min = 4320
+packaging_min = 30
+handover_min = 15
+
+[[casualty]]
+id = "C"                           # critical care, not ventilated
+type = "synthetic"
+arrives_min = 60
+arrives_resuscitated = true
+priority = "T2"
+surgery_min = 60
+ventilated_after_surgery = false
+critical_care_need_min = 2880
+ward_need_min = 4320
+packaging_min = 30
+handover_min = 15
+
+# ---------------------------------------------------------------- the rows
+[[expected]]
+casualty = "B"
+rows = [
+  ["table",                         1,    0,   60, "working"],
+  ["surgical_team",                 1,    0,   60, "working"],
+  ["itu bay",                       1,    0,   60, "reserved"],
+  ["table",                         1,   60,   90, "turnaround"],
+  ["itu bay",                       1,   60,  300, "working"],
+  ["itu bay",                       1,  300,  330, "turnaround"],
+  ["ward bed",                      1,  300,  585, "working"],      # the surge place: W has the bed
+  ["platform critical care place",  1,  540,  585, "reserved"],
+  ["platform critical care place",  1,  585,  765, "working"],
+  ["ward bed",                      1,  585,  615, "turnaround"],
+]
+state = [[0, "arrives; operated on at once"], [60, "in the bay"], [300, "steps down to the ward at once, into the surge place"], [540, "fit to move; packaged"], [585, "leaves"]]
+
+[[expected]]
+casualty = "W"
+rows = [
+  ["table",                         1,   90,  150, "working"],
+  ["surgical_team",                 1,   90,  150, "working"],
+  ["ward bed",                      1,   90,  150, "reserved"],      # R38
+  ["table",                         1,  150,  180, "turnaround"],
+  ["ward bed",                      1,  150,  435, "working"],
+  ["platform stretcher place",      1,  390,  435, "reserved"],
+  ["platform stretcher place",      1,  435,  615, "working"],
+  ["ward bed",                      1,  435,  465, "turnaround"],
+]
+state = [[30, "arrives; waits for the table"], [90, "operated on; a ward bed is reserved"], [150, "in the ward"], [390, "fit to move; packaged"], [435, "leaves"]]
+
+[[expected]]
+casualty = "C"
+rows = [
+  ["table",                         1,  330,  390, "working"],
+  ["surgical_team",                 1,  330,  390, "working"],
+  ["itu bay",                       1,  330,  390, "reserved"],
+  ["table",                         1,  390,  420, "turnaround"],
+  ["itu bay",                       1,  390,  630, "working"],
+  ["itu bay",                       1,  630,  660, "turnaround"],
+  ["ward bed",                      1,  630,  915, "working"],
+  ["platform critical care place",  1,  870,  915, "reserved"],
+  ["platform critical care place",  1,  915, 1095, "working"],
+  ["ward bed",                      1,  915,  945, "turnaround"],
+]
+state = [[60, "arrives; waits for a bay"], [330, "operated on"], [390, "in the bay"], [630, "steps down to the ward"], [870, "fit to move; packaged"], [915, "leaves"]]
+

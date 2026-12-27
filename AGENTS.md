@@ -358,4 +358,12 @@ R38. A ward bed is reserved before surgery starts, as a bay is (R10): surgery do
 R39. A critical-care casualty is fit to step down after a set time in the bay, which the planner writes for the
    facility, as "fit to move" is written. A casualty fit to step down with no ward bed or surge place free stays in
    the bay, which is recorded as blocked (R25).
+R40. A ventilated casualty never steps down to the ward: it stays in the bay until it leaves, as today (R14: not
+   extubated here). Only a critical-care casualty who is not ventilated steps down.
+R41. A casualty needing only ward care is fit to move fit_to_move_min after it is admitted to the ward. A casualty
+   who stepped down is fit to move fit_to_move_min after stepping down.
+
+Hand cases 12 (one ward bed) and 13 (one bed and one surge place) hold R25 and R37 to R41. The owner signed them in
+principle on 26 December; their arithmetic is in `design/drafts/ward_arithmetic.py`, which uses none of the engine.
+The ward's pool is named `ward`, its rows are written "ward bed", and its route is `data/routes/ward.toml`.
 

@@ -338,6 +338,23 @@ title = "Planner app: no unsaved work is lost"
 mechanism = "The three faults the A11 report left that can lose work or stop a page, each with a test that fails without the fix: Open it, pressed before the page redraws, opens the file now chosen, not the one chosen before; a Throw away tick given for one name does not count once the file holds another; a saved laydown whose queue, transfer or send-on setting is a list or a table is refused in words, with no traceback. Pages use only planner/ui/ blocks (R34). Nothing outside planner/ changes."
 rule = "identical"
 
+# ---- Leg 2 of the big build (owner, 26 December): the ward, then the app's page for any laydown. They land in one
+# run: once a ward is declared in data/, the app refuses a laydown without one until A13 is built.
+
+[[turn]]
+id = "W1"
+title = "A ward with surge places"
+mechanism = "Rulings R25 and R37 to R41; hand cases 12_ward_one_bed and 13_ward_surge. By data: data/facility.toml declares a module kind ward with the fields kind name beds surge_places turnaround_min step_down_after_min; data/pools.toml a pool named ward that counts beds + surge_places; data/routes/ward.toml the route of a facility with a ward. In it a ward-care casualty has a ward place reserved before surgery, goes there after it, and is fit to move fit_to_move_min later; a critical-care casualty who is not ventilated has a bay reserved, goes to the bay, is fit to step down step_down_after_min later, asks for a ward place with the bay blocked until one is free, and is fit to move fit_to_move_min after stepping down; a ventilated casualty stays in the bay and leaves from it as on the standard route. Each place is turned round after its casualty leaves it. The standard route and every case that names no route are untouched: no pin moves. If the route table cannot say that steps or timers differ by level of care, add the one smallest general capability that lets it, name it in the report with its line count, and nothing else; if a pool must be given back at more than one step, or a holding lowered part-way, fix that in the same way (design/reviews/engine.md findings 2 and 3). The engine ends at 1,230 code lines or fewer (it is 1,181). You may not edit cases/, scripts/ or kit.toml: the rows are the specification."
+rule = "cases"
+cases = ["12_ward_one_bed", "13_ward_surge"]
+needs_engine = true
+
+[[turn]]
+id = "A13"
+title = "Planner app: any laydown"
+mechanism = "Follows W1. Laydown offers every kind of place data/facility.toml declares, generated from that table and data/pools.toml: the planner adds or removes a ward and sets its beds, surge places, turnaround and step-down time, in the ruled tables of R34. A laydown without a ward is never refused for lacking one, and the three worked examples open and read exactly as before. The planner writes no route: the app composes it, choosing among the routes in data/routes/ and the standard route by the kinds of place the laydown holds, and says on Laydown in one line which route plays it and why; a laydown no route can play is refused in words that name the kind. Read draws the ward as a lane, marks time above the bed count as surge (R25) in the lanes and the account, and shows a bay blocked by a full ward in its chain. Compare, on one bed against one bed and a surge place with the casualties of case 12, states the differences the two hand cases sign (bay blocked 165 and 0 minutes; the run ends at 1,260 and 1,095). A fourth worked example opens with a ward. Each of these has a test. Pages use only planner/ui/ blocks. Nothing outside planner/ changes."
+rule = "identical"
+
 # ---- Parked by the owner on 24 December, no date: T06, T07 and the rules of care behind case 02.
 
 [[turn]]
