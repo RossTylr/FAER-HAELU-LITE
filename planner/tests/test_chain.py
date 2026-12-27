@@ -11,8 +11,8 @@ from planner.account import Interval, Reading, read
 from planner.chain import Teller, opening, picked
 from planner.charts import blocks
 from planner.facts import facts, idle
-from planner.tests.support import (LOCKED, PINNED, PLAYED, cut, drawn, facing, limiting, overdrawn, played, reading,
-                                   staff_limit, stretches, teller)
+from planner.tests.support import (LOCKED, ONE_BED, PLAYED, SURGE, cut, drawn, facing, limiting, overdrawn, played,
+                                   reading, staff_limit, stretches, teller, warded)
 from planner.tests.support import told as played_and_read
 from planner.words import Names, number
 
@@ -44,6 +44,90 @@ def test_a_chain_says_what_was_full_and_whose_then_what_stood_idle_then_who_wait
             "C (T1): asked for surgery at 60, given it at 480",
             "B (T2): asked for surgery at 30, waited on, to 930"])]
     assert closing == ""
+
+
+def test_a_chain_from_a_bay_that_a_full_ward_blocks_names_the_ward_and_who_waited_behind_the_bay():
+    """12_ward_one_bed: B is fit to step down at 300, and W has the ward's one bed until it is turned round at 465. C, who
+    needs a bay, waits for the one that B is in. With a surge place beside the bed, in 13_ward_surge, none of it is so."""
+    ward = "ward: held by W (working to 435, turnaround to 465)"
+    assert teller(ONE_BED).label(stretches(ONE_BED)["blocked/bay/B/300"]) == (
+        "itu bay blocked, held by B, minutes 300 to 465")
+    assert told(ONE_BED, "blocked/bay/B/300") == ([
+        ("ward: none free", [ward]),
+        ("itu bay: blocked", ["itu bay: held by B, who could not move on", "step-down from critical care asks for ward"]),
+        ("B (T1) and C (T2) waited", [
+            "B (T1): asked for step-down from critical care at 300, given it at 465",
+            "C (T2): asked for surgery at 60, waited on, to 495"])], "")
+    links, _ = told(ONE_BED, "waiting/C//60")
+    assert links[0] == ("ward: none free", [
+        ward, "this held up B, who held itu bay and waited for step-down from critical care"])
+    assert links[1][1][-1] == "itu bay: held by B (working to 300, blocked to 465, turnaround to 495)"
+    assert links[-1] == ("C (T2) waited", ["C (T2): asked for surgery at 60, given it at 495"])
+    assert "blocked" not in {s.kind for s in stretches(SURGE).values()}
+    assert told(SURGE, "waiting/C//60")[0][-1][1] == ["C (T2): asked for surgery at 60, given it at 330"]
+    assert not any(head.startswith("ward: none free") for s in stretches(SURGE) for head, _ in told(SURGE, s)[0])
+
+
+def waited_for_surgery(raw: dict, who: str) -> list[tuple[str, list[str]]]:
+    """The chain of one casualty's wait for surgery in the run of an input."""
+    t = played_and_read(raw)
+    s, = (s for s in t.found if (s.kind, s.of) == ("waiting", who) and "waiting for surgery" in t.label(s))
+    return [(link.head, link.lines) for link in t.chain(s)[0]]
+
+
+def test_a_casualty_who_has_left_what_is_being_reset_is_no_cause_of_the_wait_for_it():
+    """Hand case 12 with room in the ward, and a bay that takes 90 minutes to reset. B has stepped down out of it, and is
+    fit to leave before that is done. With one ambulance B then waits for it, and with three it does not; and C, who waits
+    for the bay, has it at the same minute all the same."""
+    chains = []
+    for ambulances in (1, 3):
+        raw = run.load(ONE_BED)
+        _, bay, ward = raw["facility"]["module"]
+        (b, w, c), bay["turnaround_min"] = raw["casualty"], 90
+        ward.update(beds=2, step_down_after_min=60)
+        raw["facility"]["policy"]["fit_to_move_min"], raw["facility"]["platform"][0]["count"] = 60, ambulances
+        raw["casualty"] = [b | {"arrives_min": 10}, w | {"arrives_min": 0, "priority": "T1"}, c]
+        left = [x for x in played_and_read(raw).reading.waits if x.who == "B" and x.line.startswith("package")]
+        assert bool(left) == (ambulances == 1)
+        chains.append(waited_for_surgery(raw, "C"))
+    assert chains[0] == chains[1] and [head for head, _ in chains[0]] == [
+        "table, surgical team and itu bay: none free", "table, surgical team and itu bay: free, unusable", "C (T2) waited"]
+    assert chains[0][0][1][-1] == "itu bay: held by B (reserved to 150, working to 210, turnaround to 300)"
+    assert chains[0][-1][1] == ["C (T2): asked for surgery at 60, given it at 300"]
+
+
+def test_a_holder_who_was_held_up_is_told_by_what_it_kept_and_not_by_what_was_being_reset_after_it():
+    """01_110 with a table that takes ten hours to reset, and ambulances that open at 1,000. A, in the bay and fit to leave
+    from 390, waits for one; and the table that it left at 150 is free at 750, whatever A waits for."""
+    raw = run.load("01_110")
+    raw["facility"]["module"][0]["turnaround_min"], raw["facility"]["platform"][0]["ready_min"] = 600, 1000
+    raw["casualty"] = raw["casualty"][:2]
+    first, nearer, *_ = waited_for_surgery(raw, "B")
+    assert first == ("ambulance: none free", [
+        "ambulance: not open until minute 1,000", "this held up A, who held itu bay and waited for packaging to leave"])
+    assert nearer[1][0] == "table: held by A (working to 150, turnaround to 750)"
+
+
+@pytest.mark.parametrize("bays", [1, 2])
+def test_a_chain_goes_on_to_why_a_ward_was_blocked_though_what_was_lacking_has_been_named_for_other_minutes(bays):
+    """Y has the one ambulance to 715, and W stands in the ward's one bed until then, fit to leave; so A cannot step down
+    to it, and C waits for the bay that A is in. Where there is a second bay, V is in that one, and waits for the ambulance
+    as well: only later, when W has it."""
+    b, w, c = run.load(ONE_BED)["casualty"]
+    y, w = (w | {"id": who, "arrives_min": at, "surgery_min": 10, "priority": "T1"} for who, at in (("Y", 0), ("W", 5)))
+    a = b | {"id": "A", "arrives_min": 150, "surgery_min": 10}
+    v = b | {"id": "V", "arrives_min": 560, "surgery_min": 180, "ventilated_after_surgery": True}
+    c |= {"arrives_min": 570 if bays == 2 else 600, "surgery_min": 10}
+    raw = warded([y, w, a, *[v] * (bays - 1), c], beds=1, surge_places=0)
+    theatre, bay, ward = raw["facility"]["module"]
+    theatre.update(places=2, staff={"surgical_team": 2})
+    bay["places"], ward["step_down_after_min"], raw["facility"]["policy"]["fit_to_move_min"] = bays, 60, 60
+    raw["facility"]["platform"][0].update(count=1, round_trip_min=600)
+    first, nearer, *_ = waited_for_surgery(raw, "C")
+    assert first == ("ambulance: none free", [
+        "ambulance: held by Y (working to 715)", "this held up W, who held ward and waited for packaging to leave"])
+    assert "ward: held by W (blocked to 715, working to 760, turnaround to 790)" in nearer[1]
+    assert ("ambulance: held by W (working to 1,360)" in nearer[1]) == (bays == 2)
 
 
 @pytest.mark.usefixtures("staff_limit")
@@ -212,7 +296,7 @@ def test_a_platform_that_is_not_open_is_said_to_be_so():
     assert links[0] == ("ambulance: none free", ["ambulance: not open until minute 450"])
 
 
-@pytest.mark.parametrize("case", PINNED)
+@pytest.mark.parametrize("case", PLAYED)
 def test_every_chain_of_every_case_is_true_of_the_minutes_it_is_about(case):
     r, t = reading(case), teller(case)
     for s in stretches(case).values():
@@ -331,7 +415,7 @@ def test_a_mark_on_the_chart_leads_to_its_own_stretch_or_to_what_it_held_up():
     assert picked(r, found, ["working", "vent", "A", 150, 450]) is None  # two were, and neither for a ventilator
 
 
-@pytest.mark.parametrize("case", PINNED)
+@pytest.mark.parametrize("case", PLAYED)
 def test_every_idle_or_blocked_block_drawn_leads_to_a_stretch_of_its_own(case):
     r, found = reading(case), [*stretches(case).values()]
     for b in (b for q in r.have if not teller(case).names.staff(q) for b in blocks(r, q)):
@@ -340,7 +424,7 @@ def test_every_idle_or_blocked_block_drawn_leads_to_a_stretch_of_its_own(case):
             assert (s.kind, s.of, s.who) == (b.state, b.resource, b.who) and s.start <= b.start and b.end <= s.end
 
 
-@pytest.mark.parametrize("case, until", [*((case, None) for case in PINNED), ("01_110", 30), ("01_110", 60), ("r_w02", 400)])
+@pytest.mark.parametrize("case, until", [*((case, None) for case in PLAYED), ("01_110", 30), ("01_110", 60), ("r_w02", 400)])
 def test_a_mark_that_leads_to_no_stretch_held_nobody_up(case, until):
     """Which is what the page says of it. In no minute of it, nor in the last one read if it lasts to that, was anybody
     short of what it was holding; and a unit that stood free holds nobody up, whoever else was short of its like."""

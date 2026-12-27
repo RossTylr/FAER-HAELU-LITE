@@ -12,10 +12,14 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 
 from planner import charts
-from planner.account import Reading, Row
+from planner.account import STATES, Reading, Row
 from planner.design import digest
 from planner.facts import most
-from planner.words import RESOURCES, TOGETHER, WANTED, Names, capital, count, listed, number, together
+from planner.words import (MOOT, RESOURCES, SURGE, TOGETHER, WANTED, Names, capital, count, listed, number, route,
+                           together)
+
+
+LACKED = Row(0, dict.fromkeys(STATES, 0), 0, 0, {}, {}, 0, 0, 0)  # of a resource that a design has not got
 
 
 class Unlike(ValueError):
@@ -65,34 +69,45 @@ def beside(sides: list[Side]) -> list[Side]:
     return sides
 
 
+def had(sides: list[Side]) -> list[str]:
+    """Every resource that any of these designs has, in the order every design lists its own in: one may have a kind of
+    place, and what that gives, which another lacks."""
+    found = dict.fromkeys(r for side in sides for r in side.reading.rows)
+    order = [*sides[0].names.scale]
+    return sorted(found, key=lambda r: order.index(r) if r in order else len(order))
+
+
 def called(sides: list[Side], r: str) -> str:
-    """What a resource is called in these designs, by the rule of words.together. No two are called alike."""
-    return together({q: [side.names.of(q) for side in sides] for q in sides[0].reading.rows}, RESOURCES)[r]
+    """What a resource is called in the designs that have it, by the rule of words.together. No two are called alike."""
+    names = {q: [side.names.of(q) for side in sides if q in side.reading.rows] for q in had(sides)}
+    return together(names, RESOURCES)[r]
 
 
 def resources(sides: list[Side], staff: bool) -> list[str]:
-    """The staff, or the places and things, in the order the first design lists them."""
-    return [r for r in sides[0].reading.rows if sides[0].names.staff(r) is staff]
+    """The staff, or the places and things, of all the designs."""
+    return [r for r in had(sides) if sides[0].names.staff(r) is staff]
 
 
 def taken(sides: list[Side], of: Iterable[str], figures: Callable[[str, Row], dict[str, int | float]]) -> list[Line]:
-    """For each of these resources, the figures taken from its row, each as every design has it."""
-    found = {r: [figures(r, side.reading.rows[r]) for side in sides] for r in of}
+    """For each of these resources, the figures taken from its row, each as every design has it: all nought in one that
+    has not got it."""
+    found = {r: [figures(r, side.reading.rows.get(r, LACKED)) for side in sides] for r in of}
     return [Line(r, what, tuple(one[what] for one in each)) for r, each in found.items() for what in each[0]]
 
 
 def things(sides: list[Side]) -> list[Line]:
     """How long each run is read for, which is its length only if it stopped; then each place and thing: how many there
-    are, and its unit-minutes in each state, free but wanted beside free."""
+    are, and its unit-minutes in each state, free but wanted beside free, and surge, of a place that has beds."""
+    beds = set().union(*(side.reading.beds for side in sides))
     return [Line("", "minutes the run is read for", tuple(side.reading.end for side in sides)),
-            *taken(sides, resources(sides, staff=False),
-                   lambda r, row: {"how many": row.have, **row.states, WANTED: row.wanted})]
+            *taken(sides, resources(sides, staff=False), lambda r, row: {
+                "how many": row.have, **row.states, WANTED: row.wanted, **({SURGE: row.surge} if r in beds else {})})]
 
 
 def waited(sides: list[Side]) -> list[Line]:
     """The casualty-minutes waited in all, and short of each resource."""
     whole = Line("", "waited in all", tuple(sum(w.end - w.start for w in side.reading.waits) for side in sides))
-    return [whole, *taken(sides, sides[0].reading.rows, lambda r, row: {"short of it": row.waited})]
+    return [whole, *taken(sides, had(sides), lambda r, row: {"short of it": row.waited})]
 
 
 def still(sides: list[Side]) -> list[Side]:
@@ -126,6 +141,11 @@ def less(names: list[str]) -> list[str]:
     return out
 
 
+def idle(sides: list[Side]) -> list[Line]:
+    """How long each place and thing stood blocked, and then how long free but wanted."""
+    return sorted((x for x in things(sides) if x.what in ("blocked", WANTED)), key=lambda x: x.what == WANTED)
+
+
 def split(lines: list[Line]) -> tuple[list[Line], list[Line]]:
     """The lines that differ between the designs, and those that do not."""
     return [x for x in lines if x.spread], [x for x in lines if not x.spread]
@@ -134,27 +154,36 @@ def split(lines: list[Line]) -> tuple[list[Line], list[Line]]:
 def alike(sides: list[Side]) -> list[str]:
     """The places and things of which each design has as many, and which did the same in each, minute by minute and as
     each run ends, apart from standing free: one run may stand free for longer than another, and what comes to stand
-    blocked in a run's last minute has no block to draw. They have no lane to compare. One that no design has is none of
-    them."""
+    blocked in a run's last minute has no block to draw. They have no lane to compare. One that a design has not got is
+    none of them."""
     def did(side: Side, r: str) -> tuple:
         last = side.reading.intervals[-1]
-        return (side.reading.have[r], last.held[r], last.wanted.get(r),
+        return (side.reading.have[r], side.reading.beds.get(r), last.held[r], last.wanted.get(r),
                 [b for b in charts.blocks(side.reading, r) if b.state != "free"])
 
-    return [r for r in resources(sides, staff=False)
-            if sides[0].reading.have[r] and all(did(side, r) == did(sides[0], r) for side in sides[1:])]
+    return [r for r in resources(sides, staff=False) if all(side.reading.have.get(r) for side in sides)
+            and all(did(side, r) == did(sides[0], r) for side in sides[1:])]
 
 
 # ---- what is said
 
 
+def routed(names: list[str], facilities: list[dict]) -> str:
+    """Which route each laydown goes by, where they do not all go by one."""
+    by = [facility.get("route", "") for facility in facilities]
+    if all(one == by[0] for one in by):
+        return ""
+    ways = ("a route of its own" if isinstance(one, dict) else route(one) for one in by)
+    return f"The laydowns do not all go by one route: {listed(f'{name} by {way}' for name, way in zip(names, ways))}."
+
+
 def apart(names: list[str], found: list[tuple[str, list[str]]], same: int) -> str:
     """How many figures differ between the laydowns, each given with what it is in every one; and in how many each later
-    one differs from the first. Where that is more than one, no difference between the two runs can be put down to one
-    figure alone; where it is one, it can."""
+    one differs from the first, leaving out one that changes nothing in the run of either. Where that is more than one,
+    no difference between the two runs can be put down to one figure alone; where it is one, it can."""
     told = [f"{count(len(found), 'figure')} differ{'s' if len(found) == 1 else ''}, and {number(same)} are the same."]
     for n, name in enumerate(names[1:], 1):
-        many = sum(values[n] != values[0] for _, values in found)
+        many = sum(values[n] != values[0] and MOOT not in (values[0], values[n]) for _, values in found)
         told.append(f"{name} differs from {names[0]} in {number(many) if many else 'none'} of them" + (
             ", so a difference between those two cannot be put down to one alone." if many > 1 else "."))
     return " ".join(told)
@@ -181,7 +210,7 @@ def numerals(sides: list[Side]) -> list[tuple[str, str]]:
         return (" / ".join(map(number, found[0].figures)), words(found[0]) + more) if found else ("0", none)
 
     lines = [x for x in waited(sides)[1:] if any(x.figures)]
-    return [told(most({x: x.spread for x in things(sides) if x.what in ("blocked", WANTED)}),
+    return [told(most({x: x.spread for x in idle(sides)}),
                  lambda x: f"unit-minutes {called(sides, x.of)} stood {x.what}",
                  f"difference in the unit-minutes anything stood blocked or {WANTED}"),
             told(most({x: x.spread for x in lines}) or most({x: max(x.figures) for x in lines}),
@@ -192,7 +221,7 @@ def numerals(sides: list[Side]) -> list[tuple[str, str]]:
 def stood(sides: list[Side]) -> str:
     for read, so, unit in ((sides, "{}", " unit-minutes"),
                            (still(sides), "units still {} in the last minute each run is read to", "")):
-        if found := most({x: x.spread for x in things(read) if x.what in ("blocked", WANTED)}):
+        if found := most({x: x.spread for x in idle(read)}):
             told = [f"{capital(called(sides, x.of))}, {so.format(x.what)}: {each(sides, x.figures, unit)}." for x in found]
             return " ".join(told + [f"{capital(WANTED)} is {TOGETHER}."] * any(x.what == WANTED for x in found))
     return "No place or thing differs between the designs in the unit-minutes it stood blocked or free but wanted."

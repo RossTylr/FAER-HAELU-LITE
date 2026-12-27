@@ -76,10 +76,21 @@ def lacking(group: Group) -> dict[str, list[Interval]]:
     return found
 
 
+def named(group: Group) -> set[tuple[str, Interval]]:
+    """What the box of a group tells of: each resource it was short of, in each interval in which it was."""
+    return {(r, i) for r, during in lacking(group).items() for i in during}
+
+
+def keeping(i: Interval, r: str) -> list[str]:
+    """Whoever has some of a resource and gives it up only as they move on. Not a casualty who has left it to be reset:
+    it comes free once that is done, whatever the casualty waits for by then."""
+    return [who for who, (state, _) in i.held[r].items() if state != "turnaround"]
+
+
 def behind(group: Group, seen: Collection[str]) -> Group:
-    """The casualties who held what a group was short of and were waiting themselves, none of them seen before."""
-    found = {i: {who: i.asks[who] for line in dict.fromkeys(them.values()) for r in i.missing[line] for who in i.held[r]
-                 if who in i.asks and who not in seen} for i, them in group.items()}
+    """The casualties who kept what a group was short of and were waiting themselves, none of them seen before."""
+    found = {i: {who: i.asks[who] for line in dict.fromkeys(them.values()) for r in i.missing[line]
+                 for who in keeping(i, r) if who in i.asks and who not in seen} for i, them in group.items()}
     return {i: them for i, them in found.items() if them}
 
 
@@ -183,7 +194,7 @@ class Teller:
         none = all(i.free[r] == 0 for r, during in short.items() for i in during)
         lines = [f"{self.names.of(r)}: {self.held(r, short[r])}" for r in self.names.sort(short)]
         for r, during in lacking(nearer).items():
-            for who, line in [(who, i.asks[who]) for i in during for who in i.held[r] if who in group.get(i, ())]:
+            for who, line in [(who, i.asks[who]) for i in during for who in keeping(i, r) if who in group.get(i, ())]:
                 kept.setdefault((who, request(line)), set()).add(r)
         for (who, asked), what in kept.items():
             blamed.setdefault((asked, self.names.all(what)), []).append(who)
@@ -243,14 +254,15 @@ class Teller:
         return Link(f"{several([line.partition(':')[0] for line in lines])} waited", brief(lines))
 
     def chain(self, s: Stretch) -> tuple[list[Link], str]:
-        """The chain behind one stretch, and, if it is part of a lock, how the chain closes on itself."""
+        """The chain behind one stretch, and, if it is part of a lock, how the chain closes on itself. A box is passed
+        over only if all that it would tell of has been told, for the same minutes, nearer the stretch."""
         first = held_up(self.reading, s)
         links = [self.full(first, {}), self.stood(first), self.waited(s, first)]
-        nearer, seen, shown = first, those(first), lacking(first).keys()
+        nearer, seen, shown = first, those(first), named(first)
         while further := behind(nearer, seen):
-            if not lacking(further).keys() <= shown:
+            if not named(further) <= shown:
                 links.insert(0, self.full(further, nearer))
-            nearer, seen, shown = further, seen | those(further), shown | lacking(further).keys()
+            nearer, seen, shown = further, seen | those(further), shown | named(further)
         return links, self.loop({*those(first)}) if s.open else ""
 
     def loop(self, who: set[str]) -> str:

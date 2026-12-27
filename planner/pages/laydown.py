@@ -1,5 +1,5 @@
-"""Laydown: every figure of a facility, set here by the planner, kept and opened, and whether the engine plays it.
-Widgets and layout only: the forms come from the catalogue, and what is in hand from the store."""
+"""Laydown: the places of a facility and every figure of them, set here by the planner, kept and opened, and whether the
+engine plays it. Widgets and layout only: the forms come from the catalogue, and what is in hand from the store."""
 
 import streamlit as st
 
@@ -30,9 +30,12 @@ def box(one: Laydown, b: Box) -> None:
 
     def write() -> None:
         now = st.session_state[key]
-        # in the laydown as it is by now, whichever is spoken of: a browser can send more than one change at once
-        shared.tried("edit", store.change, design.edited(
-            store.hand().laydowns[one.name], b.path, b.choices[now] if b.kind == "choice" else typed(now)))
+        # in the laydown as it is by now, whichever is spoken of and wherever its places stand: a browser can send more
+        # than one change at once. The figure of a place that has gone meanwhile has gone with it
+        held = store.hand().laydowns[one.name]
+        if path := design.moved(b.path, one.facility, held.facility):
+            shared.tried("edit", store.change, design.edited(
+                held, path, b.choices.get(now) if b.kind == "choice" else typed(now)))
 
     given = dict(key=key, disabled=one.own, on_change=write)
     if b.kind == "number":
@@ -40,7 +43,8 @@ def box(one: Laydown, b: Box) -> None:
     elif b.kind == "text":
         st.text_input(capital(b.name), value=value, **given)
     else:
-        st.selectbox(capital(b.name), [*b.choices], index=[*b.choices].index(b.written(value)), **given)
+        there = None if value is None else [*b.choices].index(b.written(value))
+        st.selectbox(capital(b.name), [*b.choices], index=there, **given)
 
 
 def row(one: Laydown, name: str, boxes: list[Box], told: Told | None) -> None:
@@ -69,19 +73,39 @@ def titled(p: Part) -> str:
 
 
 def places(one: Laydown, parts: list[Part], told: Told | None) -> None:
-    """The places, a row to each: its own figures, the things it has among them."""
+    """The places, a row to each: its own figures, the things it has among them. Each kind that it may have besides is
+    offered, and one that it may do without can be taken away; and which route plays them, and why."""
     ui.section("Places")
+    tables = store.catalogue()
+    moot, spare = tables.moot(one.facility), tables.removable(one.facility)
     for p in parts:
         if p.boxes:
-            row(one, titled(p), [b for b in p.boxes if not b.under], told)
+            row(one, titled(p), [b for b in p.boxes if not b.under and b.field not in moot], told)
         else:
             ui.head(titled(p))
             ui.body(plain("data/facility.toml has no form for a place of this kind, so its figures are not shown."))
+        if p.kind in spare:
+            standing(one, p.kind, "", f"Take the {words.KINDS[p.kind]} away", there=False)
+    for kind in tables.addable(one.facility):
+        standing(one, kind, capital(words.KINDS[kind]), f"Add a {words.KINDS[kind]}", there=True)
+    if line := tables.routed(one.facility, one.own):
+        ui.body(plain(line))
+
+
+def standing(one: Laydown, kind: str, name: str, act: str, there: bool) -> None:
+    """A row with one button, which gives the laydown a place of a kind, or takes that away with all its figures."""
+    with ui.row(name, f"place/{kind}", [2], ACROSS) as (field, *_), field:
+        if there:
+            ui.note("None in this laydown. One that is added has no figure in it until the planner writes them.")
+        st.button(plain(act), key=f"laydown/{act}", disabled=one.own, on_click=shared.tried,
+                  args=("edit", store.with_place, one.name, kind, there))
 
 
 def staff(one: Laydown, parts: list[Part], told: Told | None) -> None:
     """The staff of each place, and each other table of figures within it; and whether a casualty waits for any."""
     ui.section("Staff")
+    if not any(b.under for p in parts for b in p.boxes):
+        ui.body(words.UNSTAFFED)
     for p in parts:
         for head in dict.fromkeys(b.under for b in p.boxes if b.under):
             name = titled(p) + (f", {plain(head)}" if head != words.STAFF else "")
@@ -101,9 +125,9 @@ def platforms_and_policy(one: Laydown, parts: list[Part], told: Told | None) -> 
     for p in parts:
         if p.kind == "platform":
             row(one, titled(p), p.boxes, told)
-    policy, moot = next(p for p in parts if p.kind == "policy"), store.catalogue().moot
+    policy, moot = next(p for p in parts if p.kind == "policy"), store.catalogue().moot(one.facility)
     ui.section("Policy")
-    row(one, "Set by the planner", [b for b in policy.boxes if b.path not in moot], told)
+    row(one, "Set by the planner", [b for b in policy.boxes if b.field not in moot], told)
     ui.head("What the engine plays today, and no box sets")
     ui.body(ui.bullets(store.catalogue().facts(one.facility)))
 

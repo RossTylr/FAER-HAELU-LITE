@@ -22,9 +22,12 @@
 #              {setting[<name>]} {laydown}: what is written for a setting of the policy, and for the laydown's name.
 #              {casualty[<field>]} {minutes[<field>]}: what is written of the casualty the refusal names, in that field.
 #              {level} {needed} {needs}: the level of care that casualty needs and for how many minutes; every need.
+#              {due}: how long until that casualty is due back in theatre, if that is sooner than the figure the
+#              sentence is about.
 #              {gives}: the levels of care each place gives.  {equipment} {has}: what ventilation needs, and what of
-#              that the laydown has.  {seat}: the place on the platform that casualty leaves in, as the engine calls
-#              it.
+#              that the laydown has; and {ventilates}, the kind of place that has it. A laydown without that kind has
+#              none of the first three.  {seat}: the place on the platform that casualty leaves in, as the engine
+#              calls it.
 #              {field} {each}: a figure of the casualties, and what is written there for each that the model refuses.
 #              {rows}: the casualties with the same fields left out.  {same}: the ids written twice.
 #              {kinds} {strange} {twice} {platforms}: the kinds of place the engine plays, as a file writes each and in
@@ -126,6 +129,10 @@ sentence = "Casualty {id} needs {level} after surgery. The model needs a place i
 
 [[refusal]]
 says = '(?P<id>\S+) no supported post-op place'
+sentence = "Casualty {id} needs {level} after surgery. The model needs a place in the laydown that gives it, and this one has none."
+
+[[refusal]]
+says = '(?P<id>\S+) no supported post-op place'
 sentence = "Casualty {id} has no minutes of care after surgery. The model needs minutes of critical care, of ward care, or of both. You wrote {needs}."
 
 [[refusal]]
@@ -139,14 +146,23 @@ about = "ventilation"
 sentence = "Casualty {id} is ventilated after surgery. For that the model needs minutes of critical care for the casualty, and in the laydown one or more of each of these: {equipment}. You wrote {minutes[critical_care_need_min]} of critical care, and the laydown has {has}."
 
 [[refusal]]
+says = '(?P<id>\S+) unsupported ventilation'
+sentence = "Casualty {id} is ventilated after surgery. For that the model needs a {ventilates} in the laydown, and this one has none."
+
+[[refusal]]
 says = '(?P<id>\S+) next transition would occur before or at settling'
 figure = "settle"
-sentence = "Casualty {id} needs {needed} of {level} after surgery. The model needs that to be more than the minutes until a casualty is fit to move. {place}, {name}: you wrote {wrote}."
+sentence = "Casualty {id} needs {needed} of {level} after surgery. The model needs that to be more than the minutes written for fit to move, whoever the casualty is. {place}, {name}: you wrote {wrote}."
 
 [[refusal]]
 says = '(?P<id>\S+) local return unsupported'
 figure = "settle"
-sentence = "Casualty {id} is due back in theatre after {minutes[return_to_theatre_due_min]} of care. The model needs that to be no more than the casualty's minutes of critical care, {casualty[critical_care_need_min]}, and more than the minutes until a casualty is fit to move. {place}, {name}: you wrote {wrote}."
+sentence = "Casualty {id} is due back in theatre after {minutes[return_to_theatre_due_min]} of care. The model needs that to be no more than the casualty's minutes of critical care, {casualty[critical_care_need_min]}, and more than the minutes written for fit to move, whoever the casualty is. {place}, {name}: you wrote {wrote}."
+
+[[refusal]]
+says = '(?P<id>\S+) care still owed needs an integer >= 0'
+figure = "ward step-down"
+sentence = "Casualty {id} is due back in theatre after {due} of care, before it is fit to step down. The model needs that to be no less than the minutes until it is. {place}, {name}: you wrote {wrote}."
 
 # ---- the casualties
 
@@ -192,6 +208,10 @@ sentence = "{place}, {name}: the engine plays any of these: {choices}. You wrote
 [[called]]
 says = '(\w+) turnaround'
 field = '\1.turnaround_min'
+
+[[called]]
+says = 'ward step-down'
+field = 'ward.step_down_after_min'
 
 [[called]]
 says = 'settle'

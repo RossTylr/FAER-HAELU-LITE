@@ -1,19 +1,22 @@
 """The forms: that they come from the engine's own tables, show every figure, and say what each is."""
 
 import ast
+from contextlib import suppress
 from copy import deepcopy
+from dataclasses import replace
+from itertools import permutations
 import re
 
 import pytest
 
 import planner.catalogue
-from planner import run
-from planner.catalogue import BIGGEST, Catalogue, read, typed
+from planner import compare, run, words
+from planner.catalogue import BIGGEST, Catalogue, kinds, read, typed, unrouted
 from planner.design import at, put
 from planner.pages import shared
-from planner.tests.support import EACH_TABLE, PLAYED, staff_limit
+from planner.tests.support import EACH_TABLE, KINDS, ONE_BED, PLAYED, SENT_ON, SURGE, WAYS, holding, staff_limit
 
-CATALOGUE = Catalogue(run.forms(), run.pools())
+CATALOGUE = Catalogue(run.forms(), run.pools(), run.routes())
 
 
 def leaves(value: object, path: tuple = ()) -> list[tuple]:
@@ -25,14 +28,19 @@ def leaves(value: object, path: tuple = ()) -> list[tuple]:
 
 @pytest.mark.parametrize("case", PLAYED)
 def test_every_figure_of_every_case_has_one_box_that_holds_it_or_is_told_in_words(case):
-    """But for a place's kind, which is what its form is for, and the laydown's name, which it is copied under."""
-    facility = run.load(case)["facility"]
-    found = [box.path for part in CATALOGUE.parts(facility) for box in part.boxes if box.path not in CATALOGUE.moot]
+    """But for a place's kind, which is what its form is for, and the laydown's name, which it is copied under. Where it
+    has a ward, its route is told by the rules that are its own, and so is that a bay then gives no ward care."""
+    facility, warded = run.load(case)["facility"], case in (ONE_BED, SURGE)
+    found = [box.path for part in CATALOGUE.parts(facility) for box in part.boxes
+             if box.field not in CATALOGUE.moot(facility)]
     told = [("policy", name) for name in (
         "admission", "send_on_when_fit", "surgery_reserves_itu_bay", "queue", "transfer")]
-    kinds = [("module", 0, "kind"), ("module", 1, "kind")]
-    assert sorted(map(str, [("name",), *kinds, *told, *found])) == sorted(map(str, leaves(facility)))
-    assert len(CATALOGUE.facts(facility)) == len(told) and not [*CATALOGUE.gaps(facility)]
+    ruled = [("route",), ("module", 1, "stands_in_for")] if warded else []
+    held = [("module", n, "kind") for n in range(3 if warded else 2)]
+    assert sorted(map(str, [("name",), *held, *told, *ruled, *found])) == sorted(map(str, leaves(facility)))
+    rules = words.BY_ROUTE["ward"]["rules"] if warded else []
+    assert CATALOGUE.facts(facility)[:len(rules)] == rules and len(CATALOGUE.facts(facility)) == len(rules) + len(told)
+    assert not [*CATALOGUE.gaps(facility)]
 
 
 ADMISSION = ("policy", "admission")
@@ -52,7 +60,8 @@ def test_the_admission_setting_is_moot_while_no_casualty_can_wait_for_any_staff_
         limits, can, cannot, monkeypatch):
     """It says how many staff admission after surgery asks for, so it changes who waits where one of them limits."""
     staff_limit(monkeypatch, **limits)
-    assert Catalogue(run.forms(), run.pools()).moot == (set() if can else {ADMISSION})
+    moot = Catalogue(run.forms(), run.pools(), run.routes()).moot(run.load("01_110")["facility"])
+    assert moot == (set() if can else {".".join(ADMISSION)})
     changed = [case for case in PLAYED if ran(case, "coverage") != ran(case, "packaging_margin")]
     assert bool(changed) == bool(can), changed
 
@@ -66,11 +75,12 @@ def test_a_new_kind_of_place_and_a_new_field_appear_as_the_tables_write_them():
     facility = deepcopy(run.load("01_110")["facility"])
     facility["module"][0]["lamps"] = 4
     facility["module"].append(dict(kind="holding", name="tent", cots=6, staff=dict(porter=2)))
-    parts = Catalogue(forms, pools).parts(facility)
+    tables = Catalogue(forms, pools, run.routes())
+    parts = tables.parts(facility)
     assert "lamps" in [box.name for box in parts[0].boxes] and [p.kind for p in parts][2] == "holding"
     assert [(b.name, b.kind, b.group, b.scale, at(facility, b.path)) for b in parts[2].boxes] == [
         ("name", "text", "", 1, "tent"), ("cots", "number", "", 1, 6), ("porters", "number", "staff", 30, 2)]
-    assert not [*Catalogue(forms, pools).gaps(facility)]
+    assert not [*tables.gaps(facility)]
 
 
 def test_the_forms_and_the_pages_name_no_kind_of_place_and_no_field_of_one():
@@ -98,6 +108,181 @@ def test_which_places_stand_in_is_a_level_of_care_and_no_box_speaks_of_priority(
         "patients to each nurse, for a casualty who is ventilated"
 
 
+# ---- the places a laydown holds, and the route that plays them
+
+STANDARD, WARD = holding(*KINDS[:2]), holding(*KINDS) | {"route": "ward"}  # a planner's own, as the app composes each
+STANDS_IN = ("module", 1, "stands_in_for")
+
+
+@pytest.mark.parametrize("way", WAYS, ids=lambda way: " and ".join(way) or "none")
+def test_a_facility_goes_by_the_route_by_which_every_place_it_has_is_used_and_by_none_where_there_is_none(way):
+    """The eight ways to hold or lack a kind of place, each by every route there is, as the engine itself plays it against
+    three casualties: one ventilated, one in critical care and not, and one who needs ward care only. The engine plays on
+    with a place that the route does not use, and nobody is ever in it; and refuses whoever asks for what is not there."""
+    facility, used = holding(*way), []
+    for name in CATALOGUE.routes:
+        raw = run.world("x", facility | ({"route": name} if name else {}), "y", run.load("01_110")["casualty"])
+        with suppress(run.Refused):
+            held = {r for e in run.play(raw)["events"] for r, *_ in e.get("changes", ())}
+            used += [name] if held == run.capacities(raw).keys() else []
+    chosen = {KINDS[:2]: "", KINDS: "ward"}.get(way)
+    assert CATALOGUE.route(facility) == chosen and used == ([] if chosen is None else [chosen])
+    assert CATALOGUE.composed(facility) == (WARD if chosen else facility)
+
+
+@pytest.mark.parametrize("way, addable, removable", [
+    ((), KINDS, ()), (KINDS[:1], KINDS[1:], ()), (KINDS[1:2], ("theatre", "ward"), ()), (KINDS[2:], KINDS[:2], ()),
+    (KINDS[:2], ("ward",), ()), (("theatre", "ward"), ("critical_care",), ()), (KINDS[1:], ("theatre",), ()),
+    (KINDS, (), ("ward",))])
+def test_a_place_may_be_added_that_some_route_uses_beside_the_rest_and_taken_away_where_a_route_plays_what_is_left(
+        way, addable, removable):
+    facility = CATALOGUE.composed(holding(*way))
+    assert CATALOGUE.addable(facility) == [*addable] and CATALOGUE.removable(facility) == [*removable]
+
+
+@pytest.mark.parametrize("kind, spare", [("ward", []), ("critical_care", ["ward"])])
+def test_of_a_kind_of_place_that_a_file_writes_twice_none_may_be_taken_away(kind, spare):
+    """Which of the two is to go is not said. One of another kind may go as before."""
+    row = next(row for row in WARD["module"] if row["kind"] == kind)
+    twice = WARD | {"module": [*WARD["module"], row | {"name": "the second"}]}
+    assert CATALOGUE.removable(twice) == spare and CATALOGUE.removable(WARD) == ["ward"]
+
+
+def test_a_route_is_changed_with_the_places_and_the_standard_one_is_gone_by_by_naming_none():
+    assert CATALOGUE.composed(WARD | {"module": WARD["module"][:2]}) == STANDARD
+    assert CATALOGUE.composed(STANDARD | {"route": "ward"}) == STANDARD and "route" not in STANDARD
+    assert CATALOGUE.composed(WARD) is WARD and CATALOGUE.composed(STANDARD) is STANDARD  # and it is left where it fits
+
+
+def test_a_route_put_beside_the_others_is_chosen_for_the_places_it_uses_and_of_two_alike_the_one_that_is_named():
+    """By what its steps hold and what its requests ask for, and by no name that this app has for it."""
+    tables = replace(CATALOGUE, routes=CATALOGUE.routes | {"straight on": SENT_ON, "another": CATALOGUE.routes[""]})
+    assert tables.uses["straight on"] == {"theatre"} and tables.uses["another"] == tables.uses[""]
+    alone = holding("theatre")
+    assert tables.composed(alone) == alone | {"route": "straight on"} and CATALOGUE.composed(alone) is alone
+    assert tables.addable(alone) == [*KINDS[1:]] and tables.removable(STANDARD) == ["critical_care"]
+    named = STANDARD | {"route": "another"}
+    assert tables.composed(named) is named and tables.composed(STANDARD) is STANDARD
+
+
+@pytest.mark.parametrize("facility", [
+    holding("theatre") | {"route": SENT_ON}, WARD | {"route": CATALOGUE.routes["ward"]}, WARD | {"route": "nowhere"},
+    WARD | {"route": ["ward"]}, WARD | {"route": ""}, holding("theatre") | {"module": [{"kind": "tent"}]}, {"name": "x"},
+    {}])
+def test_a_route_written_out_or_that_there_is_not_and_a_place_that_there_is_not_are_left_as_they_stand(facility):
+    """The engine plays the first two of these, and refuses each of the others in its own words."""
+    assert not CATALOGUE.chooses(facility) and CATALOGUE.composed(facility) is facility
+    assert CATALOGUE.addable(facility) == CATALOGUE.removable(facility) == []
+
+
+def test_which_route_plays_a_laydown_and_why_is_told_in_one_line():
+    """Of a hand case's own whose file goes by another route than its places are played by nothing is told: it is refused,
+    by the name of both."""
+    places = "because it has a theatre and a critical care place."
+    ward = "because it has a theatre, a critical care place and a ward."
+    for facility, own, told in (
+            (STANDARD, False, f"This laydown goes by the standard route, which the app chose {places}"),
+            (WARD, False, f"This laydown goes by the route ward, which the app chose {ward}"),
+            (run.load("01_110")["facility"], True, f"This laydown goes by the standard route {places}"),
+            (run.load(SURGE)["facility"], True, f"This laydown goes by the route ward {ward}"),
+            (holding(*KINDS), True, ""), (run.load("01_110")["facility"] | {"route": "ward"}, True, ""),
+            (holding("theatre"), False, ""), (WARD | {"route": "nowhere"}, False, ""),
+            (WARD | {"route": SENT_ON}, False, "This laydown goes by a route of its own, which its file writes out and the "
+                                               "app keeps, so no kind of place is added to it or taken away here.")):
+        assert CATALOGUE.routed(facility, own) == told
+
+
+@pytest.mark.parametrize("facility", [STANDARD, WARD], ids=["no ward", "a ward"])
+def test_of_a_route_that_there_is_not_nothing_is_said_and_of_one_there_are_no_words_for_that_the_settings_may_not_tell_it(
+        facility):
+    """No run goes by the first. The settings of the policy are told of it as they are of a laydown that names none."""
+    bare = CATALOGUE.facts(unrouted(facility))
+    assert len(bare) == 5 and not [fact for fact in bare if "route" in fact]
+    for route in ("nosuch", "", ["ward"], True, 3):
+        assert CATALOGUE.facts(facility | {"route": route}) == bare, route
+    tables = replace(CATALOGUE, routes=CATALOGUE.routes | {"straight on": SENT_ON})
+    assert tables.facts(facility | {"route": "straight on"}) == [words.NAMED_ROUTE.format("straight on"), *bare]
+    assert CATALOGUE.facts(facility | {"route": SENT_ON}) == [words.OWN_ROUTE, *bare]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_place_that_is_added_has_every_field_of_its_form_and_no_figure_in_any(kind):
+    row = CATALOGUE.blank(kind)
+    assert [*row] == CATALOGUE.form(kind)["fields"].split() and row["kind"] == kind
+    assert row.get("name") in (None, words.KINDS[kind])  # where its form has a name, what its kind is called
+    figures = [box for box in CATALOGUE.boxes(kind, ()) if box.kind != "text"]
+    assert figures and all(at(row, box.path) is None and box.takes(None) for box in figures)
+
+
+@pytest.mark.parametrize("value, moot", [([], True), (["ward"], True), (None, False), (["theatre"], False)])
+def test_what_a_bay_stands_in_for_is_moot_where_there_is_a_ward_unless_the_engine_would_refuse_what_is_written(value, moot):
+    """A bay added beside a ward has nothing written for it, and then a box, or the planner could not put that right."""
+    facility, field = put(WARD, STANDS_IN, value), "critical_care.stands_in_for"
+    raw = run.load(ONE_BED)
+    assert (field in CATALOGUE.moot(facility)) == moot == (not run.refusal(raw | {"facility": facility}))
+    assert field not in CATALOGUE.moot(put(STANDARD, STANDS_IN, value))
+    if moot:  # it changes no run
+        assert run.play(raw | {"facility": facility})["events"] == run.play(raw | {"facility": WARD})["events"]
+
+
+def test_a_place_added_or_taken_away_is_told_as_a_whole_and_by_its_figures_and_the_route_the_app_chose_is_not():
+    figures = {"beds": "1", "surge places": "1", "turnaround (minutes)": "30",
+               "fit to step down (minutes in critical care)": "240"}
+    assert CATALOGUE.changes(STANDARD, WARD) == [
+        ("ward", ["none", "one"]), *((f"ward, {name}", ["nothing", value]) for name, value in figures.items())]
+    assert CATALOGUE.changes(WARD, STANDARD) == [
+        ("ward", ["one", "none"]), *((f"ward, {name}", [value, "nothing"]) for name, value in figures.items())]
+    assert CATALOGUE.beside([STANDARD, WARD]) == ([
+        (f"ward, {name}", ["no ward", value]) for name, value in figures.items()], 20)
+    assert CATALOGUE.beside([WARD, STANDARD]) == ([
+        (f"ward, {name}", [value, "no ward"]) for name, value in figures.items()], 20)
+
+
+# two more whose files say that the bay gives critical care alone, which in the one with a ward changes nothing in a run
+ALONE, BEDS = put(STANDARD, STANDS_IN, []), put(put(WARD, STANDS_IN, []), ("module", 2, "beds"), 2)
+
+
+def test_a_figure_that_is_moot_in_one_laydown_is_told_so_there_and_differs_between_the_others():
+    cares = "itu bay, levels of care it gives"
+    values = ["critical care and ward care", "critical care"]
+    assert CATALOGUE.beside([STANDARD, ALONE]) == ([(cares, values)], 20)
+    found, same = CATALOGUE.beside([STANDARD, ALONE, WARD])
+    assert found[0] == (cares, [*values, words.MOOT]) and len(found) == 5 and same == 20
+    assert compare.apart(["A", "B", "C"], found, same) == (
+        "5 figures differ, and 20 are the same. B differs from A in 1 of them. C differs from A in 4 of them, so a "
+        "difference between those two cannot be put down to one alone.")
+    for one in ([STANDARD, BEDS], [STANDARD, BEDS, STANDARD], [WARD, BEDS]):  # where none of the others differ
+        assert cares not in dict(CATALOGUE.beside(one)[0])
+
+
+@pytest.mark.parametrize("three", [*permutations((STANDARD, ALONE, WARD, BEDS), 3)])
+def test_what_is_said_of_two_laydowns_is_the_same_whatever_stands_beside_them(three):
+    """How many figures the second of them differs in from the first, and what each of those is in both."""
+    found, same = CATALOGUE.beside([*three])
+    said = compare.apart(["A", "B", "C"], found, same)
+    for n, name in ((1, "B"), (2, "C")):
+        alone = CATALOGUE.beside([three[0], three[n]])
+        assert compare.apart(["A", name], *alone).partition(" are the same. ")[2] in said
+        assert [values for _, values in alone[0]] == [
+            [values[0], values[n]] for _, values in found if values[0] != values[n] and words.MOOT not in (
+                values[0], values[n])]
+
+
+def test_a_route_that_a_file_writes_out_is_a_figure_that_differs_and_one_that_a_file_names_is_none():
+    assert unrouted(WARD) == {k: v for k, v in WARD.items() if k != "route"}
+    written = STANDARD | {"route": CATALOGUE.routes[""]}
+    assert unrouted(written) == written and CATALOGUE.changes(STANDARD, written) and CATALOGUE.beside([STANDARD, written])[0]
+
+
+def test_beside_a_laydown_with_a_ward_a_figure_goes_by_the_name_that_is_true_of_both():
+    later = put(WARD, ("policy", "fit_to_move_min"), 200)
+    name = "policy, fit to move (minutes after admission from surgery, or after stepping down)"
+    for pair, values in (([STANDARD, later], ["240", "200"]), ([later, STANDARD], ["200", "240"])):
+        assert dict(CATALOGUE.beside(pair)[0])[name] == values
+    assert dict(CATALOGUE.beside([STANDARD, put(STANDARD, ("policy", "fit_to_move_min"), 200)])[0]) == {
+        "policy, fit to move (minutes after admission from surgery)": ["240", "200"]}
+
+
 def test_who_goes_first_is_no_box_and_a_file_that_has_another_rule_is_told_as_it_is():
     facility = run.load("r_age")["facility"]
     assert facility["policy"]["queue"] == "age"
@@ -108,7 +293,7 @@ def test_who_goes_first_is_no_box_and_a_file_that_has_another_rule_is_told_as_it
 THEATRE, BAY = run.load("01_110")["facility"]["module"]
 BAY |= {"turnaround_min": 45}  # which is 30 in both of them there
 BARE = {name: value for name, value in BAY.items() if name != "turnaround_min"}
-NO_THEATRE = {"module.0.kind": ['"theatre"', "nothing"], "theatre, tables": ["1", "nothing"],
+NO_THEATRE = {"theatre": ["one", "none"], "theatre, tables": ["1", "nothing"],
               "theatre, surgical teams": ["1", "nothing"], "theatre, turnaround (minutes)": ["30", "nothing"]}
 NO_TURNAROUND = {"itu bay, turnaround (minutes)": ["45", "nothing"]}
 

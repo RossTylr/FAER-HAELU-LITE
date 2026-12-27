@@ -26,6 +26,7 @@ STATES = {
     "off": ("#dfe4e6", "#5c6b72"),
     "free": (PANEL, RULE),
     "wanted": (PANEL, HOT),
+    "surge": ("#f0dcea", "#7d2a63"),
 }
 
 # The five sizes, in pixels, and no other: of the pages and of what the charts write

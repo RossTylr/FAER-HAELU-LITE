@@ -10,8 +10,8 @@ import pytest
 from planner import chain, charts, run, words
 from planner.account import STATES, read, shares
 from planner.facts import lined
-from planner.tests.support import (PINNED, PLAYED, arriving, by_table, drawn as listed, facing, locked_at_once,
-                                   overdrawn, played, reading, stretches, teller, told)
+from planner.tests.support import (ONE_BED, PINNED, PLAYED, SURGE, arriving, by_table, drawn as listed, facing,
+                                   locked_at_once, overdrawn, played, reading, stretches, teller, told, warded)
 
 LARGEST = max(PINNED, key=lambda case: len(played(case)[1]["events"]))
 
@@ -29,7 +29,7 @@ def test_there_is_one_trace_to_a_state_whatever_the_number_of_blocks():
     assert set(traces) <= {*STATES, "wanted", "waiting"}
 
 
-@pytest.mark.parametrize("case", PINNED)
+@pytest.mark.parametrize("case", PLAYED)
 def test_the_lanes_draw_the_account_and_no_two_holders_overlap(case):
     r, names = reading(case), teller(case).names
     minutes, rows = defaultdict(int), defaultdict(list)
@@ -45,13 +45,15 @@ def test_the_lanes_draw_the_account_and_no_two_holders_overlap(case):
         if not names.staff(q):
             free = {"free": row.states["free"] - row.wanted, "wanted": row.wanted}
             assert {s: minutes[q, s] for s in [*STATES, "wanted"]} == row.states | free, q
+            assert minutes[q, "surge"] == row.surge  # one casualty over the beds, in every case that has any
     assert not {q for q, _ in minutes if names.staff(q)}
 
 
-@pytest.mark.parametrize("case", PINNED)
+@pytest.mark.parametrize("case", PLAYED)
 def test_a_holder_stays_on_its_row_while_it_holds(case):
-    at = defaultdict(list)
-    for b in (b for q in ("table", "team", "bay", "vehicle") for b in charts.blocks(reading(case), q)):
+    at, things = defaultdict(list), charts.lanes_of(reading(case), teller(case).names)
+    assert ("ward" in things) == (case in (ONE_BED, SURGE)) and {"table", "team", "bay", "vehicle"} <= {*things}
+    for b in (b for q in things for b in charts.blocks(reading(case), q)):
         if b.who:
             at[b.resource, b.who].append((b.start, b.end, b.row))
     for found in at.values():
@@ -70,7 +72,7 @@ def contrast(one: str, other: str) -> float:
 
 
 def test_every_state_is_told_by_its_pattern_and_the_two_plain_ones_by_dark_and_light():
-    assert set(charts.LOOKS) == {*STATES, "wanted"}
+    assert set(charts.LOOKS) == {*STATES, "wanted", "surge"}
     for (a, one), (b, other) in combinations(charts.LOOKS.items(), 2):
         assert one.shape != other.shape or contrast(one.fill, other.fill) > 4.5, (a, b)
     for state, look in charts.LOOKS.items():
@@ -265,7 +267,7 @@ def test_a_list_with_nobody_in_it_is_still_drawn():
 def test_a_label_on_a_pattern_stands_on_a_plate_and_no_label_or_block_changes_after_a_click():
     """The letters again in the colour of the paper, so close together that no mark of the pattern shows between them:
     no step sideways is wider than two pixels, and none up or down wider than two and a half, out past the letters."""
-    traces = [trace for case in PINNED for trace in drawn(case).values()]
+    traces = [trace for case in [*PINNED, SURGE] for trace in drawn(case).values()]
     assert {trace.name for trace in traces} >= {*charts.LOOKS, "waiting"} - {"off"}
     for trace in traces:
         ink = charts.PAPER if trace.name == "working" else charts.INK
@@ -280,6 +282,53 @@ def test_a_label_on_a_pattern_stands_on_a_plate_and_no_label_or_block_changes_af
                 -4, 4, -5, 5)
             assert max(b - a for a, b in pairwise(sorted(across))) <= 2
             assert max(b - a for a, b in pairwise(sorted(down))) <= 2.5
+
+
+# ---- a ward
+
+
+def sides(fig: go.Figure) -> dict[str, float]:
+    """What stands at the side of a figure, each with the height it stands at."""
+    return dict(zip(fig.layout.yaxis.ticktext, fig.layout.yaxis.tickvals))
+
+
+def test_a_ward_is_a_lane_of_its_places_and_a_strip_under_it_marks_when_more_are_in_it_than_it_has_beds():
+    """Case 13: B and W are in a ward of one bed from 300 to 435. Until 465 both places are held and one of them is being
+    turned round, which is no surge. The strip is no row of the lane, for the record says which of them lay in which of
+    no one; and it is told by its pattern, its words and its heading as well as by its colour."""
+    fig, strip = charts.lanes(reading(SURGE), teller(SURGE).names, ""), drawn(SURGE)["surge"]
+    assert ([*strip.base], [*strip.x], [*strip.text]) == ([300], [135], ["1 over"])
+    assert strip.customdata[0][:5] == ["surge", "ward", "", 300, 435]
+    assert strip.customdata[0][5] == "ward, surge: 1 casualty more in it than its 1 bed<br>minutes 300 to 435, 135 min"
+    at = sides(fig)
+    assert strip.y[0] == at["surge"] and at["ward<br>1 bed, 1 surge"] < at["surge"] < at["ventilator"]
+    held = {(b.row, b.who, b.state, b.start, b.end) for b in charts.blocks(reading(SURGE), "ward") if b.who}
+    assert {(0, "W", "turnaround", 435, 465), (1, "B", "working", 300, 585), (0, "W", "reserved", 90, 150)} <= held
+
+
+def test_a_ward_without_surge_places_and_any_other_place_has_no_strip():
+    for case in PLAYED:
+        at = sides(charts.lanes(reading(case), teller(case).names, ""))
+        assert ("surge" in at, "surge" in drawn(case)) == (case == SURGE,) * 2, case
+    assert "ward" in sides(charts.lanes(reading(ONE_BED), teller(ONE_BED).names, ""))
+
+
+def test_a_ward_with_surge_places_that_were_never_used_has_a_strip_with_nothing_on_it():
+    t = told(warded(run.load(SURGE)["casualty"], 2, 1))
+    fig = charts.lanes(t.reading, t.names, "")
+    assert "surge" in sides(fig) and "ward<br>2 beds, 1 surge" in sides(fig)
+    assert "surge" not in {trace.name for trace in fig.data} and not t.reading.rows["ward"].surge
+
+
+def test_a_strip_says_how_many_are_over_the_beds_and_changes_where_that_does():
+    """One bed and three surge places, and ambulances that open at 4,000, when one casualty after another is fit to move."""
+    t = told(warded(listed(18, 4, 3), 1, 3, 4000))
+    r, many = t.reading, {number_: f"{number_} over" for number_ in (1, 2, 3)}
+    strip = next(trace for trace in charts.lanes(r, t.names, "").data if trace.name == "surge")
+    assert {*strip.text} == {*many.values()}
+    for start, long, said in zip(strip.base, strip.x, strip.text):
+        assert {many.get(i.surge("ward", 1)) for i in r.over(start, start + long)} == {said}
+    assert sum(long * int(said.split()[0]) for long, said in zip(strip.x, strip.text)) == r.rows["ward"].surge > 1000
 
 
 # ---- a run too long to be drawn as it is
@@ -340,6 +389,7 @@ def test_the_whole_of_a_long_run_draws_the_account_by_the_height_of_its_bars(cas
     frames = [(x.x0, x.x1, x.y1 - x.y0) for x in fig.layout.shapes if x.name == "lane"]  # what is free is white
     assert frames == [(0, r.end, pytest.approx(1.5))] * len(charts.lanes_of(r, t.names))
     order = [*STATES[:-1], "wanted", "free"]
+    assert not any(trace.name == "surge" for trace in fig.data)  # neither facility has a ward
     for (q, start), bars in found.items():
         bars.sort(reverse=True)
         assert bars[0][0] - bars[-1][1] == pytest.approx(1.5) and all(
@@ -351,6 +401,22 @@ def test_the_whole_of_a_long_run_draws_the_account_by_the_height_of_its_bars(cas
         for state in order:
             units = {"wanted": row.wanted, "free": row.states["free"] - row.wanted}.get(state) or row.states.get(state, 0)
             assert area[q, state] == pytest.approx(units * full), (q, state)
+
+
+def test_the_strip_of_a_long_run_is_as_high_in_each_interval_as_the_share_of_its_surge_places_taken_up():
+    """Two days of casualties and a ward of one bed and two surge places. Over the run the strip's area is the account's
+    figure; and in each interval its height is that of the interval's own account, as a pointer held over it says."""
+    t = told(warded(listed(1, 25, 2), 1, 2))
+    r, fig, by = t.reading, charts.lanes(t.reading, t.names, "x"), viewed(t).step
+    strip = next(trace for trace in fig.data if trace.name == "surge")
+    assert by and not any(strip.text) and "ward<br>1 bed, 2 surge" in sides(fig)
+    found, area = {one.start: one for one in shares(r, by)}, 0
+    for y, start, long, high, mark in zip(strip.y, strip.base, strip.x, strip.width, strip.customdata):
+        surge = found[start].rows["ward"].surge
+        assert high == pytest.approx(0.8 * surge / (2 * long)) and y + high / 2 == pytest.approx(sides(fig)["surge"] + 0.4)
+        assert mark[5].startswith(f"ward, surge: {surge:,} of the {2 * long:,} unit-minutes of its surge places<br>minutes")
+        area += long * high
+    assert area * 2 / 0.8 == pytest.approx(r.rows["ward"].surge) and r.rows["ward"].surge > 1000
 
 
 @pytest.mark.usefixtures("staff_limit")

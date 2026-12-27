@@ -12,7 +12,8 @@ import pytest
 from planner import account, charts, compare, design, run, store, words
 from planner.account import STATES
 from planner.compare import Line, Side
-from planner.tests.support import PLAYED, by_table, drawn, facing, locked_at_once, told
+from planner.tests.support import (ONE_BED, PLAYED, SENT_ON, SURGE, by_table, drawn, facing, holding, locked_at_once,
+                                   told)
 from planner.tests.test_facts import never
 from planner.words import WANTED
 
@@ -89,8 +90,8 @@ def test_what_is_told_of_a_design_is_what_its_own_record_says_whatever_stands_be
     """Ruling R29, over every pair of the cases' facilities, and over three: the end, the rows, the waits and the
     holdings are those of the record read alone. Each account sums to what the design has times its own length."""
     every = [*pairs(), (ONE, TWO, LOCKS), (LOCKS, ONE, TWO)]
-    alone = {case: account.read(run.play(side(case).reading.record["input"]), side(case).reading.have)
-             for case in {case for cases in every for case in cases}}
+    alone = {case: account.read(run.play(side(case).reading.record["input"]), side(case).reading.have,
+                                beds=side(case).reading.beds) for case in {case for cases in every for case in cases}}
     assert len({r.end for r in alone.values()}) > 20 and {r.status for r in alone.values()} == {"drained", "locked"}
     for cases in every:
         for s in beside(*cases):
@@ -119,6 +120,78 @@ def test_a_difference_is_the_later_design_s_figure_less_the_first_s():
 def test_runs_of_different_casualties_are_not_put_side_by_side():
     with pytest.raises(compare.Unlike, match="same casualties"):
         compare.beside([side(ONE), side(TWO, "03_priority")])
+
+
+# ---- a ward, beside another or beside none
+
+
+def warded(*cases: str) -> list[Side]:
+    """Some cases' facilities against the casualties of hand case 12, which are those of 13."""
+    return compare.beside([side(case, ONE_BED) for case in cases])
+
+
+def test_one_ward_bed_beside_one_bed_and_a_surge_place_differ_by_what_the_two_hand_cases_sign():
+    """12_ward_one_bed: the bay is blocked for 165 minutes, and the run ends at 1,260. 13_ward_surge: never, and at 1,095;
+    and for 135 minutes there are two in the ward of one bed."""
+    sides = warded(ONE_BED, SURGE)
+    went = figures(compare.things(sides))
+    assert went["bay", "blocked"] == (165, 0) and went["", "minutes the run is read for"] == (1260, 1095)
+    assert went["ward", "how many"] == (1, 2) and went["ward", "surge"] == (0, 135)
+    assert went["ward", "working"] == (855, 855) and ("bay", "surge") not in went
+    assert compare.numerals(sides) == [
+        ("165 / 0", "unit-minutes itu bay stood blocked, and 2 more by as much"),
+        ("435 / 270", "casualty-minutes waited short of itu bay, and 1 more by as much"),
+        ("1,260 / 1,095", "the last minute each run is read to")]
+    stood, short, stopped = compare.facts(sides)
+    assert stood.startswith("Itu bay, blocked: 165 unit-minutes in 12_ward_one_bed and 0 in 13_ward_surge. ")
+    assert "Casualty-minutes waited short of ward: 165 in 12_ward_one_bed and 0 in 13_ward_surge. " in short
+    assert stopped.startswith("12_ward_one_bed ended at minute 1,260 and 13_ward_surge ended at minute 1,095. ")
+    facilities = [run.load(case)["facility"] for case in (ONE_BED, SURGE)]
+    assert store.catalogue().beside(facilities) == ([("ward, surge places", ["0", "1"])], 23)
+    assert compare.routed([ONE_BED, SURGE], facilities) == ""  # both by the ward's
+
+
+@pytest.mark.parametrize("cases", [(ONE, SURGE), (SURGE, ONE), (ONE_BED, ONE, SURGE)])
+def test_a_ward_that_one_design_lacks_is_nought_there_and_stands_in_one_order_whichever_design_comes_first(cases):
+    """And what the laydown without one has for each figure of it is that it has no ward."""
+    sides, none = warded(*cases), cases.index(ONE)
+    assert compare.resources(sides, staff=False) == ["table", "team", "bay", "ward", "vent", "vehicle"]
+    of_it = {what: found for (of, what), found in figures(compare.things(sides)).items() if of == "ward"}
+    assert len(of_it) == 9 and all(found[none] == 0 for found in of_it.values()) and compare.called(sides, "ward") == "ward"
+    assert figures(compare.waited(sides))["ward", "short of it"][none] == 0 and "ward" not in compare.alike(sides)
+    facilities = [run.load(case)["facility"] for case in cases]
+    found, same = store.catalogue().beside(facilities)
+    assert [figure for figure, _ in found] == [f"ward, {words.figure(field, routes=['ward'])}" for field in (
+        "ward beds", "surge places", "turnaround_min", "step_down_after_min")] and same == 20
+    assert all(values[none] == "no ward" and "no ward" not in values[:none] + values[none + 1:] for _, values in found)
+    by = {ONE: "by the standard route"}
+    assert compare.routed([*cases], facilities) == ("The laydowns do not all go by one route: " + words.listed(
+        f"{case} {by.get(case, 'by the route ward')}" for case in cases) + ".")
+
+
+def test_a_lane_is_drawn_of_a_ward_in_the_designs_that_have_one_and_its_surge_under_it_there():
+    sides, fig = figure(ONE, ONE_BED, SURGE, casualties=ONE_BED)
+    lanes = [label for label in fig.layout.yaxis.ticktext if label.startswith("ward") or label == "surge"]
+    assert lanes == ["ward", "ward<br>1 bed, 1 surge", "surge"]
+    strip, = (trace for trace in fig.data if trace.name == "surge")
+    assert (strip.base, strip.x) == ((300,), (135,))
+    assert heads(fig) == " ".join(f"{s.name}: {s.stop}" for s in sides)
+
+
+def test_designs_without_staff_or_by_a_route_of_their_own_are_compared_by_what_they_have():
+    """A theatre alone, with one table and with two, by a route that their files write out."""
+    people, one = run.load(ONE_BED)["casualty"], holding("theatre") | {"route": SENT_ON}
+    two = design.put(one, ("module", 0, "places"), 2)
+    sides = compare.beside([named(name, run.world(name, facility, "x", people)) for name, facility in (
+        ("one", one), ("two", two))])
+    assert compare.staffed(sides) == [] and compare.resources(sides, staff=False) == ["table", "team", "vehicle"]
+    assert compare.routed(["one", "two"], [one, two]) == "" and compare.numerals(sides)[1] == (
+        "90 / 0", "casualty-minutes waited short of table")
+    assert compare.routed(["one", "a ward"], [one, run.load(SURGE)["facility"]]) == (
+        "The laydowns do not all go by one route: one by a route of its own and a ward by the route ward.")
+
+
+# ---- what is left out, and the words
 
 
 def test_what_did_the_same_minute_by_minute_has_no_lane_and_nothing_else_is_left_out():
@@ -314,6 +387,22 @@ def test_two_designs_that_swap_the_names_of_two_things_have_them_told_apart_by_w
     assert ("south or north (platform), vehicles", ["1", "2"]) in apart
 
 
+def test_a_ward_is_told_apart_from_the_bay_that_a_design_without_one_calls_by_its_name():
+    """Though no design has both, as in one that has."""
+    bare = design.put(holding("theatre", "critical_care"), ("module", 1, "name"), "ward")
+    ward = holding("theatre", "critical_care", "ward") | {"route": "ward"}
+    both, people = design.put(ward, ("module", 1, "name"), "ward"), run.load(ONE_BED)["casualty"]
+    for one, other, bay in ((bare, ward, "ward or itu bay"), (ward, bare, "itu bay or ward"), (both, both, "ward")):
+        sides = compare.beside([named(name, run.world(name, facility, "x", people)) for name, facility in (
+            ("one", one), ("other", other))])
+        assert [compare.called(sides, r) for r in ("bay", "ward", "vent")] == [f"{bay} (bay)", "ward (ward)", "ventilator"]
+        found, _ = store.catalogue().beside([one, design.put(other, ("module", 1, "places"), 3)])
+        assert (f"{bay} (critical care place), bays", ["1", "3"]) in found
+        assert one is both or "ward (ward), beds" in dict(found)
+    told_apart = {"bay": ["x (bay)", "y"], "vehicle": ["x (vehicle)", "z"], "ward": ["x"]}  # the first design says so itself
+    assert [*words.together(told_apart, {}).values()] == ["x or y (bay)", "x or z (vehicle)", "x (ward)"]
+
+
 def test_what_each_of_two_things_is_is_said_once_where_one_design_calls_them_alike():
     """The bay is called Pod in both designs, and in the second the platform too."""
     people = run.load(ONE)["casualty"]
@@ -352,8 +441,8 @@ def test_no_difference_goes_by_the_name_of_a_design(names):
 # ---- the figure
 
 
-def figure(*cases: str):
-    sides = beside(*cases)
+def figure(*cases: str, casualties: str = ONE):
+    sides = compare.beside([side(case, casualties) for case in cases])
     things = [r for r in compare.resources(sides, staff=False) if r not in compare.alike(sides)]
     return sides, charts.beside([(s.name, s.stop, s.reading, s.names) for s in sides], things, "x")
 

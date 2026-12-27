@@ -57,8 +57,9 @@ def drawn(title: str, teller: chain.Teller) -> None:
         ui.lanes(charts.lanes(reading, names, title, shown, view), key, alt, partial(pick, key))
 
     chart(whole, clicked, charts.described(reading, names))
-    ui.note(f"{words.FLOW} {words.lanes(whole.step, bool(reading.waits))} {words.SPARE}")
-    meanings()
+    ui.note(f"{words.FLOW} {words.lanes(whole.step, bool(reading.waits))} {words.SPARE}"
+            + (f" {words.STRIP}" if reading.surge_places else ""))
+    meanings(bool(reading.beds))
     if not found:
         ui.body("Nothing was held up in this run, so there is no chain to show.")
         return
@@ -89,7 +90,8 @@ def tabled(teller: chain.Teller) -> None:
     ui.shares({name: {s: row.states[s] for s in account.STATES if s != "free"} | {
         "wanted": row.wanted, "free": row.states["free"] - row.wanted} for name, row in things.items()})
     ui.ledger({name: {"have": row.have, **row.states, "all states": sum(row.states.values()),
-                  "= have × run": f"= {number(row.have)} × {number(reading.end)}", words.WANTED: row.wanted}
+                  "= have × run": f"= {number(row.have)} × {number(reading.end)}", words.WANTED: row.wanted,
+                  **({words.SURGE: row.surge} if reading.beds else {})}
            for name, row in things.items()}, "Unit-minutes of each place and thing in each state")
     labelled(facts.growing(reading))
     less, means = (" − short", " Short is what was drawn of staff beyond those present.") if reading.measured else ("", "")
@@ -97,6 +99,8 @@ def tabled(teller: chain.Teller) -> None:
                f"{number(reading.end)} minutes, " + ("which the run is read for." if reading.cut else
                                                      "the length of the run.") + means)
     ui.body(f"Free but wanted is part of free: {plain(facts.idle(reading, names))}")
+    if reading.beds:
+        ui.body(f"Surge is part of working and blocked: {plain(facts.surged(reading, names))}")
     waited = sum(w.end - w.start for w in reading.waits)
     ui.section("What waiting casualties were short of")
     measured = f"casualty-minutes, of {number(waited)} waited"
@@ -113,6 +117,9 @@ def staffed(teller: chain.Teller, title: str) -> None:
     limits, measured = facts.kinds(reading, names)
     staff = {r: row for r, row in reading.rows.items() if names.staff(r)}
     ui.section("Staff drawn")
+    if not staff:
+        ui.body(words.UNSTAFFED)
+        return
     ui.lanes(charts.staff(reading, names, title), "staff", bar=False)
     ui.ledger({names.of(r): {
         "present": row.have / names.scale[r],
@@ -150,7 +157,7 @@ def page() -> None:
     if reading.status != "locked":
         told(teller)
     ui.section("The run, minute by minute")
-    key_to_states(reading.stood)
+    key_to_states(reading.stood, bool(reading.beds))
     drawn(title, teller)
     tabled(teller)
     with st.expander("The four facts in full"):

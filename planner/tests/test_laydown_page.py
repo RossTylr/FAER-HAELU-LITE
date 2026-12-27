@@ -13,8 +13,10 @@ from streamlit.testing.v1 import AppTest
 
 from planner import run, store, words
 from planner.catalogue import BIGGEST
+from planner.design import at as at_path
 from planner.design import copied, edited
-from planner.tests.support import EACH_TABLE, app, go, played, quiet, staff_limit, staff_measured, text
+from planner.tests.support import (EACH_TABLE, KINDS, SENT_ON, SURGE, app, go, holding, played, quiet, staff_limit,
+                                   staff_measured, step, text)
 from planner.tests.test_facts import NEVER
 from planner.words import plain
 
@@ -466,34 +468,28 @@ def test_a_setting_that_is_a_list_a_table_a_number_or_a_text_is_refused_as_the_f
             *said.splitlines()}
 
 
-SENT_ON = {  # from surgery straight to a platform: a route that a theatre alone can be played by
-    "step": [{"name": "entry", "start": ["casualty", "entry"], "ask": "operate"},
-             {"name": "operate", "hold": [["table", "working", 1], ["team", "working", 1]],
-              "timer": [{"after": ["casualty", "surgery"], "then": "done"}]},
-             {"name": "done", "ask": "package", "hold": [["table", "blocked", 1], ["team", "free", 0]]},
-             {"name": "package", "hold": [["table", "free", 0], ["vehicle", "working", 1]],
-              "timer": [{"after": ["casualty", "pack"], "then": "exit"}]},
-             {"name": "exit", "leave": True, "timer": [{"after": ["facility", "trip"], "then": "returned"}]},
-             {"name": "returned", "hold": [["vehicle", "free", 0]]}],
-    "level": [{"when": {}, "draw": {}}],
-    "bill": [{"request": "operate", "units": {"table": 1, "team": 1}}, {"request": "package", "units": {"vehicle": 1}}],
-    "leave": [{"when": {}, "owed": {"class": "stretcher"}}]}
-
-
-@pytest.mark.parametrize("has, route, lacks", [
-    (slice(1), {"route": SENT_ON}, "critical care place"), (slice(1), {}, "critical care place"),
-    (slice(1, 2), {}, "theatre"), (slice(0), {}, "theatre and no critical care place")])
-def test_a_laydown_without_one_of_each_kind_of_place_is_not_played_and_every_page_says_so_in_words(has, route, lacks):
-    """Whether or not the engine plays it, which it does one that carries a route it can be played by."""
-    raw = run.load("01_110")
-    facility = raw["facility"] | {"module": raw["facility"]["module"][has]} | route
-    people = [c for c in raw["casualty"] if not c["ventilated_after_surgery"]]
-    assert not route or run.play(run.world("x", facility, "y", people))["state"]["status"] == "drained"
-    for at in pages(facility, people):
+@pytest.mark.parametrize("has, lacks", [
+    (("theatre",), "critical care place"), (("critical_care",), "theatre"), ((), "theatre and no critical care place"),
+    (("theatre", "ward"), "critical care place")])
+def test_a_laydown_that_no_route_plays_is_not_played_and_every_page_says_so_by_the_kinds_of_place(has, lacks):
+    for at in pages(holding(*has), run.load(SURGE)["casualty"]):
         said = text(at).replace("\\", "")
-        assert "This app does not yet play a laydown without one of each of these (theatre and critical care place), " \
-               f"because no page can show a run of such a laydown. This one has no {lacks}." in said
-        assert "This app does not ask the engine to play it." in said
+        assert (f"No route plays this laydown: it has no {lacks}, which every route uses. These kinds of place are played "
+                "together, and no others: theatre and critical care place, by the standard route; theatre, critical care "
+                "place and ward, by the route ward.") in said
+        assert "This app does not ask the engine to play it." in said and "This laydown goes by" not in said
+
+
+def test_a_laydown_that_lacks_a_kind_of_place_is_played_by_the_route_its_file_writes_out_which_the_app_keeps():
+    """A theatre alone. Every page reads its run, and the one that sets a laydown offers it no other kind of place."""
+    for n, at in enumerate(pages(holding("theatre") | {"route": SENT_ON}, run.load(SURGE)["casualty"])):
+        said = text(at).replace("\\", "")
+        assert "Run complete at minute" in said and not at.warning and not at.error, n
+        assert in_hand(at).laydowns["by hand"].facility["route"] == SENT_ON
+        if at.title[0].value == "Laydown":
+            assert ("This laydown goes by a route of its own, which its file writes out and the app keeps, so no kind of "
+                    "place is added to it or taken away here.") in said
+            assert not offers(at) and words.UNSTAFFED in said
 
 
 @pytest.mark.parametrize("kind", ["tent", "platform", "policy", "critical care place", "theatre "])
@@ -505,18 +501,240 @@ def test_a_laydown_with_a_kind_of_place_nobody_knows_is_told_of_that_and_not_of_
     row = {"platform": facility["platform"][0], "policy": facility["policy"]}.get(kind, {}) | {"kind": kind}
     for at in pages(facility | {"module": [facility["module"][0], row]}, raw["casualty"]):
         said = text(at).replace("\\", "")
-        assert f'a kind of place the engine does not play: "{kind}". It plays any of these: "theatre" (theatre) and ' \
-               '"critical_care" (critical care place).' in said and "This one has no" not in said
+        assert f'a kind of place the engine does not play: "{kind}". It plays any of these: "theatre" (theatre), ' \
+               '"critical_care" (critical care place) and "ward" (ward).' in said and "it has no" not in said
+
+
+# ---- a ward, and the kinds of place a laydown may have or be without
+
+
+WARD = {"beds": 1, "surge_places": 1, "turnaround_min": 30, "step_down_after_min": 240}  # as hand case 13 writes its own
+CARE = "module.1.stands_in_for"
+
+
+def offers(at: AppTest) -> dict[str, bool]:
+    """The buttons that give a laydown a kind of place or take one away, and whether each can be pressed."""
+    return {b.label: not b.disabled for b in at.button if b.label.startswith(("Add a ", "Take the "))}
+
+
+def press(at: AppTest, act: str) -> AppTest:
+    return quiet(at.button(key=f"laydown/{act}").click().run())
+
+
+def routed(at: AppTest) -> str:
+    """The one line that says which route plays the laydown, and why."""
+    line, = [one for one in text(at).replace("\\", "").splitlines() if one.startswith("This laydown goes by ")]
+    return line
+
+
+def with_a_ward(at: AppTest) -> AppTest:
+    """The page once a ward has been added and its four figures written."""
+    press(at, "Add a ward")
+    for field, value in WARD.items():
+        put(at, f"module.2.{field}", value)
+    return at
+
+
+def test_a_ward_that_is_added_has_no_figure_in_it_until_the_planner_writes_each_and_is_played_once_all_are(designs):
+    """Until then the engine refuses it by the first that is blank, which is said under its row, and it cannot be saved."""
+    at = press(begun(), "Add a ward")
+    assert headed(at)["Ward", "Places"] == [plain(label) for label in (
+        "Name", "Beds", "Surge places", "Turnaround (minutes)", "Fit to step down (minutes in critical care)")]
+    needs = {f"ward, {name}: the model needs a whole number, {least} or more. You wrote nothing.": field for field, name, least in (
+        ("beds", "beds", 1), ("surge_places", "surge places", 0), ("turnaround_min", "turnaround (minutes)", 1),
+        ("step_down_after_min", "fit to step down (minutes in critical care)", 1))}
+    for blank in (4, 3, 2, 1):
+        assert [shown(at)[f"module.2.{field}"] for field in WARD].count(None) == blank
+        press(at, "save it")
+        declined, head, under = (one.value.replace("\\", "") for one in at.warning)
+        assert declined.startswith("mine was not saved. ward, ") and not designs.exists() and head.endswith(under)
+        path = f"module.2.{needs[under]}"
+        assert under_row(at, path) == at.warning[2].value
+        put(at, path, WARD[needs[under]])
+    assert not at.warning and "The engine plays mine against the casualties in hand, 01_110." in at.info[0].value.replace("\\", "")
+    mine, bare = in_hand(at).laydowns["mine"].facility, run.load("01_110")["facility"]
+    assert mine == bare | {"name": "mine", "route": "ward", "module": [
+        *bare["module"], {"kind": "ward", "name": "ward"} | WARD]}
+    assert [*go(at, "read").table[0].value.index][:4] == ["table", "surgical team", "itu bay", "ward"]
+
+
+def test_the_route_that_plays_a_laydown_is_said_in_one_line_and_changes_with_the_kinds_of_place_in_it(designs):
+    """Which levels of care the bay gives changes nothing where the laydown has a ward, so the box for it goes; what the
+    engine then plays is said here as on Read. Without the ward again it is, figure for figure, what it was."""
+    at = begun()
+    assert offers(at) == {"Add a ward": True} and CARE in shown(at) and routed(at) == (
+        "This laydown goes by the standard route, which the app chose because it has a theatre and a critical care place.")
+    with_a_ward(at)
+    assert offers(at) == {"Take the ward away": True} and CARE not in shown(at) and routed(at) == (
+        "This laydown goes by the route ward, which the app chose because it has a theatre, a critical care place and a ward.")
+    assert "- ward: was none, now one\n- ward, beds: was nothing, now 1\n- ward, surge places: was nothing, now 1" in text(
+        at).replace("\\", "")
+    for page in ("read", "laydown"):
+        assert all(rule in text(go(at, page)).replace("\\", "") for rule in words.BY_ROUTE["ward"]["rules"]), page
+    press(at, "save it")
+    fresh = quiet(app("laydown").selectbox(key="laydown/file").set_value("mine.toml").run())
+    press(fresh, "open it")
+    assert in_hand(fresh).laydowns["mine"] == in_hand(at).laydowns["mine"] and routed(fresh) == routed(at)
+    press(at, "Take the ward away")
+    assert in_hand(at).laydowns["mine"].facility == run.load("01_110")["facility"] | {"name": "mine"}
+    assert "nothing but its name" in text(at) and CARE in shown(at) and routed(at).startswith(
+        "This laydown goes by the standard route, ") and not at.warning
+
+
+def since(at: AppTest) -> list[str]:
+    """What the page says has changed since the laydown was copied."""
+    return [line for line in text(at).replace("\\", "").splitlines() if ": was " in line or "nothing but its name" in line]
+
+
+def kept(at: AppTest) -> AppTest:
+    """The laydown in hand saved, and opened again in another session."""
+    name = in_hand(press(at, "save it")).laydown
+    assert not at.warning and f"Saved: designs/{name}.toml holds it as it is now." in text(at).replace("\\", "")
+    return press(quiet(app("laydown").selectbox(key="laydown/file").set_value(f"{name}.toml").run()), "open it")
+
+
+@pytest.mark.parametrize("written, away, changes", [
+    ({}, False, ["beds: was nothing, now 1", "surge places: was nothing, now 1", "turnaround (minutes): was nothing, now 30",
+                 "fit to step down (minutes in critical care): was nothing, now 240"]),
+    ({"beds": 2, "surge_places": 1}, False, ["beds: was 2, now 1", "turnaround (minutes): was nothing, now 30",
+                                             "fit to step down (minutes in critical care): was nothing, now 240"]),
+    ({}, True, []), ({"beds": 2, "surge_places": 1}, True, ["beds: was 2, now nothing", "surge places: was 1, now nothing"])])
+def test_a_copy_of_a_laydown_that_was_not_whole_is_saved_once_it_is_and_goes_on_saying_what_each_figure_was(
+        written, away, changes):
+    """Its ward was blank, or half filled in, as it was copied; and is then filled in, or taken away again."""
+    at = press(begun(), "Add a ward")
+    for field, value in written.items():
+        put(at, f"module.2.{field}", value)
+    copy(at, "b")
+    for field, value in {} if away else WARD.items():
+        put(at, f"module.2.{field}", value)
+    if away:
+        press(at, "Take the ward away")
+    told = [*(["- ward: was one, now none"] if away else []), *(f"- ward, {line}" for line in changes)]
+    assert since(at) == told and since(kept(at)) == told == since(at)
+
+
+def test_a_copy_of_a_laydown_with_a_figure_that_no_file_holds_is_saved_and_the_figure_put_back_is_no_change():
+    at = put(copy(put(begun(), "module.0.turnaround_min", 1.5), "b"), "module.0.turnaround_min", 45)
+    fresh = kept(at)
+    assert since(at) == since(fresh) == ["- theatre, turnaround (minutes): was 1.5, now 45"]
+    assert since(put(fresh, "module.0.turnaround_min", 1.5)) == ["- nothing but its name: every figure is as it was in mine"]
+
+
+def test_a_hand_case_goes_by_the_route_its_places_are_played_by_and_no_kind_of_place_is_added_to_it_or_taken_away():
+    at = app("laydown")
+    assert offers(at) == {"Add a ward": False} and routed(at) == (
+        "This laydown goes by the standard route because it has a theatre and a critical care place.")
+    at = go(quiet(go(at, "read").selectbox(key="read/case").set_value(SURGE).run()), "laydown")
+    assert offers(at) == {"Take the ward away": False} and routed(at) == (
+        "This laydown goes by the route ward because it has a theatre, a critical care place and a ward.")
+    figures = [b for kind in ("number_input", "text_input", "selectbox") for b in getattr(at, kind) if b.key.count("/") == 2]
+    assert len(figures) == 27 and all(b.disabled for b in figures)
+    assert "Fit to move (minutes after admission from surgery, or after stepping down)" in [
+        b.label.replace("\\", "") for b in figures]
+    assert offers(copy(at, "mine")) == {"Take the ward away": True} and "which the app chose" in routed(at)
+
+
+@pytest.mark.parametrize("facility, plays, names", [
+    (holding(*KINDS), "The route ward", "the standard route"),
+    (run.load("01_110")["facility"] | {"route": "ward"}, "The standard route", "the route ward")], ids=["a ward", "no ward"])
+def test_a_hand_case_whose_file_goes_by_a_route_that_its_places_are_not_played_by_is_not_said_to_go_by_theirs(
+        facility, plays, names):
+    now = store.Hand()
+    now.put(store.Casualties("some", run.load(SURGE)["casualty"]))
+    now.put(store.Laydown("its own", facility, own=True))
+    said = text(app("laydown", **{store.HAND: now})).replace("\\", "")
+    assert f"{plays} plays the kinds of place this laydown holds, and its file goes by {names}." in said
+    assert "This laydown goes by" not in said
+
+
+def test_a_laydown_whose_file_holds_two_wards_is_drawn_whole_and_neither_is_offered_to_be_taken_away():
+    """Which only a file written by hand can. Every page says what is wrong with it, and stops at nothing."""
+    facility = holding(*KINDS)
+    two = facility | {"module": [*facility["module"], facility["module"][2] | {"name": "the other"}]}
+    for n, at in enumerate(pages(two, run.load(SURGE)["casualty"])):
+        assert "This laydown writes one kind of place twice: ward." in text(at).replace("\\", "")
+        if n == 0:
+            assert [s.value for s in at.subheader][:4] == ["Places", "Staff", "Platforms", "Policy"]
+            assert len(shown(at)) == 32 and [headed(at)[ward, "Places"][1] for ward in ("Ward", "the other · ward")] == [
+                "Beds"] * 2 and not offers(at)
+
+
+@pytest.mark.parametrize("away_first", [True, False])
+def test_a_figure_written_in_the_step_in_which_a_place_goes_is_written_where_its_own_place_then_stands(away_first):
+    """A browser can send both at once. A file may write the ward before the critical care place, which then moves up; and
+    a figure of the ward goes with it."""
+    theatre, critical, ward = holding(*KINDS)["module"]
+    now = store.Hand()
+    now.put(store.Casualties("some", run.load(SURGE)["casualty"]))
+    now.put(store.Laydown("mine", holding(*KINDS) | {"module": [theatre, ward, critical]}))
+    at = app("laydown", **{store.HAND: now})
+    written = [box(at, "module.2.places").set_value(3).key, box(at, "module.1.beds").set_value(7).key]
+    away = [at.button(key="laydown/Take the ward away").click().key]
+    step(at, *(away + written if away_first else written + away))
+    assert in_hand(at).laydowns["mine"].facility["module"] == [theatre, critical | {"places": 3}]
+    assert shown(at)[BAYS] == 3 and offers(at) == {"Add a ward": True} and not at.warning
+
+
+@pytest.mark.parametrize("there, route", [(("ward", "critical_care", "theatre"), {}), (("theatre",), {"route": SENT_ON})])
+def test_a_figure_typed_as_a_file_that_writes_its_places_otherwise_is_opened_finds_its_own_place_or_goes_with_it(
+        there, route, designs):
+    """The file holds the laydown in hand, by its name, with its places in another order or some of them gone. The figure
+    is typed for a bay, once the button is pressed and before the page is drawn again."""
+    rows = {row["kind"]: row for row in holding(*KINDS)["module"]}
+    store.save(store.Laydown("mine", holding(*KINDS) | {"module": [rows[kind] for kind in there]} | route))
+    now = store.Hand()
+    now.put(store.Casualties("some", run.load(SURGE)["casualty"]))
+    now.put(store.Laydown("mine", holding(*KINDS)))
+    at = quiet(app("laydown", **{store.HAND: now}).selectbox(key="laydown/file").set_value("mine.toml").run())
+    for tick in at.checkbox:
+        quiet(tick.check().run())
+    typed = box(at, BAYS).set_value(7).key
+    step(at, at.button(key="laydown/open it").click().key, typed)
+    held = in_hand(at).laydowns["mine"].facility["module"]
+    assert [row["kind"] for row in held] == [*there]
+    assert held == [rows[kind] | ({"places": 7} if kind == "critical_care" else {}) for kind in there]
+
+
+def test_a_critical_care_place_that_is_added_beside_a_ward_is_asked_which_care_it_gives_as_the_engine_asks_it():
+    """A theatre and a ward, as a file may hold them: no route plays the two alone. With a ward the answer changes nothing in
+    a run, but the engine does not play a laydown that leaves it blank."""
+    at = next(pages(holding("theatre", "ward"), run.load(SURGE)["casualty"]))
+    assert offers(at) == {"Add a critical care place": True}
+    press(at, "Add a critical care place")
+    given = next(row for row in holding(*KINDS)["module"] if row["kind"] == "critical_care")
+    blank = [path for path, value in shown(at).items() if path.startswith("module.2.") and value is None]
+    assert "module.2.stands_in_for" in blank and len(blank) == 10
+    for path in blank:
+        _, _, *field = path.split(".")
+        choice = path.endswith("stands_in_for")
+        put(at, path, box(at, path).options[0] if choice else at_path(given, field))
+    assert not at.warning and at.info and "module.2.stands_in_for" not in shown(at)
+    placed = in_hand(at).laydowns["by hand"].facility
+    assert placed["route"] == "ward" and placed["module"][2] == given | {
+        "name": "critical care place", "stands_in_for": []}
+
+
+# ---- a route of its own
 
 
 @pytest.mark.parametrize("route", [{}, {"route": SENT_ON}])
 def test_laydown_and_read_say_first_of_a_route_of_the_laydowns_own_that_the_lines_below_tell_the_standard_one(route):
     raw, first = run.load("01_110"), (
         "- a run of this laydown goes by the route its file carries; the settings below are told as the standard route uses "
-        "them, and its own may do otherwise in all but who goes first and how many casualties a platform takes")
+        "them, and its own may do otherwise in all but who goes first")
     for at in islice(pages(raw["facility"] | route, raw["casualty"]), 2):
         told, = (m.value.splitlines() for m in at.markdown if "surgery does not start until" in m.value)
         assert (told[0] == first) == bool(route) == ("route" in " ".join(told)) and len(told) > 3
+
+
+@pytest.mark.parametrize("route", ["nosuch", ""])
+def test_nothing_is_said_of_a_run_by_a_route_that_there_is_not_on_the_page_that_says_so(route):
+    raw = run.load("01_110")
+    for at in pages(raw["facility"] | {"route": route}, raw["casualty"]):
+        said = text(at).replace("\\", "")
+        assert f'The file says "{route}", and no route in data/routes/ has that name.' in said
+        assert "goes by the route" not in said
 
 
 @pytest.mark.parametrize("first", [True, False])
@@ -604,10 +822,11 @@ def test_a_page_opened_at_its_own_address_before_the_app_has_run_is_the_app_s_pa
 
 def test_the_page_gives_no_advice_no_verdict_and_no_outcome():
     at = put(begun(), BAYS, 0)
-    said = text(at).replace("neither chooses the facility nor improves it", "")
-    labels = [b.label for kind in ("number_input", "text_input", "selectbox", "button", "checkbox")
-              for b in getattr(at, kind)]
-    assert not NEVER.findall("\n".join([said, *labels]))
+    for ward in (False, True):
+        said = text(press(at, "Add a ward") if ward else at).replace("neither chooses the facility nor improves it", "")
+        labels = [b.label for kind in ("number_input", "text_input", "selectbox", "button", "checkbox")
+                  for b in getattr(at, kind)]
+        assert not NEVER.findall("\n".join([said, *labels])), ward
 
 
 def test_a_copy_of_a_hand_case_goes_on_saying_what_nobody_has_stated():

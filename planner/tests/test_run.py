@@ -12,7 +12,7 @@ import pytest
 import planner
 from planner import run, store
 from planner.catalogue import BIGGEST
-from planner.tests.support import DESIGNS, played, staff_limit
+from planner.tests.support import DESIGNS, ONE_BED, SENT_ON, SURGE, holding, played, staff_limit
 
 HOME = Path(planner.__file__).parent
 MODULES = {p.relative_to(HOME).as_posix(): p for p in HOME.rglob("*.py") if "tests" not in p.parts}
@@ -94,10 +94,29 @@ def test_every_case_file_is_listed_and_every_one_that_is_not_played_says_why_in_
     assert refused
 
 
-def test_what_the_facility_has_is_what_its_file_says():
+def test_what_the_facility_has_is_what_its_file_says_and_nothing_of_a_kind_of_place_that_it_lacks():
     raw = run.load("s0_110_two_bays")
     assert run.capacities(raw) == {"table": 1, "team": 1, "bay": 2, "vent": 1, "nurse": 120, "doctor": 60, "vehicle": 2}
-    assert [*run.capacities(raw)] == [row["name"] for row in run.pools()]
+    listed = [row["name"] for row in run.pools()]
+    assert [*run.capacities(raw)] == [name for name in listed if name != "ward"] and run.beds(raw) == {}
+    for case, places in ((ONE_BED, 1), (SURGE, 2)):  # one bed in each, and a surge place in the second
+        raw = run.load(case)
+        assert [*run.capacities(raw)] == listed and run.capacities(raw)["ward"] == places and run.beds(raw) == {"ward": 1}
+
+
+def test_a_theatre_alone_has_what_a_theatre_gives_and_the_platform():
+    raw = run.load(SURGE) | {"facility": holding("theatre") | {"route": SENT_ON}}
+    assert run.capacities(raw) == {"table": 1, "team": 1, "vehicle": 2} and run.beds(raw) == {}
+
+
+def test_the_routes_are_the_standard_one_and_each_file_that_the_engine_keeps_beside_it():
+    """A facility that names one of them is played by it, and one that names none by the standard one."""
+    kept = HOME.parent / "data" / "routes"
+    assert [*run.routes()] == ["", *sorted(p.stem for p in kept.glob("*.toml"))] and "ward" in run.routes()
+    raw = run.load(SURGE)
+    for name, route in run.routes().items():
+        bare = {k: v for k, v in raw["facility"].items() if k != "route"} | ({"route": name} if name else {})
+        assert run.key(raw | {"facility": bare}) == run.key(raw | {"facility": bare | {"route": route}}), name
 
 
 def test_a_run_is_kept_under_a_key_that_moves_with_the_plan_and_under_the_engine_s_own_source():

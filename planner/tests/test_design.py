@@ -6,8 +6,8 @@ import pytest
 
 from planner import run
 from planner.catalogue import Catalogue
-from planner.design import Laydown, at, copied, differs, edited, misnamed
-from planner.tests.support import PLAYED
+from planner.design import Laydown, added, at, copied, differs, edited, misnamed, moved, without
+from planner.tests.support import PLAYED, SURGE
 
 
 def facility(case: str = "01_110") -> dict:
@@ -17,7 +17,7 @@ def facility(case: str = "01_110") -> dict:
 def test_an_edit_gives_a_new_laydown_and_leaves_the_one_it_was_made_from_as_it_was():
     source = Laydown("01_110", facility(), own=True)
     design = copied(source, "mine")
-    for box in Catalogue(run.forms(), run.pools()).boxes("critical_care", ("module", 1)):
+    for box in Catalogue(run.forms(), run.pools(), run.routes()).boxes("critical_care", ("module", 1)):
         value = {"number": 9, "text": "pod"}.get(box.kind, [])
         changed = edited(design, box.path, value)
         assert at(changed.facility, box.path) == value != at(design.facility, box.path)
@@ -34,6 +34,27 @@ def test_a_copy_goes_by_its_own_name_keeps_what_it_was_copied_from_and_is_the_pl
     assert design.copied[1]["module"][0]["places"] == 1
     assert design.assumed == source.assumed
     assert edited(design, ("policy", "admission"), "coverage").assumed == (("policy", "queue"),)  # now it is stated
+
+
+def test_a_place_is_added_after_the_others_and_taken_away_by_its_kind_and_the_one_it_was_made_from_stays_as_it_was():
+    """What nobody has stated is known by where it stands: that of a place that has moved up is followed, and that of the
+    place that has gone goes with it."""
+    unstated = ("module", 1, "places"), ("module", 2, "beds"), ("policy", "queue")
+    three = Laydown("x", facility(SURGE), assumed=unstated)
+    two = without(three, "critical_care")
+    again = added(two, three.facility["module"][1])
+    held = [[row["kind"] for row in one.facility["module"]] for one in (three, two, again)]
+    assert held == [["theatre", "critical_care", "ward"], ["theatre", "ward"], ["theatre", "ward", "critical_care"]]
+    assert (three.assumed, two.assumed, again.assumed) == (unstated, (("module", 1, "beds"), ("policy", "queue")), two.assumed)
+    assert three.facility == facility(SURGE) and differs(three.facility, again.facility) == []
+
+
+@pytest.mark.parametrize("path, there", [
+    (("module", 1, "n"), ("module", 0, "n")), (("module", 1), ("module", 0)), (("module", 0, "n"), None),
+    (("policy", "queue"), ("policy", "queue")), (("module",), ("module",))])
+def test_where_a_figure_stands_in_another_facility_is_found_by_the_kind_of_its_place(path, there):
+    before, after = {"module": [{"kind": "x", "n": 1}, {"kind": "y", "n": 2}]}, {"module": [{"kind": "y", "n": 3}]}
+    assert moved(path, before, after) == there
 
 
 @pytest.mark.parametrize("case", PLAYED)

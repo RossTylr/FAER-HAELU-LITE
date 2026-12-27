@@ -87,8 +87,9 @@ def ledger(rows: dict[str, dict], alt: str) -> None:
     It is as wide as its figures, and in a window with less room than that it scrolls sideways under its names."""
     frame = pd.DataFrame.from_dict({plain(name): row for name, row in rows.items()}, orient="index")
     figures = list(frame.select_dtypes("number"))
+    # the page inside its margins, as a number of pixels: given none, the names do not stay as it scrolls
     st.table(frame.style.format(number, subset=figures).map(lambda n: "" if n else f"color: {tokens.FAINT}", subset=figures),
-             border="horizontal", width=1000, alt=alt)  # a number of pixels, or the names do not stay as it scrolls
+             border="horizontal", width=tokens.WIDTH - 2 * tokens.PAGE, alt=alt)
 
 
 def shares(rows: dict[str, dict[str, int]]) -> None:

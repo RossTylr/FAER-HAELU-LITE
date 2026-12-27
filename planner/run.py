@@ -1,8 +1,8 @@
 """The engine, called in this process. The one module of the app that imports it, so a reshaped engine breaks one file.
 
 Nothing is added to the engine and nothing is written to disk. The engine's own input goes in and the record it writes
-comes out. If the engine will not play an input, its own words come out in Refused. The tables it checks a facility by
-are read through it too, so the forms are made from what the engine reads.
+comes out. If the engine will not play an input, its own words come out in Refused. The tables it checks a facility by,
+and the routes it plays one by, are read through it too, so the forms are made from what the engine reads.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import tomllib
 
 from engine import case, contract
 
-from planner.design import differs
+from planner.design import at, differs
 
 ROOT = Path(__file__).resolve().parent.parent
 CASES = ROOT / "cases"
@@ -74,9 +74,19 @@ def refusal(raw: dict) -> str:
 
 
 def capacities(raw: dict) -> dict[str, int]:
-    """The units of each resource the facility has, as the engine counts them, in the order data/pools.toml lists."""
+    """The units of each resource the facility has, as the engine counts them, in the order data/pools.toml lists. A
+    resource of a kind of place that it lacks is not there."""
     units = dict(asked(contract.resolve, raw).capacities)
-    return {row["name"]: units[row["name"]] for row in pools()}
+    return {row["name"]: units[row["name"]] for row in pools() if row["name"] in units}
+
+
+def beds(raw: dict) -> dict[str, int]:
+    """Of each resource that data/pools.toml counts by more than one field of its place (plus), as a ward's beds and its
+    surge places: the units that the first of them gives, the beds. A casualty in it beyond those is in a surge place
+    (ruling R25)."""
+    held = {row["kind"]: row for row in raw["facility"]["module"]}
+    return {row["name"]: row["scale"] * at(held[row["module"]], tuple(row["field"]))
+            for row in pools() if row.get("plus") and row["module"] in held}
 
 
 def pools() -> list[dict]:
@@ -95,6 +105,13 @@ def forms() -> dict:
     """data/facility.toml: the kinds of place, the platform and the policy with the fields each carries, the figures made
     of staff points, and the levels of care."""
     return contract.facility_rows()
+
+
+def routes() -> dict[str, dict]:
+    """The routes a facility file can go by without writing one out: the standard one, data/route.toml, which it goes by
+    if it names none, under ""; and each in data/routes/, under the name it is named by."""
+    return {"": contract.read(contract.ROUTE)} | {
+        path.stem: contract.read(path) for path in sorted(contract.ROUTES.glob("*.toml"))}
 
 
 def play(raw: dict) -> dict:

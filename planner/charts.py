@@ -23,7 +23,7 @@ from planner.chain import Stretch, held_up, those
 from planner.facts import growing, lined
 from planner.stream import PRIORITIES
 from planner.ui import tokens
-from planner.words import WANTED, Names, count, number, request, still
+from planner.words import SURGE, WANTED, Names, count, number, request, still
 
 INK, MUTED, RULE, PAPER = tokens.INK, tokens.MUTED, tokens.RULE, tokens.PANEL
 FONT = dict(family=tokens.SANS, size=tokens.CAPTION, color=INK)
@@ -51,7 +51,8 @@ class Look:
 
 
 PATTERNS = {"working": ("",), "blocked": ("/", 8, 0.45), "reserved": ("-", 8, 0.13), "turnaround": ("|", 6, 0.25),
-            "off": ("x", 8, 0.2), "free": ("",), "wanted": (".", 6, 0.25)}  # each with its size and weight, if not the usual
+            "off": ("x", 8, 0.2), "free": ("",), "wanted": (".", 6, 0.25),
+            "surge": ("+", 8, 0.2)}  # each with its size and weight, if not the usual
 LOOKS = {state: Look(*tokens.STATES[state], *how) for state, how in PATTERNS.items()}
 # Who waits stands over the lanes, on the ground of free: a wait as an outline, and how many waited as a plain solid.
 OVER = {"waiting": dict(line=dict(color=INK, width=1.3)), "queue": dict(color=tokens.QUEUE, pattern=dict(shape=""))}
@@ -124,7 +125,8 @@ def lanes_of(reading: Reading, names: Names) -> list[str]:
 def step(reading: Reading, things: list[str], start: int, end: int) -> int:
     """How long the intervals are that these minutes are cut into, a round length: 0 if no row of the lanes has too many
     blocks in them to be drawn one by one."""
-    rows = Counter((r, b.row) for r in things for b in blocks(reading, r) if b.start < end and b.end > start)
+    rows = Counter((r, b.row) for r in things if r in reading.have
+                   for b in blocks(reading, r) if b.start < end and b.end > start)
     return cut(end - start) if max(rows.values(), default=0) > BLOCKS else 0
 
 
@@ -181,7 +183,8 @@ def upright(fig: go.Figure, minute: int | None, top: float, foot: float, name: s
 
 def margin(of: list[tuple[Reading, Names]]) -> int:
     """The pixels kept at the side of a figure for the names of all that these runs' facilities have."""
-    return 14 + 7 * max(len(row) for reading, names in of for r, n in reading.have.items() for row in side(names, r, n))
+    return 14 + 7 * max(len(row) for reading, names in of for r, n in reading.have.items()
+                        for row in side(names, r, n, reading.surge_places.get(r, 0)))
 
 
 def framed(fig: go.Figure, over: tuple[int, int], left: int, rows: float, places: dict[float, str], title: str,
@@ -206,17 +209,19 @@ def framed(fig: go.Figure, over: tuple[int, int], left: int, rows: float, places
                    zeroline=False, fixedrange=True, ticks="outside", ticklen=5, tickcolor=PAPER))
 
 
-def side(names: Names, r: str, have: int) -> list[str]:
+def side(names: Names, r: str, have: int, spare: int = 0) -> list[str]:
     """What stands at the side of a lane, line by line: its name, in lines short enough for there and three at the most,
-    and how many there are where that is not one."""
+    and how many there are where that is not one; of a place with surge places, how many beds and how many of those."""
     *lines, last = wrap(names.of(r), 15, max_lines=3, placeholder=" ...") or [names.of(r)]
     if names.staff(r):
         return [*lines, last, f"{names.amount(r, have)} present"]
+    if spare:
+        return [*lines, last, f"{count(have - spare, 'bed')}, {number(spare)} {SURGE}"]
     return [*lines, f"{last} ({number(have)})" if have > 1 else last]
 
 
-def lane(names: Names, r: str, have: int) -> str:
-    return "<br>".join(escape(line) for line in side(names, r, have))
+def lane(names: Names, r: str, have: int, spare: int = 0) -> str:
+    return "<br>".join(escape(line) for line in side(names, r, have, spare))
 
 
 def bars(state: str, rows: list[tuple], shared: bool = False) -> go.Bar:
@@ -284,6 +289,7 @@ class Rows:
             headed(fig, self.end - 0.45, "Places and things")
         for r in things:
             (self.divided if view.step else self.blocked)(r)
+            self.surged(r)
         # beside a casualty whose wait has no length to draw stands since when it waits: on whichever side of the run's
         # last minute has more of the axis, in lines short enough for it on a phone's window
         for w in reading.waits:
@@ -329,7 +335,9 @@ class Rows:
 
     def lane(self, r: str, high: float) -> None:
         """A lane so high goes to a resource, from the next row down, with its name at the side."""
-        self.lanes[r], self.places[self.end + high / 2] = (self.end, high), lane(self.names, r, self.reading.have[r])
+        self.lanes[r] = self.end, high
+        self.places[self.end + high / 2] = lane(self.names, r, self.reading.have[r],
+                                                self.reading.surge_places.get(r, 0))
 
     def blocked(self, r: str) -> None:
         """A lane to a place or thing, a row to each unit, a block to each stretch in one state. One that goes on past
@@ -364,6 +372,32 @@ class Rows:
                         f"{escape(self.names.of(r))}, {how}: {number(units)} of {number(have)} unit-minutes<br>"
                         f"{span(one.start, one.end)}", "", high))
                     foot -= high
+
+    def surged(self, r: str) -> None:
+        """Under the lane of a place that has surge places, when it had more casualties in it than beds (ruling R25):
+        each stretch of that or, of a run drawn by shares, how much of its surge places' unit-minutes it took up in each
+        interval. The record says how many are held and never which, so no row of the lane itself is called surge."""
+        reading, view, name, high = self.reading, self.view, escape(self.names.of(r)), 0.8
+        if r not in reading.surge_places:
+            return
+        beds, spare = reading.beds[r], reading.surge_places[r]
+        floor = self.end + high - 0.25
+        self.places[floor - high / 2] = SURGE
+        self.end = floor + 0.35
+        for one in self.shares:
+            if n := one.rows[r].surge:
+                whole = spare * (one.end - one.start)
+                self.drawn["surge"].append((
+                    floor - high * n / whole / 2, one.start, one.end, ["surge", r, "", one.start, one.end],
+                    f"{name}, {SURGE}: {number(n)} of the {number(whole)} unit-minutes of its surge places<br>"
+                    f"{span(one.start, one.end)}", "", high * n / whole))
+        found = runs((i.start, i.end, {r: i.surge(r, beds)}) for i in reading.intervals if not view.step)
+        for _, n, start, end, _ in found:
+            if n and start < view.end and end > view.start:
+                self.drawn["surge"].append((
+                    floor - high / 2, max(start, view.start), min(end, view.end), ["surge", r, "", start, end],
+                    f"{name}, {SURGE}: {count(n, 'casualty')} more in it than its {count(beds, 'bed')}<br>"
+                    f"{span(start, end)}", f"{number(n)} over", high))
 
 
 def filled(fig: go.Figure, laid: list[Rows]) -> None:
@@ -407,7 +441,7 @@ def beside(sides: list[tuple[str, str, Reading, Names]], things: list[str], titl
         for n, line in enumerate(head):
             headed(fig, at + 0.5 + 0.7 * n, escape(line), tokens.BODY, left - 8)
         top = at + 0.2 + 0.7 * len(head)
-        one = Rows(fig, reading, names, [r for r in things if reading.have[r]], view, end, top)
+        one = Rows(fig, reading, names, [r for r in things if reading.have.get(r)], view, end, top)
         upright(fig, reading.exceeded, top + 0.1, one.end - 0.2, "exceeded", "dash")
         upright(fig, reading.end, top + 0.1, one.end - 0.2, name, "dot")
         laid.append(one)
@@ -484,7 +518,7 @@ def marks(state: str) -> str:
     look, half, full = LOOKS[state], LOOKS[state].size / 2, LOOKS[state].size
     lines = {"/": f"M-{half} {half}L{half} -{half}M0 {full}L{full} 0M{half} {full + half}L{full + half} {half}",
              "|": f"M{half} 0V{full}", "-": f"M0 {half}H{full}", "x": f"M0 0L{full} {full}M{full} 0L0 {full}",
-             ".": f"M{half} {half}h.01"}
+             ".": f"M{half} {half}h.01", "+": f"M{half} 0V{full}M0 {half}H{full}"}
     return f'<rect width="{full}" height="{full}" fill="{look.fill}"/>' + (
         f'<path d="{lines[look.shape]}" stroke="{look.ink}" stroke-width="{2 if look.shape in "/." else 1.2}" '
         'stroke-linecap="round"/>' if look.shape else "")

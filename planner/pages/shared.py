@@ -40,16 +40,18 @@ def labelled(*said: str) -> None:
         ui.note(f"**{plain(line)}**")
 
 
-def key_to_states(stood: set[str], none: str = "none in this run") -> None:
-    """Every state, always, and those that nothing shown stood in said to be so."""
-    ui.key({s: "" if s in stood else f" ({none})" for s in [*account.STATES, "wanted"]})
+def key_to_states(stood: set[str], beds: bool, none: str = "none in this run") -> None:
+    """Every state, always, and those that nothing shown stood in said to be so; and surge, if a place shown has
+    beds."""
+    ui.key({s: "" if s in stood else f" ({none})" for s in [*account.STATES, "wanted", *["surge"] * beds]})
 
 
-def meanings() -> None:
+def meanings(beds: bool) -> None:
     """What each state means, to be opened by whoever wants it."""
     with st.expander("What each state means"):
         ui.key({s: f": {means}" for s, means in (
-            words.STATES | {"wanted": words.wanted(store.catalogue().staff[1])}).items()})
+            words.STATES | {"wanted": words.wanted(store.catalogue().staff[1])}
+            | ({"surge": words.OVER_BEDS} if beds else {})).items()})
 
 
 def called(one: Kept) -> str:
@@ -57,10 +59,12 @@ def called(one: Kept) -> str:
     return f"{one.name} ({one.facility['name']})" if one.own and isinstance(one, Laydown) else one.name
 
 
-def figure(where, label: str, value: float, key: str, **given: object) -> None:
-    """A box for a figure. It hands over whatever is written in it, a fraction or a figure below nought among it, and
-    goes on showing it. Streamlit takes no value that is too large for a float, and shows the largest there is."""
-    where.number_input(label, value=max(-1e308, min(1e308, float(value))), step=1.0, format="%g", key=key, **given)
+def figure(where, label: str, value: float | None, key: str, **given: object) -> None:
+    """A box for a figure, blank if there is none yet. It hands over whatever is written in it, a fraction or a figure
+    below nought among it, and goes on showing it. Streamlit takes no value that is too large for a float, and shows the
+    largest there is."""
+    shown = None if value is None else max(-1e308, min(1e308, float(value)))
+    where.number_input(label, value=shown, step=1.0, format="%g", key=key, **given)
 
 
 def in_hand(where, label: str, key: str, now: Callable[[], Kept]) -> None:

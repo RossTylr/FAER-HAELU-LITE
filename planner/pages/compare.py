@@ -57,7 +57,10 @@ def designs(sides: list[Side]) -> None:
     """What differs between the laydowns, figure by figure."""
     ui.section("What differs between the laydowns")
     names = [side.name for side in sides]
-    found, same = store.catalogue().beside([store.hand().laydowns[name].facility for name in names])
+    facilities = [store.hand().laydowns[name].facility for name in names]
+    if routes := compare.routed(names, facilities):
+        ui.body(plain(routes))
+    found, same = store.catalogue().beside(facilities)
     if not found:
         ui.body("No figure that can change a run differs between these laydowns.")
         return
@@ -76,6 +79,9 @@ def tabled(sides: list[Side], title: str, lines: list[Line], unit: str) -> None:
         return ", ".join(filter(None, [compare.called(sides, x.of) if x.of else "", x.what]))
 
     ui.section(title)
+    if not lines:  # which only the staff can be without
+        ui.body("No place in these laydowns has staff.")
+        return
     if differ:
         ui.ledger({label(x): dict(zip(heads, [*x.figures, *x.differences])) for x in differ}, title)
     else:
@@ -88,10 +94,15 @@ def tabled(sides: list[Side], title: str, lines: list[Line], unit: str) -> None:
             ui.note(plain(f"In {unit}. The same in every design, and left out: {left_out}."))
 
 
+def bedded(sides: list[Side]) -> bool:
+    """Whether any design has a place with beds, which can be in surge."""
+    return any(side.reading.beds for side in sides)
+
+
 def drawn(sides: list[Side], casualties: str) -> None:
     """The lanes of every design on one time axis."""
     ui.section("The runs, minute by minute")
-    key_to_states(set().union(*(side.reading.stood for side in sides)), "none in these runs")
+    key_to_states(set().union(*(side.reading.stood for side in sides)), bedded(sides), "none in these runs")
     left_out = compare.alike(sides)
     things = [r for r in compare.resources(sides, staff=False) if r not in left_out]  # one a design lacks has no lane
     ui.lanes(charts.beside([(side.name, side.stop, side.reading, side.names) for side in sides], things,
@@ -102,6 +113,7 @@ def drawn(sides: list[Side], casualties: str) -> None:
         "A lane is a pool, not a bed or a vehicle.")
     ui.note(f"{words.FLOW} {lane} The axis runs to the longest run's last "
                "minute. The dotted line is a design's own last minute, and nothing it did is drawn after that. "
+               + (f"{words.STRIP} " if any(r in things for side in sides for r in side.reading.surge_places) else "")
                + (plain("Not drawn, because apart from standing free each did the same in every design, minute by "
                         f"minute: {words.listed(compare.called(sides, r) for r in left_out)}.") if left_out else ""))
 
@@ -132,12 +144,13 @@ def page() -> None:
     designs(sides)
     drawn(sides, store.hand().casualties)
     ui.note(plain(compare.window(sides)))
-    meanings()
+    meanings(bedded(sides))
     tabled(sides, "Where the time went", compare.things(sides), "units for how many there are, and unit-minutes")
     ui.note("Each account sums to what the design has times the minutes its run is read for, so where one is read "
                "for longer, part of a difference in the minutes free comes of that. Free but wanted is part of free: "
                "of the unit-minutes free, those in which a waiting casualty asked for the unit and was short of "
-               f"something else, {words.TOGETHER}.")
+               f"something else, {words.TOGETHER}." + (
+                   f" {words.capital(words.SURGE)} is {words.OVER_BEDS}." if bedded(sides) else ""))
     lacking = compare.lacking(sides)
     tabled(sides, "What waiting casualties were short of", [*compare.waited(sides), *lacking],
            "casualty-minutes" + (", and casualties for those still waiting" if lacking else ""))

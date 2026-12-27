@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from planner.account import JUDGED, Reading, Row
 from planner.chain import Teller
-from planner.words import TOGETHER, WANTED, Names, capital, count, listed, number, settings, staffing
+from planner.words import TOGETHER, UNSTAFFED, WANTED, Names, capital, count, listed, number, settings, staffing
 
 
 # How long a resource stood so, from its row: the unit-minutes, and those of them for want of each other resource.
@@ -155,6 +155,16 @@ def idle(reading: Reading, names: Names) -> str:
     return f"{found}. {capital(TOGETHER)}." if found else "none in this run."
 
 
+def surged(reading: Reading, names: Names) -> str:
+    """Of each place that has beds, for how many unit-minutes it had more casualties in it than those (ruling R25)."""
+    told = []
+    for r, beds in reading.beds.items():
+        minutes, late = reading.rows[r].surge, reading.last[r].surge
+        long = names.minutes(r, minutes) if minutes else f"from {last_minute(reading)}" if late else "none"
+        told.append(f"{names.of(r)}, {long} beyond its {count(beds, 'bed')}")
+    return f"{'; '.join(told)}."
+
+
 def headline(reading: Reading, names: Names) -> tuple[str, str]:
     """The largest thing the run shows, in one sentence: what stood blocked, or free but wanted, for the most
     unit-minutes, and what was lacking; both if two tie. And whom a figure of free but wanted is counted for (R28)."""
@@ -176,6 +186,8 @@ def staffed(reading: Reading, names: Names) -> str:
     """The most staff drawn at once; whether any casualty waited for want of those who limit, those among it who began to
     wait in the run's last minute; and that nobody waits for those who are measured. Each kind goes by its own name."""
     staff, last = {r: row for r, row in reading.rows.items() if names.staff(r)}, reading.intervals[-1]
+    if not staff:
+        return UNSTAFFED
     drawn = [f"{names.of(r)} {names.amount(r, row.peak)} of {names.amount(r, row.have)} present" if row.have
              else f"{names.of(r)} none, there being none here" for r, row in staff.items()]
     waited = [f"{number(row.waited)} casualty-minutes short of {names.of(r)}" for r, row in staff.items() if row.waited]
@@ -223,9 +235,10 @@ def numerals(reading: Reading, names: Names) -> list[tuple[str, str]]:
 
 def assumptions(reading: Reading, names: Names, facility: dict, filled: dict[str, object], engine: str) -> list[str]:
     """What the run was played by: the facility's own route, if it carries one, and settings, those nobody stated, and
-    which engine and plan. The facility is the one in hand: another that writes the standard route out, or leaves it out,
-    has the same plan, and the run kept for that may be of either."""
-    _, unwaited = kinds(reading, names)
+    which engine and plan. The facility is the one in hand: another that writes the standard route out, or leaves it
+    out, has the same plan, and the run kept for that may be of either. Its settings speak of staff whether or not it
+    has any."""
+    _, unwaited = staffing(names.scale, reading.measured)
     given = listed(f"{name} = {value}" for name, value in filled.items())
     unstated = [f"the hand case this laydown is from does not state {given}: taken from data/assumptions.toml, working "
                 "assumptions and not the owner's rulings"] if filled else []

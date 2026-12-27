@@ -23,7 +23,8 @@ class Known(dict):
 
 
 RESOURCES = Known(team="surgical team", vent="ventilator")
-REQUESTS = Known(operate="surgery", admit="admission after surgery", package="packaging to leave")
+REQUESTS = Known(operate="surgery", admit="admission after surgery", step_down="step-down from critical care",
+                 package="packaging to leave")
 # each state a unit can be in, and what it means. Free but wanted is part of free, not a seventh state (ruling R23).
 STATES = {
     "working": "care or work in progress",
@@ -58,17 +59,23 @@ UNWAITED = {
 }
 ASKED = {"admission": "admission after surgery asks for"}
 # What is said ahead of the settings of a laydown that carries a route of its own: their words tell the standard one.
+# And of one that goes by a route of data/routes/ for which there are no words in BY_ROUTE.
 OWN_ROUTE = ("a run of this laydown goes by the route its file carries; the settings below are told as the standard route "
-             "uses them, and its own may do otherwise in all but who goes first and how many casualties a platform takes")
+             "uses them, and its own may do otherwise in all but who goes first")
+NAMED_ROUTE = ("a run of this laydown goes by the route {}, and this app has no words for what is its own: the "
+               "settings below are told as the standard route uses them, and it may do otherwise in all but who goes "
+               "first")
 # The kinds of place, and the level of care each kind gives. A level of care says which place a casualty needs after
 # surgery; its priority says who goes first and is another thing.
-KINDS = Known(theatre="theatre", critical_care="critical care place")
+KINDS = Known(theatre="theatre", critical_care="critical care place", ward="ward")
 LEVELS = Known(critical_care="critical care", ward="ward care")
 # The figures of a laydown, by the field that holds each, or for a count by what data/pools.toml says it counts. {scale}
 # is the points of one member of staff.
 FIGURES = {
     "teams": "surgical teams",
+    "ward beds": "beds",
     "turnaround_min": "turnaround (minutes)",
+    "step_down_after_min": "fit to step down (minutes in critical care)",
     "stands_in_for": "levels of care it gives",
     "patients_per.nurse_ventilated": "patients to each nurse, for a casualty who is ventilated",
     "patients_per.nurse_not_ventilated": "patients to each nurse, for a critical care casualty who is not ventilated",
@@ -84,6 +91,32 @@ FIGURES = {
     "nonvent_packaging_points": "nurse points while a casualty who is not ventilated is packaged, where its care does "
                                 "not draw more ({scale} to a nurse)",
 }
+# What is said of a laydown that goes by a route of data/routes/, where the words above, which tell the standard one,
+# are not true of it: the rules it plays that no setting says; its settings, and with them any figure of a place that a
+# run is told by; and what its figures are called. These are true of the standard route too, on which nobody steps down:
+# Compare calls a figure by one name in all the laydowns it sets side by side.
+BY_ROUTE = {"ward": {
+    "rules": ["a casualty who needs ward care and no critical care goes to the ward after surgery, and never to a "
+              "critical care place, however full the ward is",
+              "a critical care casualty who is not ventilated steps down to the ward once it is fit to, and leaves "
+              "from there; until a bed or a surge place is free it stays in the critical care place, which is blocked",
+              "a casualty who is ventilated never steps down, and leaves from the critical care place"],
+    "settings": {
+        "fit_to_move_min": "a casualty is fit to move {} minutes after it comes into the place it leaves from: the "
+                           "ward or, if it is ventilated, the critical care place",
+        "ward_nurse_points": "nurse points drawn for a casualty in the ward, whatever care it came for: {}",
+        "nonvent_packaging_points": "nurse points drawn while a casualty who is not ventilated is packaged: {}, or "
+                                    "what its care in the ward draws where that is more",
+        "step_down_after_min": "a critical care casualty who is not ventilated is fit to step down {} minutes after it "
+                               "is admitted from surgery"},
+    "figures": {
+        "fit_to_move_min": "fit to move (minutes after admission from surgery, or after stepping down)",
+        "patients_per.nurse_not_ventilated": "patients to each nurse, for a critical care casualty who is not "
+                                             "ventilated, until it steps down",
+        "ward_nurse_points": "nurse points for a casualty whose level of care is the ward, or who has stepped down to "
+                             "it ({scale} to a nurse)",
+        "nonvent_packaging_points": "nurse points while a casualty who is not ventilated is packaged, where its care "
+                                    "by then does not draw more ({scale} to a nurse)"}}}
 # The tables of figures within a part of a laydown, by the field that holds each; and what staff stand under, whatever
 # table of the file they are in.
 GROUPS = {"patients_per": "patients to each member of staff", "places": "places on each trip"}
@@ -98,6 +131,10 @@ CASUALTY = Known({
     "handover_min": "handover (minutes)",
 })
 WANTED = "free but wanted"
+SURGE = "surge"
+OVER_BEDS = "more casualties in a place than it has beds; part of working and blocked, and no state of its own"  # R25
+UNSTAFFED = "No place in this laydown has staff."  # one without the kinds of place that nurses and doctors come with
+MOOT = "changes nothing in its run"  # beside other laydowns, what one has for a figure that is told of the others alone
 TOGETHER = "counted for every waiting casualty together, each free unit once"  # said beside any figure of it (R28)
 
 # the one line under the masthead of every page
@@ -131,6 +168,8 @@ def capital(name: str) -> str:
 
 SPARE = ("Free but wanted is worked out from the record's own lines on what each waiting casualty was short of; it is part "
          "of free.")
+STRIP = ("The strip under a place with surge places marks when more casualties were in it than it has beds; the record "
+         "does not say which of them lay in which.")
 MOST = 12  # the names or the lines given in one place, "2 more" counted as one of them
 
 
@@ -164,11 +203,13 @@ def listed(things: Iterable[str]) -> str:
     return f"{', '.join(most)} and {last}" if most else last
 
 
-def figure(field: str, scale: int = 1, measured: Collection[str] = ()) -> str:
-    """What a figure of a laydown is called, by its field within its part, and by what staff are measured, if any; the
-    last part of the field as written if there is no word for it."""
-    known = (FIGURES | ASKED if measured else FIGURES).get(field)
-    return known.format(scale=scale) if known else field.rpartition(".")[2]
+def figure(field: str, scale: int = 1, measured: Collection[str] = (), routes: Iterable[str] = ()) -> str:
+    """What a figure of a laydown is called, by its field within its part, by what staff are measured, if any, and by
+    the routes of the laydowns it is said of; the last part of the field as written if there is no word for it."""
+    known = FIGURES | (ASKED if measured else {})
+    for route in routes:
+        known |= BY_ROUTE.get(route, {"figures": {}})["figures"]
+    return known[field].format(scale=scale) if field in known else field.rpartition(".")[2]
 
 
 def people(scale: int) -> bool:
@@ -233,7 +274,8 @@ class Names:
     """What this facility's resources are called, and how many of the engine's units make one of each."""
 
     resources: dict[str, str]
-    scale: dict[str, int]  # 1 for most; a nurse or a doctor is counted in points, so many to a person
+    # of each that any facility may have: 1 for most; a nurse or a doctor is counted in points, so many to a person
+    scale: dict[str, int]
 
     def of(self, resource: str) -> str:
         return self.resources.get(resource, resource)
@@ -261,11 +303,14 @@ class Names:
 
 
 def names(pools: list[dict], facility: dict) -> Names:
-    """The names of a facility's resources, from the rows of data/pools.toml and the facility file."""
+    """The names of a facility's resources, from the rows of data/pools.toml and the facility file. What a kind of place
+    that it lacks would give has no name here, and its scale all the same."""
     parts = {m["kind"]: m for m in facility["module"]} | {"platform": facility["platform"][0]}
+    held = [row for row in pools if row["module"] in parts]
     # a resource that is the place or the platform itself, and not something in it, goes by the planner's name for it
-    own = {row["name"]: parts[row["module"]].get("name") for row in pools if row["field"] in (["places"], ["count"])}
-    found = {row["name"]: own.get(row["name"]) or RESOURCES[row["name"]] for row in pools}
+    own = {row["name"]: parts[row["module"]].get("name") for row in held
+           if row["field"] in (["places"], ["beds"], ["count"])}
+    found = {row["name"]: own.get(row["name"]) or RESOURCES[row["name"]] for row in held}
     return Names(told_apart(found, RESOURCES), {row["name"]: row["scale"] for row in pools})
 
 
@@ -279,12 +324,19 @@ def told_apart(found: dict[str, str], known: dict[str, str], unlike: Iterable[st
 
 def together(names: dict[str, list[str]], known: dict[str, str]) -> dict[str, str]:
     """What each thing goes by where several designs name it: the one name, or, where they do not agree, every name it
-    has and then what it is, so that two things whose names are swapped are not taken for each other. A design that
-    calls two things alike has said already what each is; it is said here once, after all the names."""
-    unlike = {r for r, each in names.items() if len({*each}) > 1}
-    bare = {r: [name.removesuffix(f" ({known.get(r, r)})") if r in unlike else name for name in each]
-            for r, each in names.items()}
-    return told_apart({r: " or ".join(dict.fromkeys(each)) for r, each in bare.items()}, known, unlike)
+    has and then what it is, so that two things whose names are swapped are not taken for each other. So does one that
+    another thing shares a name with, though no design has both. A design that calls two things alike has said already
+    what each is; it is said here once, after all the names."""
+    bare = {r: [name.removesuffix(f" ({known.get(r, r)})") for name in each] for r, each in names.items()}
+    unlike = {r for r, each in names.items() if len({*each}) > 1 or any(
+        {*bare[r]} & {*others} for other, others in bare.items() if other != r)}
+    return told_apart({r: " or ".join(dict.fromkeys(bare[r] if r in unlike else each)) for r, each in names.items()},
+                      known, unlike)
+
+
+def route(name: str) -> str:
+    """What a route is called: the standard one, which a file goes by that names none, or one by its name."""
+    return f"the route {name}" if name else "the standard route"
 
 
 def request(line: str) -> str:
@@ -297,10 +349,11 @@ def still(cut: bool) -> str:
     return "still so at the last minute read" if cut else "still so at the end"
 
 
-def setting(name: str, value: object, unwaited: str = "") -> str:
+def setting(name: str, value: object, unwaited: str = "", by: dict[str, str] | None = None) -> str:
     """One setting of the facility's policy in words, by the staff nobody waits for, as staffing tells them, if there
-    are any; or as the facility file writes it if there are no words for it."""
-    known = (SETTINGS | UNWAITED if unwaited else SETTINGS).get(name, {})
+    are any, and by the words of its route, if it has some of its own; or as the facility file writes it if there are no
+    words for it."""
+    known = (SETTINGS | (UNWAITED if unwaited else {}) | (by or {})).get(name, {})
     if isinstance(known, str):
         return known.format(value)
     told = next((words for given, words in known.items() if type(given) is type(value) and given == value), "")
@@ -309,6 +362,12 @@ def setting(name: str, value: object, unwaited: str = "") -> str:
 
 def settings(facility: dict, unwaited: str, but: Collection[str] = ()) -> list[str]:
     """What a run of a facility is played by: every setting of its policy in words, but for those named; and ahead of
-    them, where it carries a route of its own, that a run goes by that."""
-    ahead = [OWN_ROUTE] if "route" in facility else []
-    return ahead + [setting(k, v, unwaited) for k, v in facility["policy"].items() if k not in but]
+    them, where it does not go by the standard route, the rules of the one it goes by, or, if there are no words for
+    those, that a run goes by another."""
+    given = facility.get("route", "")
+    named = isinstance(given, str)
+    ahead, by = [NAMED_ROUTE.format(given) if named else OWN_ROUTE] if "route" in facility else [], {}
+    if named and given in BY_ROUTE:
+        ahead, by = BY_ROUTE[given]["rules"], BY_ROUTE[given]["settings"]
+    figures = {k: v for row in facility["module"] for k, v in row.items() if k in by} | facility["policy"]
+    return ahead + [setting(k, v, unwaited, by) for k, v in figures.items() if k not in but]

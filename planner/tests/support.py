@@ -4,6 +4,7 @@ drives it."""
 from collections import Counter, defaultdict
 from copy import deepcopy
 from functools import cache
+from itertools import combinations
 import json
 
 from engine import contract
@@ -87,7 +88,10 @@ def overdrawn() -> tuple[dict, dict[str, int]]:
 
 
 PINNED = sorted(p.name.removesuffix(".pin.json") for p in run.CASES.glob("*.pin.json"))
-PLAYED = [case for case in run.cases() if plays(case)]
+PLAYED = [case for case in run.cases() if plays(case)]  # each of those, and the hand cases that no pin was made of
+ONE_BED, SURGE = "12_ward_one_bed", "13_ward_surge"  # the two that have a ward: one bed, and one bed and one surge place
+KINDS = ("theatre", "critical_care", "ward")  # the kinds of place there are, as data/facility.toml lists them
+WAYS = [way for n in range(4) for way in combinations(KINDS, n)]  # the eight ways to hold or lack each of them
 DESIGNS = store.DESIGNS  # where the app keeps a design; each test has another folder in its place
 # for pytest.mark.parametrize, data/pools.toml each way it may be of staff: what staff_limit is given, and in words the
 # staff a casualty can wait for and those nobody waits for
@@ -95,6 +99,18 @@ EACH_TABLE = dict(argnames="limits, can, cannot", argvalues=[
     ({}, "a nurse or a doctor", ""), (dict(nurse=False), "a doctor", "a nurse"),
     (dict(nurse=False, doctor=False), "", "a nurse or a doctor")], ids=["staff limit", "one kind limits", "measured"])
 LOCKED = ["l1_two_bays_one_nurse", "l2_c_at_539", "l3_c_at_540", "r_l01", "r_l02", "r_l03", "r_l04"]
+SENT_ON = {  # from surgery straight to a platform: a route that a theatre alone can be played by
+    "step": [{"name": "entry", "start": ["casualty", "entry"], "ask": "operate"},
+             {"name": "operate", "hold": [["table", "working", 1], ["team", "working", 1]],
+              "timer": [{"after": ["casualty", "surgery"], "then": "done"}]},
+             {"name": "done", "ask": "package", "hold": [["table", "blocked", 1], ["team", "free", 0]]},
+             {"name": "package", "hold": [["table", "free", 0], ["vehicle", "working", 1]],
+              "timer": [{"after": ["casualty", "pack"], "then": "exit"}]},
+             {"name": "exit", "leave": True, "timer": [{"after": ["facility", "trip"], "then": "returned"}]},
+             {"name": "returned", "hold": [["vehicle", "free", 0]]}],
+    "level": [{"when": {}, "draw": {}}],
+    "bill": [{"request": "operate", "units": {"table": 1, "team": 1}}, {"request": "package", "units": {"vehicle": 1}}],
+    "leave": [{"when": {}, "owed": {"class": "stretcher"}}]}
 
 
 @by_table
@@ -113,8 +129,26 @@ def cut(case: str, until: int) -> tuple[dict, dict[str, int]]:
 
 def told(raw: dict) -> chain.Teller:
     """Any input, played and read as the pages read one."""
-    return chain.Teller(account.read(run.play(raw), run.capacities(raw), run.measured()),
+    return chain.Teller(account.read(run.play(raw), run.capacities(raw), run.measured(), run.beds(raw)),
                         words.names(run.pools(), raw["facility"]))
+
+
+def holding(*kinds: str) -> dict:
+    """The facility of hand case 13 as a planner's own that has these kinds of place and no other: no route is named in it,
+    and its bay gives ward care too, so that a facility without a ward has a place for every one of the casualties."""
+    facility = run.load(SURGE)["facility"]
+    places = [row | ({"stands_in_for": ["ward"]} if "stands_in_for" in row else {}) for row in facility["module"]]
+    return {k: v for k, v in facility.items() if k != "route"} | {
+        "name": "mine", "module": [row for row in places if row["kind"] in kinds]}
+
+
+def warded(people: list[dict], beds: int, surge_places: int, ready: int = 0) -> dict:
+    """The facility of hand case 13 with a ward of so many beds and surge places, and ambulances that open at a minute,
+    against these casualties: an input that the engine plays by the ward's route."""
+    raw = run.load(SURGE) | {"casualty": people}
+    raw["facility"]["module"][KINDS.index("ward")].update(beds=beds, surge_places=surge_places)
+    raw["facility"]["platform"][0]["ready_min"] = ready
+    return raw
 
 
 @by_table
@@ -166,17 +200,20 @@ def limiting() -> set[str]:
 
 @by_table
 def by_hand(case: str) -> dict[str, dict]:
+    return counted(*played(case))
+
+
+def counted(raw: dict, record: dict, have: dict[str, int]) -> dict[str, dict]:
     """By resource, the minutes free but wanted, waited short of it, held by a casualty, and held beyond what there is,
     counted one minute at a time from the events alone; the most held at once; and, for those free but wanted, what the
     casualty each unit would go to is short of: the free units go round those who ask for them in the order they are
     served. What is off is held by nobody, and what does not limit is wanted by nobody (ruling R18)."""
-    raw, record, have = played(case)
     first = {c["id"]: c["priority"] if raw["facility"]["policy"]["queue"] == "priority_age" else ""
              for c in raw["casualty"]}
     at, holders, asks, short = defaultdict(list), {r: {} for r in have}, {}, {}
     for e in record["events"]:
         at[e["t"]].append(e)
-    count = {"wanted": Counter(), "waited": Counter(), "held": Counter(), "short": Counter(), "peak": Counter()}
+    count = {figure: Counter() for figure in ("wanted", "waited", "held", "short", "peak")}
     wants, limits = {r: Counter() for r in have}, limiting()
     for minute in range(record["until"]):
         for e in at[minute]:
@@ -204,13 +241,30 @@ def by_hand(case: str) -> dict[str, dict]:
             now = sum(n for state, n in holders[r].values() if state != "off")
             count["held"][r] += now
             count["peak"][r] = max(count["peak"][r], now)
-    return {figure: {r: found[r] for r in have} for figure, found in count.items()} | {"wants": wants}
+    return {figure: {r: found[r] for r in have} for figure, found in count.items()} | {
+        "wants": wants, "surge": over_beds(raw, record, have)}
+
+
+def over_beds(raw: dict, record: dict, have: dict[str, int]) -> dict[str, int]:
+    """By resource, the casualties who lay in it beyond its beds, in each minute (ruling R25), counted as counted does:
+    nought but for a ward, whose pool is named as its kind is. One for whom a place is reserved is not in it yet, and one
+    after whom it is being turned round is in it no longer."""
+    beds = {row["kind"]: row["beds"] for row in raw["facility"]["module"] if "beds" in row}
+    at, there, count = defaultdict(list), defaultdict(set), dict.fromkeys(have, 0)
+    for e in record["events"]:
+        at[e["t"]] += [(r, e["who"], state) for r, state, _ in e.get("changes", ())]
+    for minute in range(record["until"]):
+        for r, who, state in at[minute]:
+            there[r] = there[r] | {who} if state in ("working", "blocked") else there[r] - {who}
+        for r, n in beds.items():
+            count[r] += max(0, len(there[r]) - n)
+    return count
 
 
 @by_table
 def reading(case: str) -> account.Reading:
-    _, record, have = played(case)
-    return account.read(record, have, run.measured())
+    raw, record, have = played(case)
+    return account.read(record, have, run.measured(), run.beds(raw))
 
 
 @by_table

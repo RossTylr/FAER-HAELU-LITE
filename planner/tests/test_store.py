@@ -8,17 +8,18 @@ import shutil
 from string import ascii_letters, digits
 import tomllib
 
+from engine import case
 import pytest
 
 from planner import run, store, stream
 from planner.catalogue import BIGGEST, Catalogue
 from planner.design import Casualties, Laydown, at, copied, edited
 from planner.store import Declined
-from planner.tests.support import EACH_TABLE, app, go, staff_limit, text, told
+from planner.tests.support import EACH_TABLE, KINDS, SURGE, app, go, holding, staff_limit, text, told
 from planner.tomlio import dumps, same
 from planner.words import number
 
-CATALOGUE = Catalogue(run.forms(), run.pools())
+CATALOGUE = Catalogue(run.forms(), run.pools(), run.routes())
 OWN = Laydown("01_110", run.load("01_110")["facility"], own=True, assumed=(("policy", "queue"),))
 MINE = edited(copied(OWN, "two bays"), ("module", 1, "places"), 2)
 
@@ -286,20 +287,21 @@ def test_a_note_that_is_not_as_the_app_writes_it_does_not_stop_a_laydown_being_o
 
 def test_the_app_opens_with_the_worked_examples_that_are_kept_and_each_is_played(
         designs, streams, monkeypatch, tmp_path):
-    """The laydowns in the repository's own designs/ and the list that comes with the app, copied to where a test may
-    look for them, and take each away in turn."""
+    """The laydowns in the repository's own designs/, and the laydown and the list that come with the app, copied to where a
+    test may look for them, and take each away in turn."""
     shutil.copytree(run.ROOT / "designs", designs)
     supplied = shutil.copytree(store.SUPPLIED, tmp_path / "examples")
     monkeypatch.setattr(store, "SUPPLIED", supplied)
     now = app().session_state[store.HAND]
-    assert [*now.laydowns] == ["one bay", "two bays", "two bays, one ambulance"]
+    assert [*now.laydowns] == ["one bay", "two bays", "two bays, one ambulance", "one bay and a ward"]
     assert [*now.lists] == ["three days, seed 18"] and not streams.exists()  # and it is read in no other folder
     assert now.laydown == "one bay" and now.compared() == ["one bay", "two bays"]
     assert not any(one.own for one in (*now.laydowns.values(), *now.lists.values()))
     people = now.lists["three days, seed 18"].casualty
     for name, one in now.laydowns.items():
         assert run.play(run.world(name, one.facility, "three days", people))["state"]["status"] == "drained"
-    for path in [designs / file for file in store.EXAMPLES[0]] + [supplied / store.EXAMPLES[1]]:
+    *kept, ward = store.EXAMPLES[0]
+    for path in [designs / file for file in kept] + [supplied / ward, supplied / store.EXAMPLES[1]]:
         there = path.read_bytes()
         path.unlink()  # with any of them gone, the app opens on the hand case, as it did
         gone = app().session_state[store.HAND]
@@ -321,6 +323,15 @@ def test_the_app_opens_with_the_list_as_it_was_last_saved_under_that_name_and_th
     assert [*app().session_state[store.HAND].lists] == [store.OPENS_ON] and held(store.SUPPLIED) == before
 
 
+def test_the_laydown_that_comes_with_the_app_opens_as_it_was_last_saved_under_that_name(designs):
+    shutil.copytree(run.ROOT / "designs", designs)
+    before, now = held(store.SUPPLIED), app().session_state[store.HAND]
+    path = store.save(edited(now.laydowns["one bay and a ward"], ("module", 2, "beds"), 2))
+    assert path == designs / store.EXAMPLES[0][3] and held(store.SUPPLIED) == before
+    now = app().session_state[store.HAND]
+    assert now.laydowns["one bay and a ward"].facility["module"][2]["beds"] == 2 and now.laydown == "one bay"
+
+
 def test_the_app_opens_on_a_run_whose_capacity_was_exceeded_and_compare_sets_it_beside_one_that_kept_up(designs):
     shutil.copytree(run.ROOT / "designs", designs)
     at = app()
@@ -336,24 +347,145 @@ def test_the_list_the_app_opens_with_is_as_its_own_draw_and_its_own_save_make_it
     before, one = held(store.SUPPLIED), store.opened(store.EXAMPLES[1], Casualties, store.SUPPLIED)
     assert same(stream.draw(one.asked), one.casualty) and not one.changed
     path = store.save(one)
-    assert path.parent == streams and {path.name: path.read_bytes()} == before == held(store.SUPPLIED)
+    assert path.parent == streams and path.read_bytes() == before[path.name] and held(store.SUPPLIED) == before
+
+
+def supplied() -> list[Laydown]:
+    """The laydowns that a session begins with, as the repository has them: three kept in designs/, and one that comes with
+    the app."""
+    *kept, ward = store.EXAMPLES[0]
+    return [*(store.opened(file, Laydown, run.ROOT / "designs") for file in kept), store.opened(ward, Laydown, store.SUPPLIED)]
+
+
+@pytest.fixture
+def in_hand(monkeypatch) -> store.Hand:
+    """What is in hand, with nothing in it yet and no page drawn."""
+    now = store.Hand()
+    monkeypatch.setattr(store, "hand", lambda: now)
+    return now
+
+
+def test_the_laydown_that_comes_with_the_app_is_a_copy_of_one_bay_with_a_ward_added_and_saved_as_a_planner_does_it(
+        in_hand, designs):
+    """The ward has the figures of hand case 13."""
+    in_hand.put(supplied()[0])
+    store.copy(store.laydown(), "one bay and a ward")
+    store.with_place("one bay and a ward", "ward", there=True)
+    _, _, ward = holding(*KINDS)["module"]
+    for field, value in ward.items():
+        store.change(edited(store.laydown(), ("module", 2, field), value))
+    path = store.save(store.laydown())
+    assert path.name == store.EXAMPLES[0][3] and path.read_bytes() == (store.SUPPLIED / path.name).read_bytes()
+
+
+def as_a_case(path: Path, people: list[dict]) -> dict:
+    """What the engine's own case runner makes of the file of a laydown with a list of casualties written after it."""
+    file = path.with_name("case")
+    file.write_text(path.read_text(encoding="utf-8") + dumps({"casualty": people}), encoding="utf-8")
+    return case.play(case.world(file))
+
+
+@pytest.mark.parametrize("n", range(4))
+def test_a_laydown_that_is_kept_is_played_by_the_engine_s_own_case_runner_as_the_app_plays_it(n, in_hand):
+    in_hand.put(copied(supplied()[n], "mine"))
+    people = store.opened(store.EXAMPLES[1], Casualties, store.SUPPLIED).casualty
+    record = as_a_case(store.save(store.laydown()), people)
+    assert record == run.play(run.world("mine", store.laydown().facility, "mine", people)) and record["until"] > 4000
+
+
+def test_a_file_that_holds_a_ward_and_names_no_route_is_put_in_hand_and_kept_with_the_one_that_uses_it(in_hand, designs):
+    """The engine plays such a file as it stands by the standard route, with the ward empty from first to last, and says
+    nothing of it. That the app wrote the route in is no change of the planner's."""
+    designs.mkdir()
+    bare, people = holding(*KINDS), run.load(SURGE)["casualty"]
+    (designs / "mine.toml").write_text(dumps({"name": "mine", "facility": bare}), encoding="utf-8")
+
+    def used(record: dict) -> bool:
+        return any(r == "ward" for e in record["events"] for r, *_ in e.get("changes", ()))
+
+    assert not used(as_a_case(designs / "mine.toml", people)) and "route" not in bare
+    store.take(store.opened("mine.toml", Laydown))
+    assert store.laydown().facility == bare | {"route": "ward"}
+    assert store.lost(store.opened("mine.toml", Laydown)) == "" and store.kept(store.laydown()).holds == "namesake"
+    path = store.save(store.laydown(), over=store.kept(store.laydown()).mark)
+    record = as_a_case(path, people)
+    assert used(record) and record == run.play(run.world("mine", store.laydown().facility, "mine", people))
+    assert store.kept(store.laydown()).holds == "this"
+
+
+def test_what_opening_a_file_would_throw_away_is_a_place_as_a_whole_and_each_figure_that_a_planner_wrote(in_hand):
+    """Not the kind of a place, nor the name the app gives one, nor the route. A ward that is added and still blank is not
+    in the file either, and has no figure to be counted."""
+    bare, ward = holding(*KINDS[:2]), holding(*KINDS)
+    lost = {}
+    for file, there in (("bare", bare), ("ward", ward)):
+        in_hand.put(Laydown("mine", bare))
+        lost[file, None] = store.lost(Laydown("mine", there))
+        store.with_place("mine", "ward", there=True)
+        lost[file, 0] = store.lost(Laydown("mine", there))
+        for n, field in enumerate(("beds", "surge_places", "turnaround_min", "step_down_after_min"), 1):
+            store.change(edited(store.laydown(), ("module", 2, field), ward["module"][2][field]))
+            lost[file, n] = store.lost(Laydown("mine", there))
+    head = "A laydown called mine is in hand already, and "
+    them = "not what the file holds. Opening the file throws those away."
+    assert lost == {
+        ("bare", None): "", ("bare", 0): f"{head}its ward is not in the file. Opening the file throws it away.",
+        ("bare", 1): f"{head}its ward is not in the file and 1 figure of it is {them}",
+        **{("bare", n): f"{head}its ward is not in the file and {n} figures of it are {them}" for n in (2, 3, 4)},
+        ("ward", None): f"{head}4 figures of it are {them}", ("ward", 0): f"{head}4 figures of it are {them}",
+        ("ward", 1): f"{head}3 figures of it are {them}", ("ward", 2): f"{head}2 figures of it are {them}",
+        ("ward", 3): f"{head}1 figure of it is {them}", ("ward", 4): ""}
+
+
+def test_a_note_that_nobody_has_stated_the_places_themselves_does_not_stop_one_being_taken_away(in_hand, designs):
+    designs.mkdir()
+    (designs / "mine.toml").write_text(dumps({"planner": {"assumed": ["module", "module.2.beds"]},
+                                              "facility": holding(*KINDS)}), encoding="utf-8")
+    store.take(store.opened("mine.toml", Laydown))
+    store.with_place("mine", "ward", there=False)
+    assert store.laydown() == Laydown("mine", holding(*KINDS[:2]), assumed=(("module",),))
+
+
+def test_whatever_is_done_to_a_laydown_in_hand_the_route_in_it_is_the_one_that_uses_its_places(in_hand):
+    """One that its file writes out is kept, whatever the laydown holds; and a hand case's own is the owner's."""
+    in_hand.put(supplied()[0])
+    store.copy(store.laydown(), "mine")
+    for there, route in ((True, "ward"), (False, None), (True, "ward")):
+        store.with_place("mine", "ward", there)
+        assert store.laydown().facility.get("route") == route
+        store.with_place("mine", "ward", there)  # asked for twice, it is done once
+        assert [row["kind"] for row in store.laydown().facility["module"]].count("ward") == there
+    store.change(edited(store.laydown(), ("module", 0, "places"), 2))
+    assert store.laydown().facility["route"] == "ward" and store.laydown().facility["module"][0]["places"] == 2
+    written_out = run.routes()["ward"]
+    in_hand.put(Laydown("its own", holding(*KINDS) | {"route": written_out}))
+    store.with_place("its own", "ward", there=False)
+    assert store.laydown().facility == holding(*KINDS) | {"route": written_out}
+    own = Laydown(SURGE, holding(*KINDS), own=True)
+    in_hand.put(own)
+    assert store.laydown() == own
+    with pytest.raises(Declined, match="Copy it to change it"):
+        store.with_place(SURGE, "ward", there=False)
 
 
 def test_the_readme_says_of_the_worked_examples_what_their_runs_say():
     readme = " ".join((run.ROOT / "planner" / "README.md").read_text(encoding="utf-8").split())
     three_days = store.opened(store.EXAMPLES[1], Casualties, store.SUPPLIED)
     assert len(three_days.casualty) == 12 and [three_days.asked[of] for of in ("per_day", "days", "seed")] == [4, 3, 18]
-    one, two, lone = (told(run.world("", store.opened(file, Laydown, run.ROOT / "designs").facility, "x",
-                                     three_days.casualty)).reading for file in store.EXAMPLES[0])
+    one, two, lone, ward = (told(run.world("", kept.facility, "x", three_days.casualty)).reading for kept in supplied())
     (half, then), (last, before) = one.queue
     assert (then, before) == (1, 3) and two.queue == [(half, 0), (last, 0)] and lone.exceeded is None
     stood = [h.end - h.start for h in lone.holdings if (h.resource, h.state) == ("bay", "blocked") and h.end > h.start]
     assert len(stood) == 2 and sum(stood) == lone.rows["bay"].states["blocked"]
+    assert ward.exceeded is None and ward.queue == two.queue and (ward.beds, ward.surge_places) == ({"ward": 1}, {"ward": 1})
     for said in ("*three days, seed 18*, is twelve casualties drawn at four a day for three days, with seed 18.",
                  f"One casualty is waiting at minute {number(half)}, halfway from the first arrival to the last, and "
                  f"three are waiting just before the last one arrives at minute {number(last)}, so the page says that "
                  f"capacity was exceeded, and from minute {number(one.exceeded)}.",
                  "*Two bays* adds a second bay and a second nurse, and nobody is waiting at either of those two "
                  "minutes.", "twice a casualty is ready to leave while the ambulance is out, and the bay cannot be "
-                 f"used until it is back, for {sum(stood)} minutes in all."):
+                 f"used until it is back, for {sum(stood)} minutes in all.",
+                 "*One bay and a ward* adds to the first of them a ward of one bed and one surge place.", "Nobody is waiting "
+                 "at either of those two minutes there, and for "
+                 f"{number(ward.rows['ward'].surge)} minutes in all two casualties are in the ward, one of them beyond its bed."):
         assert said in readme, said

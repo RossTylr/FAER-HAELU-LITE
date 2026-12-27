@@ -2,9 +2,9 @@
 
 In hand are the laydowns and the casualty lists the planner has opened or begun, each by its name, and which one of each
 the pages speak of. Every page reads them here. A laydown is saved as a TOML file in designs/, a list in streams/, and
-neither anywhere else, by the same functions. The list that a session begins with comes with the app, in
-planner/examples/, where nothing is written. Once a list has been saved in a file of that name, a session begins with
-that one.
+neither anywhere else, by the same functions. A session begins with worked examples. One that stands in neither folder
+comes with the app, in planner/examples/, where nothing is written. Once one has been saved in a file of that name, a
+session begins with that.
 """
 
 from __future__ import annotations
@@ -22,15 +22,16 @@ from uuid import uuid4
 import streamlit as st
 
 from planner import account, chain, design, roster, run, stream, tomlio, words
-from planner.catalogue import Catalogue
+from planner.catalogue import Catalogue, kinds, unlike
 from planner.design import Casualties, Laydown
 from planner.words import count, written
 
 OPENS_ON = "01_110"
 DESIGNS, STREAMS = run.ROOT / "designs", run.ROOT / "streams"
-# What a session begins with: designs, and a list, which is read in SUPPLIED, where it comes with the app, until one has
-# been saved in a file of that name
-EXAMPLES = ("one-bay.toml", "two-bays.toml", "two-bays-one-ambulance.toml"), "three-days-seed-18.toml"
+# What a session begins with: laydowns, and a list. Each is read in the folder that keeps its sort, if there is a file
+# of that name there, and else in SUPPLIED, where it comes with the app
+EXAMPLES = (("one-bay.toml", "two-bays.toml", "two-bays-one-ambulance.toml", "one-bay-and-a-ward.toml"),
+            "three-days-seed-18.toml")
 SUPPLIED = File(__file__).with_name("examples")
 HAND = "in hand"  # where the session keeps it
 Kept = Laydown | Casualties  # what is kept in files, each sort in a folder of its own
@@ -88,7 +89,7 @@ class Hand:
     def put(self, one: Kept, afresh: bool = False) -> None:
         """Put a laydown or a list in hand, in the place of any of its name, and speak of it. A list new to the hand, or
         put in it afresh, begins a form of its own for a draw; any other keeps the form as it is."""
-        self.named(one)[one.name], self.taken = one, self.taken + 1
+        self.named(one)[one.name], self.taken = composed(one), self.taken + 1
         self.choose(one)
         if isinstance(one, Casualties) and (afresh or one.name not in self.forms):
             self.forms[one.name] = self.taken, {}
@@ -103,9 +104,8 @@ def hand() -> Hand:
     if HAND not in st.session_state:
         st.session_state[HAND] = Hand()
         try:
-            folder = STREAMS if (STREAMS / EXAMPLES[1]).is_file() else SUPPLIED
             # all of them opened before any is put
-            for one in [*(opened(file, Laydown) for file in EXAMPLES[0]), opened(EXAMPLES[1], Casualties, folder)]:
+            for one in [*(example(file, Laydown) for file in EXAMPLES[0]), example(EXAMPLES[1], Casualties)]:
                 hand().put(one)
             hand().choose(next(iter(hand().laydowns.values())))
         except Declined:
@@ -127,7 +127,15 @@ def assumed() -> dict[str, object]:
 
 
 def catalogue() -> Catalogue:
-    return Catalogue(run.forms(), run.pools())
+    return Catalogue(run.forms(), run.pools(), run.routes())
+
+
+def composed(one: Kept) -> Kept:
+    """A laydown of the planner's with the route in it that plays its kinds of place, so that what is in hand is what is
+    played and what is saved (ruling R36: the planner writes none). A hand case's own is the owner's and stays as it is,
+    and a list has no route."""
+    return replace(one, facility=catalogue().composed(one.facility)) if (
+        isinstance(one, Laydown) and not one.own) else one
 
 
 @st.cache_data(max_entries=64, show_spinner=False)
@@ -145,7 +153,7 @@ def record(raw: dict) -> dict:
 def worked_out(key: str, engine: str, _raw: dict) -> chain.Teller:
     """What the pages say of a run, worked out once for it and never changed: its reading, its stretches and, as each
     is asked for, its chains."""
-    return chain.Teller(account.read(record(_raw), run.capacities(_raw), run.measured()),
+    return chain.Teller(account.read(record(_raw), run.capacities(_raw), run.measured(), run.beds(_raw)),
                         words.names(run.pools(), _raw["facility"]))
 
 
@@ -210,7 +218,17 @@ def change(one: Kept) -> None:
     if one.own:
         raise Declined(f"{one.name} is a hand case's own {WHAT[type(one)]}, the owner's specification. "
                        "Copy it to change it.")
-    hand().named(one)[one.name] = one
+    hand().named(one)[one.name] = composed(one)
+
+
+def with_place(name: str, kind: str, there: bool) -> None:
+    """Give a laydown in hand a place of a kind, with no figure written in it, or take its place of that kind away; do
+    nothing if it may not have one, or not be without. The boxes are then begun anew: each is known by where its place
+    stands."""
+    one, tables = hand().laydowns[name], catalogue()
+    if kind in (tables.addable(one.facility) if there else tables.removable(one.facility)):
+        change(design.added(one, tables.blank(kind)) if there else design.without(one, kind))
+        hand().taken += 1
 
 
 def whole(held: dict | list, told: str) -> None:
@@ -245,12 +263,27 @@ def document(one: Kept) -> dict:
     """What a file holds of a laydown or a list: its name; for this app, where it came from and, of a laydown, which
     settings nobody has stated; and its facility or its casualties, exactly as they are in hand."""
     key = FIGURES[type(one)]
-    source = {"copied": {"name": one.copied[0], key: one.copied[1]}} if one.copied else {}
+    source = {"copied": {"name": one.copied[0], key: noted(one.copied[1])}} if one.copied else {}
     if isinstance(one, Laydown):
         source = {"assumed": [".".join(map(str, path)) for path in one.assumed]} | source
     elif one.asked:
         source |= {"drawn": one.drawn, "changed_since_drawn": one.changed, "asked": one.asked}
     return {"name": one.name, "planner": source, key: getattr(one, key)}
+
+
+def noted(was: object) -> object:
+    """What one was copied from, as a file can hold it. It was copied as it then stood, whole or not, and that stops no
+    save of a copy that is whole by now. What was blank is left out, for so a file writes nothing; and a figure that
+    there is no TOML for, a fraction say, is kept in the words the page has for it, and goes on being told by them."""
+    if isinstance(was, dict):
+        return {k: noted(v) for k, v in was.items() if v is not None}
+    if isinstance(was, list):
+        return [*map(noted, was)]
+    try:
+        tomlio.value(was, ())
+    except tomlio.Unwritable:
+        return written(was)
+    return was
 
 
 def kept(one: Kept) -> There:
@@ -367,21 +400,30 @@ def opened(file: str, sort: type[Kept], folder: File | None = None) -> Kept:
     return replace(one, asked=note["asked"], drawn=note["drawn"])
 
 
+def example(file: str, sort: type[Kept]) -> Kept:
+    """One of those that a session begins with: as it was last saved, or else as it comes with the app."""
+    return opened(file, sort, place(sort) if (place(sort) / file).is_file() else SUPPLIED)
+
+
 def lost(one: Kept) -> str:
     """What would be thrown away if this one were put in hand, in a sentence that says which; "" if nothing would: what
     is in hand and not in the file, and of a list also what it was drawn from and what is filled in to draw another."""
-    now, key = hand().named(one).get(one.name), FIGURES[type(one)]
+    now, a_list = hand().named(one).get(one.name), isinstance(one, Casualties)
     if not now:
         return ""
-    # what a facility is called is no figure here: a hand case calls its own otherwise, and both go by the one name
-    changed = sum(path != ("name",) for path, *_ in design.differs(getattr(now, key), getattr(one, key)))
-    gone = [f"{count(changed, 'figure')} of it {'is' if changed == 1 else 'are'} not what the file holds"] * bool(changed)
-    if key == "casualty" and not tomlio.same(now.asked, one.asked):
+    # a place that the file has not got is told of as a whole, for there may be no figure in it yet, and its kind is no
+    # figure. Nor is what a facility is called: a hand case calls its own otherwise, and both go by the one name
+    added = [] if a_list else [words.KINDS[kind] for kind in sorted(kinds(now.facility) - kinds(one.facility))]
+    many = len(design.differs(one.casualty, now.casualty)) if a_list else sum(
+        path != ("name",) and path[-1] != "kind" for path, *_ in unlike(one.facility, now.facility))
+    gone = [f"its {words.listed(added)} {'is' if len(added) == 1 else 'are'} not in the file"] * bool(added)
+    gone += [f"{count(many, 'figure')} of it {'is' if many == 1 else 'are'} not what the file holds"] * bool(many)
+    if a_list and not tomlio.same(now.asked, one.asked):
         gone.append("the figures a draw from it begins from are not those the file holds")
-    if key == "casualty" and undrawn(now):
+    if a_list and undrawn(now):
         gone.append("what is filled in to draw another list from it has not been drawn")
     return (f"A {WHAT[type(one)]} called {one.name} is in hand already, and {words.listed(gone)}. Opening the file throws "
-            "those away.") if gone else ""
+            f"{'it' if len(gone) == len(added) == 1 else 'those'} away.") if gone else ""
 
 
 def undrawn(one: Casualties) -> bool:
@@ -401,5 +443,5 @@ def take(one: Kept, over: bool = False) -> None:
     """Put an opened laydown or list in hand. Declined if that would throw anything away and over does not say that it
     may; where it would not, the form for a draw stays as it is."""
     if (loss := lost(one)) and not over:
-        raise Declined(f"{loss} Tick that they may be, and open it again.")
+        raise Declined(f"{loss} Tick that this may be done, and open it again.")
     hand().put(one, afresh=bool(loss))

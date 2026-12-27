@@ -8,8 +8,8 @@ import pytest
 
 from planner import run
 from planner.account import STATES, Holding, Reading, Unbalanced, account, read, runs, shares
-from planner.tests.support import (LOCKED, PINNED, arriving, by_hand, cut, drawn, facing, overdrawn, played, queued,
-                                   reading, staff_limit)
+from planner.tests.support import (LOCKED, ONE_BED, PINNED, PLAYED, SURGE, arriving, by_hand, counted, cut, drawn, facing,
+                                   overdrawn, played, queued, reading, staff_limit, told, warded)
 
 # Ruling R26. For each case of ten casualties or more: the minute halfway from the first arrival to the last and how
 # many were waiting then, the minute of the last and how many were waiting just before it, and the minute from which
@@ -24,11 +24,11 @@ QUEUES = {
     "r_w21": (396, 1, 656, 9, 322), "r_w22": (24, 7, 48, 7, None), "r_w24": (55, 1, 110, 7, 22)}
 
 
-def test_every_pinned_case_is_read():
-    assert len(PINNED) >= 41 and set(LOCKED) <= set(PINNED)
+def test_every_pinned_case_is_read_and_so_is_each_of_the_two_with_a_ward():
+    assert len(PINNED) >= 41 and set(LOCKED) <= set(PINNED) and {*PINNED, ONE_BED, SURGE} <= set(PLAYED)
 
 
-@pytest.mark.parametrize("case", PINNED)
+@pytest.mark.parametrize("case", PLAYED)
 def test_the_states_sum_to_what_the_facility_has_times_the_run(case):
     """The identity, for every resource, by the pool table as it stands; and the same figures as the engine's own reader
     finds in the same record. Only of what is measured may more be drawn than there is, and none is free then."""
@@ -40,17 +40,75 @@ def test_the_states_sum_to_what_the_facility_has_times_the_run(case):
         assert sum(row.states.values()) - row.short == have[name] * record["until"], name
         assert row.short >= 0 and (name in run.measured() or not row.short), name
         assert min(row.states.values()) >= 0 and 0 <= row.wanted <= row.states["free"], name
+        assert 0 <= row.surge <= row.states["working"] + row.states["blocked"], name  # a part of them, and no other state
     assert {name: row.states for name, row in r.rows.items()} == theirs["totals"]
     assert sum(w.end - w.start for w in r.waits) == theirs["wait_total"]
     assert sorted([h.resource, h.who, h.start, h.end, h.state, h.units] for h in r.holdings if h.end > h.start) \
         == sorted(theirs["intervals"])
 
 
-@pytest.mark.parametrize("case", PINNED)
-def test_free_but_wanted_and_waited_are_the_same_counted_a_minute_at_a_time(case):
+COUNTED = ("wanted", "waited", "held", "wants", "short", "peak", "surge")
+
+
+@pytest.mark.parametrize("case", PLAYED)
+def test_free_but_wanted_waited_and_surge_are_the_same_counted_a_minute_at_a_time(case):
     count = by_hand(case)
-    for figure in ("wanted", "waited", "held", "wants", "short", "peak"):
+    for figure in COUNTED:
         assert {r: getattr(row, figure) for r, row in reading(case).rows.items()} == count[figure], figure
+
+
+@pytest.mark.parametrize("beds, surge_places, ready, most", [(1, 0, 0, 0), (1, 1, 0, 1), (2, 1, 0, 0), (1, 3, 4000, 3)])
+def test_so_they_are_of_twelve_casualties_over_three_days_and_a_ward(beds, surge_places, ready, most):
+    """Whatever the ward has, and whether the ambulances are there or open so late that it fills with those who are fit to
+    move: then up to three more lie in it than it has beds, some of them blocked, while a place of it is reserved for
+    another still in surgery or is being turned round."""
+    raw = warded(drawn(18, 4, 3), beds, surge_places, ready)
+    r = told(raw).reading
+    count = counted(raw, r.record, r.have)
+    for figure in COUNTED:
+        assert {q: getattr(row, figure) for q, row in r.rows.items()} == count[figure], figure
+    over = [i for i in r.intervals if i.surge("ward", beds)]
+    assert max((i.surge("ward", beds) for i in over), default=0) == most and bool(r.rows["ward"].surge) == bool(most)
+    states = {state for i in over for state, _ in i.held["ward"].values()}
+    assert not ready or states == {"working", "blocked", "reserved", "turnaround"}
+
+
+# ---- a ward
+
+
+@pytest.mark.parametrize("case, have, surge, over", [(ONE_BED, 1, 0, range(0)), (SURGE, 2, 135, range(300, 435))])
+def test_surge_is_what_the_two_hand_cases_sign_of_it(case, have, surge, over):
+    """Ruling R25, and the head of 13_ward_surge: two casualties are in a ward of one bed from 300 to 435. Until 465 both
+    of its places are still held, but one of them is being turned round after W, and nobody lies in it."""
+    r = reading(case)
+    assert (r.have["ward"], r.rows["ward"].surge) == (have, surge) and r.beds == {"ward": 1}
+    assert [minute for i in r.intervals if i.surge("ward", 1) for minute in range(i.start, i.end)] == [*over]
+    assert r.surge_places == ({"ward": 1} if have > 1 else {})
+    after = [sorted(state for state, _ in i.held["ward"].values()) for i in r.over(435, 465)]
+    assert all(states == ["turnaround", "working"] for states in after) == (case == SURGE)
+
+
+def test_a_bed_reserved_for_a_casualty_still_in_surgery_holds_nobody_and_is_no_surge():
+    """W and X need ward care only and come together. X's surgery is from 90 to 150, with W in the one bed from 60 and a
+    surge place reserved for X (ruling R38): the ward is in surge from the minute X comes into it."""
+    one = next(c for c in run.load(SURGE)["casualty"] if c["id"] == "W")
+    r = told(warded([one | {"id": who, "arrives_min": 0} for who in "WX"], 1, 1)).reading
+    held = [(i.start, i.end, {who: state for who, (state, _) in i.held["ward"].items()}) for i in r.intervals]
+    assert (90, 150, {"W": "working", "X": "reserved"}) in held
+    assert min(i.start for i in r.intervals if i.surge("ward", 1)) == 150
+
+
+def test_a_run_cut_short_as_a_ward_comes_to_be_in_surge_has_none_of_its_minutes_and_ends_in_it():
+    """Case 13 cut at 300, the minute in which B steps down beside W."""
+    record, have = cut(SURGE, 300)
+    r = read(record, have, run.measured(), {"ward": 1})
+    assert (r.rows["ward"].surge, r.last["ward"].surge) == (0, 1) and "surge" in r.stood
+    assert "surge" not in reading(ONE_BED).stood and "surge" in reading(SURGE).stood
+
+
+def test_a_run_read_with_no_beds_counted_has_no_surge():
+    _, record, have = played(SURGE)
+    assert not any(row.surge for row in read(record, have, run.measured()).rows.values())
 
 
 @pytest.mark.parametrize("case, end, wanted, waits, short", [
@@ -70,7 +128,7 @@ def test_who_waited_and_what_an_idle_table_was_waiting_for():
     assert r.rows["nurse"].peak == 60 and r.rows["doctor"].peak == 30  # points, 60 to a person
 
 
-@pytest.mark.parametrize("case", PINNED)
+@pytest.mark.parametrize("case", PLAYED)
 def test_a_platform_is_off_until_it_opens_and_nothing_else_is(case):
     raw, record, have = played(case)
     platform = raw["facility"]["platform"][0]
@@ -295,6 +353,7 @@ def cut_up(r: Reading, length: int, start: int, end: int) -> None:
                          for i in r.over(one.start, one.end))
             assert sum(one.rows[q].states[state] for state in STATES) == have * len(minutes) + beyond
             assert 0 <= one.rows[q].wanted <= one.rows[q].states["free"]
+            assert 0 <= one.rows[q].surge <= one.rows[q].states["working"] + one.rows[q].states["blocked"]
         for p in {*r.priority.values()}:
             theirs = [w for w in r.waits if r.priority[w.who] == p]
             assert one.waited[p] == sum(max(0, min(w.end, one.end) - max(w.start, one.start)) for w in theirs)
@@ -302,7 +361,7 @@ def cut_up(r: Reading, length: int, start: int, end: int) -> None:
             assert one.most[p] == max(sum(w.start <= t < w.end or w.open and t == w.end for w in theirs) for t in at)
 
 
-@pytest.mark.parametrize("case", PINNED)
+@pytest.mark.parametrize("case", PLAYED)
 def test_a_run_cut_into_intervals_loses_nothing(case):
     """However long they are: over them the states of each resource sum to the account's own row, and in each to what the
     facility has times its length; and the waits are the waits. The same holds of some minutes of the run alone."""
@@ -312,7 +371,8 @@ def test_a_run_cut_into_intervals_loses_nothing(case):
         cut_up(r, length, 0, r.end)
         for q, row in r.rows.items():
             assert {state: sum(one.rows[q].states[state] for one in found) for state in STATES} == row.states
-            assert sum(one.rows[q].wanted for one in found) == row.wanted
+            assert [sum(getattr(one.rows[q], part) for one in found) for part in ("wanted", "surge")] == [
+                row.wanted, row.surge]
     cut_up(r, 35, r.end // 3, 2 * r.end // 3)
 
 

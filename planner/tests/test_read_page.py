@@ -14,9 +14,12 @@ from streamlit.testing.v1 import AppTest
 
 from planner import account, chain, charts, design, run, store, words
 from planner.facts import facts, growing, headline, lined, numerals, status
-from planner.tests.support import (EACH_TABLE, PLAYED, app, by_hand, by_table, cut, drawn, facing, go, played, quiet,
-                                   reading, staff_limit, staff_measured, stretches, teller, text)
+from planner.tests.support import (EACH_TABLE, ONE_BED, PLAYED, SENT_ON, SURGE, app, by_hand, by_table, cut, drawn,
+                                   facing, go, holding, played, quiet, reading, staff_limit, staff_measured, stretches,
+                                   teller, text)
 from planner.tests.test_account import QUEUES
+from planner.ui import tokens
+from planner.ui.style import SHEET
 from planner.words import plain
 
 EXCEEDED = {case: since for case, (*_, since) in QUEUES.items() if since is not None}
@@ -66,10 +69,15 @@ def test_the_page_opens_on_a_finished_run_with_nothing_configured():
     ("01_110", {"blocked", "off"}), ("r_delay", {"free but wanted"}), ("r_w01", set()),
     ("r_alone", {"blocked", "off", "free but wanted"})])
 def test_every_state_is_in_the_key_and_one_the_run_does_not_have_is_said_to_be_absent(case, absent):
-    key = opened(case).main.get("html")[0].proto.body
-    items = {item.partition("<b>")[2].partition("</b>")[0]: item for item in key.split("<span>")[1:]}
+    items = keyed(opened(case))
     assert [*items] == [*words.STATES, "free but wanted"]
     assert {state for state, item in items.items() if "none in this run" in item} == absent
+
+
+def keyed(at: AppTest) -> dict[str, str]:
+    """The key to the states at the head of the lanes: each entry as it is drawn, by what it names."""
+    key = at.main.get("html")[0].proto.body
+    return {item.partition("<b>")[2].partition("</b>")[0]: item for item in key.split("<span>")[1:]}
 
 
 @by_table
@@ -113,13 +121,13 @@ def test_every_case_opens_by_the_pool_table_as_it_may_stand_and_says_of_its_staf
     staff_limit(monkeypatch, **limits)
     for case in PLAYED:
         page, r = every_case()[case], reading(case)
+        some = any(rows[one].waited for rows in (r.rows, r.last) for one in ("nurse", "doctor"))  # or began to, as it locked
         asked = words.CHOICES[r.record["input"]["facility"]["policy"]["admission"]]
         assert page[("error" if r.status == "locked" else "info" if r.exceeded is None else "warning")] and len(
             page["table"]) == 3, case
         said = "\n".join(line for kind in ("caption", "markdown") for line in page[kind]).replace("\\", "")
         waits = (f"a casualty can wait for {can}, and none is drawn beyond those present",
-                 f": as the engine stands, a casualty can wait for {can}." if r.rows["nurse"].waited
-                 or r.rows["doctor"].waited else f"No casualty waited for {can}.")
+                 f": as the engine stands, a casualty can wait for {can}." if some else f"No casualty waited for {can}.")
         never = ("What is drawn above it is short", f"As the engine stands, no casualty waits for {cannot}: what is ",
                  f"surgery asks for {asked}, and no casualty waits for {cannot}")
         assert [x in said for x in (*waits, *never)] == [bool(can)] * 2 + [bool(cannot)] * 3, case
@@ -356,6 +364,61 @@ def test_the_page_says_for_whom_free_but_wanted_is_counted_under_its_headline_an
     assert "Free but wanted is part of free: table, 570 unit-minutes" in said_of(at)
 
 
+# ---- a ward, and a laydown without one kind of place or another
+
+
+def test_a_ward_has_its_lane_and_the_time_above_its_beds_is_marked_as_surge_in_the_lanes_and_in_the_account():
+    """13_ward_surge: W and B are both in the ward of one bed from 300 to 435 (ruling R25). It is a part of the time they
+    are treated in, so the states of the account go on summing to what there is times the length of the run."""
+    at = opened(SURGE)
+    lanes, _ = figures(at)
+    strip, = (one for one in lanes["data"] if one["name"] == "surge")
+    assert (strip["base"], strip["x"]) == ([300], [135]) and "ward<br>1 bed, 1 surge" in lanes["layout"]["yaxis"]["ticktext"]
+    assert "none in this run" not in keyed(at)["surge"] and words.STRIP in said_of(at)
+    where = at.table[0].value
+    assert dict(where["surge"]) == dict.fromkeys(where.index, 0) | {"ward": 135}
+    assert [*where["all states"]] == [have * 1095 for have in where["have"]] and where["blocked"].sum() == 0
+    assert "Surge is part of working and blocked: ward, 135 unit-minutes beyond its 1 bed." in said_of(at)
+    assert words.OVER_BEDS in " ".join(one.proto.body for one in at.main.get("html"))  # in what each state means
+
+
+def test_a_ward_never_fuller_than_its_beds_is_said_to_be_so_and_a_page_with_no_ward_has_no_word_of_surge():
+    at = opened(ONE_BED)
+    assert "none in this run" in keyed(at)["surge"] and words.STRIP not in said_of(at)  # and has no strip to be read
+    assert "surge" not in {one["name"] for one in figures(at)[0]["data"]} and "ward" in figures(at)[0]["layout"]["yaxis"][
+        "ticktext"]
+    assert "ward, none beyond its 1 bed." in said_of(at) and at.table[0].value["surge"].sum() == 0
+    for case in PLAYED:
+        page = every_case()[case]
+        said = "\n".join([*page["caption"], *page["markdown"], *(str([*one.columns]) for one in page["table"])])
+        assert bool(re.search(r"\bsurge\b", said, re.I)) == ("ward" in reading(case).have) == (case in (ONE_BED, SURGE)), case
+
+
+def test_a_bay_that_a_full_ward_blocks_is_shown_so_with_the_ward_at_the_head_of_its_chain():
+    """12_ward_one_bed, as a planner reads it: the bay's lane, its row in the account, and the stretch chosen from the
+    list or by a click on it, which sets the list. What each box says is held in test_chain."""
+    at = opened(ONE_BED)
+    bay, = (one for one in figures(at)[0]["data"] if one["name"] == "blocked")
+    assert (bay["base"], bay["x"], bay["text"]) == ([300], [165], ["B"])
+    assert at.table[0].value.loc["itu bay", "blocked"] == 165
+    quiet(stretch(at).set_value("blocked/bay/B/300").run())
+    boxes = [one.value.replace("\\", "") for one in at.markdown if "none free**" in one.value or "→" in one.value]
+    assert [box.partition("\n")[0] for box in boxes] == [
+        "**ward: none free**", "**→ itu bay: blocked**", "**→ B (T1) and C (T2) waited**"]
+    ring, = json.loads(at.main.get("plotly_chart")[0].proto.spec)["layout"]["shapes"]
+    assert (ring["x0"], ring["x1"]) == (300, 465)
+
+
+def test_a_laydown_that_has_no_staff_is_read_and_said_to_have_none():
+    """A theatre alone, by a route that its file writes out."""
+    at = opened(SURGE)  # of whose casualties none is ventilated, for which a place is needed that has the staff for it
+    at.session_state[store.HAND].put(design.Laydown("tent", holding("theatre") | {"route": SENT_ON}))
+    at = quiet(at.run())
+    assert not at.warning and not at.error and "Run complete" in at.info[0].value
+    assert [*at.table[0].value.index] == ["table", "surgical team", "ambulance"] and len(at.table) == len(figures(at)) + 1 == 2
+    assert said_of(at).count(words.UNSTAFFED) == 2 and "nurse" not in "".join(map(json.dumps, figures(at)))
+
+
 # ---- a day's stream
 
 
@@ -450,12 +513,19 @@ def test_of_a_long_run_in_which_nobody_waited_nothing_is_explained_that_is_not_d
 
 
 def test_every_table_is_given_the_width_of_the_page_whatever_its_figures_come_to(monkeypatch):
-    """At 340 pixels the last digits of a long run's waits were cut through. A table takes no more than it needs."""
+    """At 340 pixels the last digits of a long run's waits were cut through, and at 1,000 the figures of a third laydown.
+    A table takes no more than it needs. If the page is laid out otherwise, the tables go with it."""
+    assert f"max-width: {tokens.WIDTH}px; padding: 0 {tokens.PAGE}px" in SHEET
     given, table = [], st.table
     monkeypatch.setattr(st, "table", lambda *of, **how: given.append(how["width"]) or table(*of, **how))
     at = streamed(25)
+    assert len(given) > 5 and {*given} == {tokens.WIDTH - 2 * tokens.PAGE}
+    given.clear()
+    monkeypatch.setattr(tokens, "WIDTH", tokens.WIDTH + 100)
+    monkeypatch.setattr(tokens, "PAGE", tokens.PAGE + 10)
+    at.session_state[store.HAND].put(design.Laydown(SURGE, run.load(SURGE)["facility"], own=True))
     go(at, "compare")
-    assert len(given) > 5 and {*given} == {1000}
+    assert len(given) > 3 and {*given} == {tokens.WIDTH - 2 * tokens.PAGE}
 
 
 # ---- the head of the page

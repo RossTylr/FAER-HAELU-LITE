@@ -18,9 +18,9 @@ import tomllib
 from types import SimpleNamespace
 
 from planner import words
-from planner.catalogue import BIGGEST, Box, Catalogue, Part
+from planner.catalogue import BIGGEST, Box, Catalogue, Part, kinds
 from planner.design import Path, at
-from planner.words import count, filed, listed, number, written
+from planner.words import capital, count, filed, listed, number, written
 
 TABLE = tomllib.loads(File(__file__).with_name("messages.toml").read_text(encoding="utf-8"))
 
@@ -47,19 +47,15 @@ def explain(said: str, raw: dict, catalogue: Catalogue) -> Told:
 
 
 def unasked(raw: dict, catalogue: Catalogue) -> Told | None:
-    """Why this app does not ask the engine to play an input, told as a refusal is; None if it does ask. The engine
-    plays a laydown that lacks a kind of place, by a route of its own; this app does not yet, because no page can show a
-    run of one. A kind that the tables do not list is left to the engine to refuse. Nor does the engine refuse a figure
-    over its last minute: it plays to that minute and stops there, with the run still going."""
-    kinds, parts = [row["kind"] for row in catalogue.forms["module"]], catalogue.parts(raw["facility"])
-    # without parts it has not the shape of a laydown, which the engine says
-    held = {row["kind"] for row in raw["facility"]["module"]} if parts else {*kinds}
-    if held <= {*kinds} and (lacks := [k for k in kinds if k not in held]):
-        return Told("", "This app does not yet play a laydown without one of each of these "
-                    f"({listed(words.KINDS[k] for k in kinds)}), because no page can show a run of such a laydown. "
-                    f"This one has no {' and no '.join(words.KINDS[k] for k in lacks)}.")
+    """Why this app does not ask the engine to play an input, told as a refusal is; None if it does ask. A laydown whose
+    route is the app's to choose goes by the one that uses its places, or is not played. By another the engine would
+    play it all the same, with a place standing empty that casualties were waiting for, and would say nothing of it. Nor
+    does the engine refuse a figure over its last minute: it plays to that minute and stops there, with the run still
+    going."""
+    if catalogue.chooses(raw["facility"]) and (why := unrouted(raw["facility"], catalogue)):
+        return Told("", why)
     found = [(f"{part.name}, {box.name}", at(raw["facility"], box.path), (box.path,))
-             for part in parts for box in part.boxes]
+             for part in catalogue.parts(raw["facility"]) for box in part.boxes]
     found += [(f"Casualty {who}, {words.CASUALTY[field]}", value, ())
               for who, c in zip(called(raw), people(raw)) for field, value in c.items()]
     for figure, value, about in found:
@@ -67,6 +63,25 @@ def unasked(raw: dict, catalogue: Catalogue) -> Told | None:
             return Told("", f"{figure}: the model takes no figure over {number(BIGGEST)}, the last minute it plays to. "
                         f"You wrote {number(value)}.", about)
     return None
+
+
+def unrouted(facility: dict, catalogue: Catalogue) -> str:
+    """Why a laydown goes by no route that plays the kinds of place it holds, by the name of each; "" if it does. The
+    app writes the route in every laydown of the planner's, and in no hand case's."""
+    if (route := catalogue.route(facility)) is not None:
+        return "" if route == facility.get("route", "") else (
+            f"{capital(words.route(route))} plays the kinds of place this laydown holds, and its file goes by "
+            f"{words.route(facility.get('route', ''))}. The app changes nothing in a hand case; a copy of it goes by "
+            f"{words.route(route)}.")
+    order, uses = [row["kind"] for row in catalogue.forms["module"]], catalogue.uses
+    lacks = [k for k in order if k not in kinds(facility) and all(k in used for used in uses.values())]
+    spare = [k for k in order if k in kinds(facility) and not any(k in used for used in uses.values())]
+    why = [f"it has no {' and no '.join(words.KINDS[k] for k in lacks)}, which every route uses"] if lacks else []
+    why += [f"no route uses its {listed(words.KINDS[k] for k in spare)}"] if spare else []
+    played = "; ".join(f"{listed(words.KINDS[k] for k in order if k in used)}, by {words.route(name)}"
+                       for name, used in uses.items())
+    return (f"No route plays this laydown{': ' if why else ''}{', and '.join(why)}. These kinds of place are played "
+            f"together, and no others: {played}.")
 
 
 def people(raw: dict) -> list[dict]:
@@ -100,7 +115,14 @@ def slots(said: dict[str, str], raw: dict, catalogue: Catalogue, about: str) -> 
     name = next((m.expand(row["field"]) for row in TABLE["called"] if (m := re.fullmatch(row["says"], name))), name)
     if name.startswith("casualty."):
         fill |= amiss(name.removeprefix("casualty."), said.get("least"), people(raw))
+    if who and name in named and sooner(who.get("return_to_theatre_due_min"), named[name].value):
+        fill["due"] = fill["minutes"]["return_to_theatre_due_min"]
     return fill | (vars(named[name]) if name in named else {"paths": ()})
+
+
+def sooner(due: object, until: object) -> bool:
+    """Whether one number of minutes is less than another, where both are written as whole numbers."""
+    return type(due) is int and type(until) is int and due < until
 
 
 def figure(part: Part, box: Box, raw: dict) -> SimpleNamespace:
@@ -170,19 +192,21 @@ def left_out(said: dict[str, str], raw: dict, figures: list[SimpleNamespace]) ->
 
 
 def placed(who: dict, figures: list[SimpleNamespace], catalogue: Catalogue) -> dict[str, object]:
-    """Of the casualty the refusal names, and what of the laydown is for one like it. The engine has read the laydown by
-    then, so every count in that is a whole number."""
+    """Of the casualty the refusal names, and what of the laydown is for one like it: nothing is there of a kind of
+    place that the laydown lacks. The engine has read the laydown by then, so every count in that is a whole number."""
     minutes = {field: f"{written(n)} minute{'' if n == 1 else 's'}" for field, n in who.items()}
     carers = [one for one in figures if one.field == f"{one.kind}.{catalogue.form(one.kind).get('also')}"]
-    ventilated = {row["name"] for row in catalogue.pools if row.get("ventilated")}
+    ventilated = {row["name"]: words.KINDS[row["module"]] for row in catalogue.pools if row.get("ventilated")}
     needed = [one for one in figures if one.counts in ventilated]
     fill = {"casualty": {field: written(value) for field, value in who.items()}, "minutes": minutes,
             "needs": listed(f"{minutes[n['field']]} of {words.LEVELS[n['kind']]}" for n in catalogue.forms["need"]),
-            "gives": listed(f"{one.place}, {one.name}: {one.wrote}" for one in carers),
-            "care": tuple(one.path for one in carers),
-            "equipment": listed(one.name for one in needed),
-            "has": listed(count(one.value, words.RESOURCES[one.counts]) for one in needed),
+            "care": tuple(one.path for one in carers), "ventilates": listed(dict.fromkeys(ventilated.values())),
             "ventilation": tuple(one.path for one in needed if not one.value)}
+    if carers:
+        fill["gives"] = listed(f"{one.place}, {one.name}: {one.wrote}" for one in carers)
+    if needed:
+        fill |= {"equipment": listed(one.name for one in needed),
+                 "has": listed(count(one.value, words.RESOURCES[one.counts]) for one in needed)}
     if care := catalogue.level(who):
         fill |= {"level": words.LEVELS[care["kind"]], "needed": minutes[care["field"]],
                  "seat": f"platform.places.{care['place']}"}

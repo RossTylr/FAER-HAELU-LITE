@@ -19,9 +19,9 @@ it is built.
 | Part | State |
 |---|---|
 | The engine (`engine/`, 1,205 lines of Python, standard library only) | Plays one facility: one platform pool, and at most one theatre, one critical care module and one ward, none of these three compulsory. A casualty whose route asks for what the facility does not have is refused by name. A facility may carry its own route, written in its file or named from `data/routes/`, as one with a ward must; with none it is played by `data/route.toml`, which never uses a ward. Which modules it has, how many places and staff, and its route are changed by data alone. Every queue is ordered by clinical priority, then by time of asking. Nurses and doctors are measured: what is drawn of them is recorded, beyond those present if it comes to that, and nobody waits for them. Lean staff no longer lock a run, and the app says how far short of staff it was |
-| The planner app (`planner/`, Streamlit) | Four screens: read a run; design a facility by counts; write or draw a casualty stream; compare two or three designs against the same casualties. Until turn A13, the next one, it refuses any laydown without a ward, its own worked examples among them |
+| The planner app (`planner/`, Streamlit) | Four screens: read a run; design a facility by counts; write or draw a casualty stream; compare two or three designs against the same casualties. A design has a theatre and critical care, with a ward or without; the app chooses the route that plays it from the places it has, and says which |
 | The checks (`scripts/`, `tests/`) | 335 evaluator lines pass, none fail, 8 wait for cases I have not yet written. 41 inputs are pinned event by event |
-| Not yet built | A facility with resuscitation in front; a page of the app for a facility without a theatre or critical care, or with its own route; patient types; many runs; a second node |
+| Not yet built | A facility with resuscitation in front; a route in `data/` for a facility without a theatre or critical care, which is played, by the engine and in the app, only if its own file writes a route out; patient types; many runs; a second node |
 
 ## Run it
 
@@ -29,7 +29,7 @@ Python 3.11 or later. The engine and the scripts need nothing beyond the standar
 Streamlit, Plotly and pytest.
 
 ```sh
-# the planner app (until turn A13 it opens on a laydown it refuses)
+# the planner app
 pip install -r planner/requirements.txt
 streamlit run planner/app.py
 
@@ -40,7 +40,7 @@ python3 viewer/page.py run.json --case cases/01_110.toml --out page.html
 # check everything
 python3 scripts/evaluate.py          # ends: 335 pass, 0 fail, 8 waiting for the owner
 python3 -m pytest tests -q           # the build kit's own tests (several minutes)
-python3 -m pytest planner/tests -q   # the app's tests (most fail until turn A13)
+python3 -m pytest planner/tests -q   # the app's tests
 ```
 
 ## How it works
@@ -104,8 +104,7 @@ plan. `BUILD.md` is the full account and `AGENTS.md` the rules.
 ## What is and is not established
 
 - The evaluator, gates, ledger, next-turn logic and viewer run and are tested. The app has its own tests, one of
-  which holds the account's balance on every pinned case. Most of them, that one too, fail until turn A13, because
-  the app takes every laydown to have a ward.
+  which holds the account's balance on every case the engine plays.
 - The pins show that behaviour has not moved since the engine was brought in, except where a turn moved it on
   purpose. They do not show that the behaviour is right; only the hand cases speak to that, and there are few.
 - The modularity gates are written and tested but not armed, and their own count of data words still written in

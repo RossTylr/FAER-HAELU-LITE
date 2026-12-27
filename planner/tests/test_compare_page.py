@@ -9,7 +9,8 @@ from streamlit.testing.v1 import AppTest
 from planner import run, store, words
 from planner.catalogue import BIGGEST
 from planner.design import Casualties, Laydown
-from planner.tests.support import EACH_TABLE, app, go, locked_at_once, quiet, staff_limit, text
+from planner.tests.support import (EACH_TABLE, KINDS, ONE_BED, SENT_ON, SURGE, app, go, holding, locked_at_once, quiet,
+                                   staff_limit, text)
 from planner.tests.test_casualties_page import ask, grid
 from planner.tests.test_compare import NEVER_HERE
 from planner.tests.test_facts import NEVER
@@ -90,6 +91,78 @@ def test_of_three_the_page_says_which_of_them_differ_from_the_first_in_one_figur
             "those two cannot be put down to one alone. one nurse differs from 01_110 in 1 of them.") in said(at)
     pick(at, "one nurse", "01_110", "two")  # each now differs from the first in one figure, and not in the same one
     assert "cannot be put down" not in said(at) and said(at).count("differs from one nurse in 1 of them.") == 2
+
+
+def side_by_side(*laydowns: Laydown) -> AppTest:
+    """The page with these laydowns picked, in this order, against the casualties of hand case 12."""
+    now = store.Hand(beside=tuple(one.name for one in laydowns))
+    for one in (Casualties(ONE_BED, run.load(ONE_BED)["casualty"], own=True), *laydowns):
+        now.put(one)
+    return app("compare", **{store.HAND: now})
+
+
+def test_one_ward_bed_beside_one_bed_and_a_surge_place_states_what_the_two_hand_cases_sign():
+    """The bay blocked for 165 minutes and for none, and the run ended at 1,260 and at 1,095."""
+    at = side_by_side(*(Laydown(case, run.load(case)["facility"], own=True) for case in (ONE_BED, SURGE)))
+    assert f"the same for every laydown here: the list {ONE_BED}, 3 casualties" in said(at)
+    differ, went, waited, _ = (t.value for t in at.table)
+    assert {row: differ.loc[row].tolist() for row in differ.index} == {"ward, surge places": ["0", "1"]}
+    assert went.loc["itu bay, blocked"].tolist() == [165, 0, -165]
+    assert went.loc["minutes the run is read for"].tolist() == [1260, 1095, -165]
+    assert went.loc["ward, surge"].tolist() == [0, 135, 135] and waited.loc["ward, short of it"].tolist() == [165, 0, -165]
+    for told in ("**165 / 0** unit-minutes itu bay stood blocked", "**1,260 / 1,095** the last minute each run is read to",
+                 "Itu bay, blocked: 165 unit-minutes in 12_ward_one_bed and 0 in 13_ward_surge.",
+                 "12_ward_one_bed ended at minute 1,260 and 13_ward_surge ended at minute 1,095.",
+                 "1 figure differs, and 23 are the same.", words.STRIP, f"Surge is {words.OVER_BEDS}."):
+        assert told in said(at), told
+    assert "do not all go by one route" not in said(at) and "<b>surge</b></span>" in at.main.get("html")[0].proto.body
+
+
+@pytest.mark.parametrize("ward_first", [False, True])
+def test_a_laydown_with_a_ward_is_compared_with_one_without_in_either_order_and_the_page_says_which_goes_by_which_route(
+        ward_first):
+    """No row of what the one without has not got is blank: it has no ward, and none of the minutes of one."""
+    bare, ward = Laydown("bare", holding(*KINDS[:2])), Laydown("warded", holding(*KINDS))
+    at = side_by_side(*((ward, bare) if ward_first else (bare, ward)))
+    differ, went, *_ = (t.value for t in at.table)
+    assert not at.warning and not at.error and differ["bare"].tolist() == ["no ward"] * 4
+    assert differ["warded"].tolist() == ["1", "1", "30", "240"]
+    assert went.loc["ward, how many", ["bare", "warded"]].tolist() == [0, 2] and went.loc["ward, surge", "bare"] == 0
+    each = {"bare": "bare by the standard route", "warded": "warded by the route ward"}
+    first, second = differ.columns
+    assert f"The laydowns do not all go by one route: {each[first]} and {each[second]}." in said(at)
+    assert not NEVER.search(told := said(at).replace("which design is better, whether a difference is worth having", "")
+                            ) and not NEVER_HERE.search(told)
+
+
+def test_a_third_laydown_with_a_ward_takes_nothing_from_what_the_page_says_of_two_without_one():
+    """They differ in the levels of care their bay gives, which changes nothing in the run of the third. The first calls
+    its bay what the third calls its ward, and the two are told apart."""
+    one, two, ward = holding(*KINDS[:2]), holding(*KINDS[:2]), holding(*KINDS)
+    one["module"][1]["name"], two["module"][1]["stands_in_for"] = "ward", []
+    laydowns = Laydown("one", one), Laydown("two", two), Laydown("warded", ward)
+    people = [c | {"ward_need_min": 0, "critical_care_need_min": 2880} for c in run.load(ONE_BED)["casualty"]]
+    now = store.Hand(beside=("one", "two"))
+    for each in (Casualties("critical care alone", people), *laydowns):
+        now.put(each)
+    at = app("compare", **{store.HAND: now})
+    said_of_two, values = "two differs from one in 1 of them.", ["critical care and ward care", "critical care"]
+    cares = plain("ward or itu bay (critical care place), levels of care it gives")
+    assert at.table[0].value.loc[cares].tolist() == values and said_of_two in said(at)
+    differ, went, *_ = (t.value for t in pick(at, "one", "two", "warded").table)
+    assert differ.loc[cares].tolist() == [*values, "changes nothing in its run"] and len(differ) == 5
+    assert f"5 figures differ, and 20 are the same. {said_of_two} warded differs from one in 4 of them" in said(at)
+    called = {row.partition(",")[0] for row in [*differ.index, *went.index] if "ward" in row.partition(",")[0]}
+    assert called == {plain(name) for name in ("ward (ward)", "ward or itu bay (bay)", "ward or itu bay (critical care place)")}
+
+
+def test_laydowns_without_staff_are_compared_and_said_to_have_none():
+    one = holding("theatre") | {"route": SENT_ON}
+    two = one | {"module": [one["module"][0] | {"places": 2}]}
+    at = side_by_side(Laydown("one table", one), Laydown("two tables", two))
+    assert not at.warning and len(at.table) == 3 and "No place in these laydowns has staff." in said(at)
+    assert "1 figure differs, and 10 are the same." in said(at) and "nurse" not in said(at)
+    assert "surge" not in {word.lower() for word in re.findall(r"\w+", said(at))}  # nor has any of them a ward
 
 
 def test_a_place_called_something_else_is_no_figure_and_what_differs_is_still_put_down_to_the_one_that_does():

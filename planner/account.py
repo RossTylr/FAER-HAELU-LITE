@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import cache, cached_property
 from itertools import chain, groupby
 
@@ -56,6 +56,12 @@ class Interval:
     def lacks(self, who: str) -> dict[str, tuple[int, int]]:
         """What a waiting casualty's request is short of now. Never empty: a sweep refuses a wait for nothing."""
         return self.missing[self.asks[who]]
+
+    def surge(self, r: str, beds: int) -> int:
+        """How many more casualties are in a place than it has beds (ruling R25). One that is reserved for a casualty
+        not yet there, or is being reset after one, has nobody in it."""
+        there = sum(units for state, units in self.held[r].values() if state in ("working", "blocked"))
+        return max(0, there - beds)
 
     @cached_property
     def spare(self) -> dict[str, set[str]]:
@@ -177,6 +183,7 @@ class Row:
     blocks: dict[str, int]  # of the blocked, the unit-minutes in which the casualty holding it was short of each other
     peak: int  # the most units held at any one minute
     waited: int  # the casualty-minutes waited short of it
+    surge: int  # the part of working and blocked beyond the beds of a place (R25): nought, if no beds are counted in it
 
     @property
     def held(self) -> int:
@@ -184,13 +191,14 @@ class Row:
         return sum(n for state, n in self.states.items() if state not in ("off", "free"))
 
 
-def account(intervals: list[Interval], have: dict[str, int], start: int = 0, end: int | None = None) -> dict[str, Row]:
-    """Every resource's unit-minutes by state, over a run or the minutes of it from start to end. Refused unless each
-    resource's states, less what was drawn of it beyond what the facility has, sum to what the facility has of it times
-    the length of those minutes."""
+def account(intervals: list[Interval], have: dict[str, int], start: int = 0, end: int | None = None,
+            beds: dict[str, int] | None = None) -> dict[str, Row]:
+    """Every resource's unit-minutes by state, over a run or the minutes of it from start to end; and, of a place that
+    has beds, those beyond them. Refused unless each resource's states, less what was drawn of it beyond what the
+    facility has, sum to what the facility has of it times the length of those minutes."""
     end = intervals[-1].end if end is None else end
     minutes = {r: dict.fromkeys(STATES, 0) for r in have}
-    short, wanted, waited = Counter(), Counter(), Counter()
+    short, wanted, waited, surge = Counter(), Counter(), Counter(), Counter()
     wants, blocks = {r: Counter() for r in have}, {r: Counter() for r in have}
     for i in intervals:
         length = i.within(start, end)
@@ -207,11 +215,12 @@ def account(intervals: list[Interval], have: dict[str, int], start: int = 0, end
                 wants[r].update(dict.fromkeys(lacks, units * length))
         for line, many in i.lines.items():
             waited.update(dict.fromkeys(i.missing[line], many * length))
+        surge.update({r: i.surge(r, many) * length for r, many in (beds or {}).items()})
     for r, n in have.items():
         total = sum(minutes[r].values()) - short[r]
         require(total == n * (end - start), f"{r}: its states sum to {total} unit-minutes, not {n} x {end - start}")
     peak = {r: max(sum(n for state, n in i.held[r].values() if state != "off") for i in intervals) for r in have}
-    return {r: Row(n, minutes[r], short[r], wanted[r], dict(+wants[r]), dict(+blocks[r]), peak[r], waited[r])
+    return {r: Row(n, minutes[r], short[r], wanted[r], dict(+wants[r]), dict(+blocks[r]), peak[r], waited[r], surge[r])
             for r, n in have.items()}
 
 
@@ -277,6 +286,8 @@ class Reading:
     waits: list[Wait]
     holdings: list[Holding]
     measured: frozenset[str] = frozenset()  # the resources no request waits for (ruling R18)
+    # by resource, of a place that has beds and surge places, which the engine counts together: its beds (ruling R25)
+    beds: dict[str, int] = field(default_factory=dict)
 
     @property
     def status(self) -> str:
@@ -292,6 +303,11 @@ class Reading:
     def end(self) -> int:
         """The run's last minute: when it drained or locked, or, for one cut short, when it was cut."""
         return self.record["until"]
+
+    @cached_property
+    def surge_places(self) -> dict[str, int]:
+        """By resource, of a place that has any: its surge places, the units that are there beside its beds."""
+        return {r: self.have[r] - beds for r, beds in self.beds.items() if self.have[r] > beds}
 
     @cached_property
     def queue(self) -> list[tuple[int, int]]:
@@ -332,14 +348,16 @@ class Reading:
         """The account of how the run ends, as if it stood so for one minute: unit-minutes are units then, and
         casualty-minutes casualties. What begins in the run's last minute has no minutes of its own to be told by, and a
         run may lock in the minute its first waits begin."""
-        return account([replace(self.intervals[-1], start=0, end=1)], self.have)
+        return account([replace(self.intervals[-1], start=0, end=1)], self.have, beds=self.beds)
 
     @cached_property
     def stood(self) -> set[str]:
-        """Each state that any unit stood in at any time, how the run ends among it, and "wanted" if one stood free but
-        wanted. What begins in the run's last minute has no unit-minutes, and stood so all the same."""
+        """Each state that any unit stood in at any time, how the run ends among it; "wanted" if one stood free but
+        wanted, and "surge" if a place had more casualties in it than beds. What begins in the run's last minute has no
+        unit-minutes, and stood so all the same."""
         rows = [*self.rows.values(), *self.last.values()]
-        return {how for row in rows for how, n in row.states.items() if n} | {"wanted" for row in rows if row.wanted}
+        every = (row.states | {"wanted": row.wanted, "surge": row.surge} for row in rows)
+        return {how for one in every for how, n in one.items() if n}
 
     @cached_property
     def priority(self) -> dict[str, str]:
@@ -355,11 +373,13 @@ class Reading:
         return [i for i in self.intervals if i.start < end and i.end > start] + self.intervals[-1:] * still
 
 
-def read(record: dict, have: dict[str, int], measured: frozenset[str] = frozenset()) -> Reading:
-    """Read a record against what the facility has, and which of it is measured and never limits. Raises Unbalanced, and
-    gives no figure, if it does not add up."""
+def read(record: dict, have: dict[str, int], measured: frozenset[str] = frozenset(),
+         beds: dict[str, int] | None = None) -> Reading:
+    """Read a record against what the facility has, which of it is measured and never limits, and, of what has surge
+    places, how much is beds. Raises Unbalanced, and gives no figure, if it does not add up."""
     intervals = sweep(record, have, measured)
-    return Reading(record, have, intervals, account(intervals, have), waits(intervals), holdings(intervals), measured)
+    return Reading(record, have, intervals, account(intervals, have, beds=beds), waits(intervals), holdings(intervals),
+                   measured, beds or {})
 
 
 @dataclass(frozen=True)
@@ -385,5 +405,5 @@ def shares(reading: Reading, length: int, start: int = 0, end: int | None = None
             queue = Counter(reading.priority[who] for who in i.asks)
             waited.update({p: n * i.within(a, b) for p, n in queue.items()})
             most |= queue
-        out.append(Share(a, b, account(during, reading.have, a, b), waited, most))
+        out.append(Share(a, b, account(during, reading.have, a, b, reading.beds), waited, most))
     return out

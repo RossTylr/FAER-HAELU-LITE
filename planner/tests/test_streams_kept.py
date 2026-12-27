@@ -47,6 +47,17 @@ def test_whatever_is_saved_is_opened_again_as_it_was(field, streams):
             assert back == one and same(back.casualty, one.casualty), value
 
 
+def test_a_copy_of_a_list_with_a_figure_that_no_file_holds_is_saved_once_its_own_is_put_right(streams):
+    """What it was copied from is kept beside it as it then stood, in the words that a page has for the figure."""
+    first, *rest = MINE.casualty
+    source = replace(MINE, casualty=[first | {"surgery_min": 1.5}, *rest])
+    one = replace(copied(source, "b"), casualty=MINE.casualty)
+    path = store.save(one)
+    back = store.opened(path.name, Casualties)
+    assert same(back.casualty, MINE.casualty) and store.kept(one).holds == store.kept(back).holds == "this"
+    assert back.copied == (MINE.name, [first | {"surgery_min": "1.5"}, *rest])
+
+
 def test_a_drawn_list_s_file_holds_its_seed_all_that_was_asked_for_and_its_rows(streams):
     doc = tomllib.loads(store.save(DRAWN).read_text(encoding="utf-8"))
     assert [*doc] == ["name", "planner", "casualty"] and same(doc["planner"]["asked"], ASKED)

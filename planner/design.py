@@ -77,6 +77,28 @@ def edited(laydown: Laydown, path: Path, value: object) -> Laydown:
                    assumed=tuple(p for p in laydown.assumed if p != path))
 
 
+def added(laydown: Laydown, place: dict) -> Laydown:
+    """The laydown with one more place."""
+    return replace(laydown, facility=put(laydown.facility, ("module",), [*laydown.facility["module"], place]))
+
+
+def without(laydown: Laydown, kind: str) -> Laydown:
+    """The laydown without its place of a kind."""
+    facility = put(laydown.facility, ("module",), [row for row in laydown.facility["module"] if row["kind"] != kind])
+    stand = (moved(path, laydown.facility, facility) for path in laydown.assumed)
+    return replace(laydown, facility=facility, assumed=tuple(path for path in stand if path))
+
+
+def moved(path: Path, before: dict, after: dict) -> Path | None:
+    """Where the figure at a path in one facility stands in another: a place is found by its kind, wherever each of them
+    writes it, as paired says. None if the other has not got the place. What stands in no one place, and so the list of
+    the places too, is where it was."""
+    if path[0] != "module" or len(path) == 1:
+        return path
+    n = next(n for (m, _), (n, _) in paired(before["module"], after["module"]) if m == path[1])
+    return None if n is None else ("module", n, *path[2:])
+
+
 def at(found: object, path: Path) -> object:
     """The figure at a path in a facility; None, which no case file can hold, if nothing is written there."""
     for step in path:

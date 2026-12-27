@@ -3,6 +3,107 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## A13
+
+Round 2, fresh skeptic, after the one revision: **VERDICT: PASS**, no finding; 23 rules broken one at a time, 20 caught. F1 to
+F3 and S1 to S10 of round 1 are closed: each was done again on the revised tree, with all the tests, 565 recorded pages and
+some 400 random runs. This review was begun twice: the first had reported nothing when S10 was seen, and was stopped for it.
+U1 and U2 are round 1's again.
+- U1: For the owner: MUTATE — I took out `hand().taken += 1` at `planner/store.py:231`, which starts the boxes afresh when a
+  place is added or taken away. The copy's evaluator (335 pass, 0 fail) and all 2,482 of the app's tests still pass. But after
+  "Take the ward away" on a file that writes its ward before its bay, the bay's boxes show the ward's turnaround (45, where 20
+  is in hand) and the ward's name. — The ward's turnaround and the bay's, in a laydown that writes its ward first, with the
+  bay's turnaround box read after the ward is taken away. Both are 30 in the test that has such a laydown
+  (`planner/tests/test_laydown_page.py:664`).
+- U2: For the owner: MUTATE — I took `side.reading.beds.get(r)` out of what `alike` compares at `planner/compare.py:161`. All
+  2,482 of the app's tests still pass, and the evaluator reads nothing under planner/. But Compare, on one bed and one surge
+  place against two beds, then leaves the ward undrawn as having done "the same in every design", though surge is 375 and 0
+  unit-minutes. — How two wards with the same number of places in all divide them between beds and surge places (one and one
+  against two and none).
+- U3: For the owner: MUTATE — I took out the half of `Catalogue.uses` that reads what a route's requests ask for, at
+  `planner/catalogue.py:213`, leaving only what its steps hold. All 2,482 of the app's tests still pass, and the evaluator
+  reads nothing under planner/. A probe showed that the engine does play a route that asks for a place none of its steps
+  holds. — The kinds of place a route in data/ asks for and the kinds its steps hold; they are the same in both routes there.
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. F1 to F3 went back to the builder, with S1 to S9 from checkers run beside it on
+copies, and S10, seen in a real browser once those were fixed.
+- (fixed) F1: GENERAL — `planner/catalogue.py:242-246`, shown by `planner/pages/laydown.py:91-92` — For a hand case's own
+  laydown, the line saying which route plays it names the route the app would choose, not the one the file goes by. Laydown
+  then contradicts itself. — I took the `route = "ward"` line out of a scratch copy of hand case 13, opened it from Read and
+  looked at Laydown. The notice says "The route ward plays the kinds of place this laydown holds, and its file goes by the
+  standard route." Places says "This laydown goes by the route ward because it has a theatre, a critical care place and a
+  ward." The engine plays that file without ever holding the ward. It fails the other way round too: with `route = "ward"`
+  written into 01_110, Places says "goes by the standard route". No file in cases/ is like this today.
+- (fixed) F2: GENERAL — `planner/pages/laydown.py:87-88` and `:97`, with `planner/catalogue.py:258` — Laydown stops with an
+  exception on a file that holds two wards, a fault the app has its own sentence for ("This laydown writes one kind of place
+  twice: ward."). Each ward gets a "Take the ward away" row, and both rows have the key `place/ward`. — I saved hand case 13's
+  laydown with a second ward in a temporary designs folder and opened it with the page's own "Open it". The page raises "There
+  are multiple elements with the same `key='ui-row-place/ward'`", draws only Places (17 boxes), and raises it again on redraw.
+  HEAD draws the same file whole: Places, Staff, Platforms and Policy, 33 boxes, no exception. Only a file edited by hand can
+  hold two wards; the app cannot make one.
+- (fixed) F3: GENERAL — `planner/store.py:401` — The warning shown before a file is opened counts the app's own route as one
+  of the planner's figures whenever the file and the laydown in hand differ in having a ward. The comment above it (399-400)
+  says the route is no figure. — I saved a laydown "mine" with a ward, took the ward away, and chose the file under Open. The
+  page says "7 figures of it are not what the file holds". The seven counted are the ward's kind, name, beds, surge places,
+  turnaround and step-down time, and `route`. Without the route it is 6.
+- (fixed) S1: this turn's own, and it lost work — a copy taken while an added ward was blank or half filled in could never be
+  saved ("planner.copied.facility.module.2.beds: a NoneType (None) cannot be written"). Older, of the same cause: a copy taken
+  while a box held 1.5.
+- (fixed) S2, with F3: of the seven only four are the planner's figures.
+- (fixed) S3: on Compare, a critical care place that goes by the name of another laydown's ward was not told apart from it
+  (`planner/words.py`, `together`).
+- (fixed) S4: on Compare, a third laydown with a ward hid that the two others differ in the levels of care their critical care
+  place gives ("B differs from A in none of them").
+- (fixed) S5: older, and with a ward it reached the bay — in a chain, a casualty who had left a place that was being reset was
+  said to have held it, and so to have kept others from it (`planner/chain.py`, `behind` and `full`).
+- (fixed) S6: a file whose list of what is assumed names no figure stopped "Take the ward away" (`planner/design.py`,
+  `moved`).
+- (fixed) S7: a chain left out that the casualty in the ward was itself held up by the ambulance, and by whom, where the names
+  of what was short had been told already for other minutes: 82 of 8,103 stretches in 400 random runs with a ward, none of
+  7,605 without one.
+- (fixed) S8: two refusals said that the model needs care "to be more than the minutes until a casualty is fit to move". With
+  a ward that is untrue: it holds the care against the figure itself.
+- (fixed) S9: of a file that names a route that there is not, Laydown said that "a run of this laydown goes by" it.
+- (fixed) S10: this turn's own — with three of the app's own worked examples on Compare, the fourth's longer name made some
+  tables wider than the 1,000 pixels each was given, on a page of 1,200: the last column stood out of sight, or its figures
+  were cut through, so that "-206" could be read as another number (`planner/ui/blocks.py`, `ledger`).
+- U1: For the owner: MUTATE — I took out `planner/store.py:231`, so the boxes are not begun anew when a place is added or
+  taken away. The copy's evaluator (335 pass; it reads nothing in planner/) and all 2,431 app tests still pass, although the
+  bay's boxes then show the ward's name and turnaround. — The ward's turnaround and the bay's would have to differ, in a
+  laydown that writes the ward before the critical care place, with the bay's boxes read after the ward is taken away.
+- U2: For the owner: MUTATE — I left the beds out of what makes two lanes alike (`planner/compare.py:160`). All 2,431 app
+  tests pass, although Compare then draws no lane for a ward whose surge differs. — Two laydowns whose wards have the same
+  number of places in all would have to differ in how many are beds: 1 bed and 1 surge place against 2 beds.
+- U3: For the owner: MUTATE — I stopped cutting the surge strip to the minutes viewed (`planner/charts.py:398`). All 2,431 app
+  tests pass. — The minutes viewed and the minutes of surge would have to differ: one stretch shown by itself, with surge that
+  begins before it or goes on after it.
+- U4: For the owner: MUTATE — I worked out the side margin without the surge places (`planner/charts.py:187`). All 2,431 app
+  tests pass, although the margin is then 105 pixels where the label needs 133. — The length of the ward's line of beds and
+  surge places would have to differ from every other name at the side by being longer, as "10 beds, 10 surge" is.
+- U5: For the owner: MUTATE — I made `due < until` into `due <= until` (`planner/messages.py:125`). All 2,431 app tests pass.
+  — The cause of the refusal would have to differ while the two times are equal: a casualty due back in theatre in the very
+  minute it is fit to step down, refused with "care still owed needs an integer >= 0" by a route its file writes out.
+
+Small, and left:
+- on Compare, of figures that tie, the minutes a place stood blocked now come before the minutes it was free but wanted, for
+  laydowns with and without a ward (`planner/compare.py`, `idle`). Both are true, and the worked examples read as they did.
+- older: in one laydown, a critical care place named "ward" and the ward itself give two figures one name in "What has
+  changed" and in refusals.
+- older: "1 minutes after", where a figure is 1.
+- with a ward's name of more than about 25 letters and figures of five digits, the account's surge column falls off the right
+  of the table and has to be scrolled to.
+- a chain on Read does not tell again of a casualty it has told of once: older, where a second wait of its own holds up the
+  same stretch (150 of 7,605 stretches in 400 random runs without a ward, 217 of 8,103 with one); and rarely where one wait
+  goes on while others come to ask (7 of 6,522 chains with a ward, 118 before the revision). What is said is true, and the
+  casualty's own stretch says the rest.
+- a file written by hand that holds one kind of place twice, which the engine refuses: with its ward anywhere but last, taking
+  the ward away or putting it back makes the warning count more figures than were changed (`planner/design.py`, `paired`). It
+  never says too few.
+- older: on Compare a row's name is cut at 350 pixels, and names of laydowns longer than the worked ones can still make a
+  table wider than the page; it then scrolls under its names.
+- closed by this turn: A12's first small line (a third kind of place in `data/facility.toml` made the app refuse every laydown
+  without one).
+
 ## W1
 
 Attempt 2: **BUILT**. The owner corrected the four checks in `scripts/` (be6441e) and accepted both capabilities (R42), so the

@@ -12,9 +12,11 @@ import pytest
 from planner import run, words
 from planner.account import Reading, read
 from planner.chain import Teller
-from planner.facts import assumptions, facts, growing, headline, idle, lined, numerals, staffed, status
-from planner.tests.support import (EACH_TABLE, LOCKED, PINNED, PLAYED, arriving, by_hand, cut, drawn, facing,
-                                   locked_at_once, overdrawn, played, reading, staff_limit, stretches, teller)
+from planner.facts import assumptions, facts, growing, headline, idle, lined, numerals, staffed, status, surged
+from planner.tests.support import (EACH_TABLE, LOCKED, ONE_BED, PINNED, PLAYED, SENT_ON, SURGE, arriving, by_hand, cut,
+                                   drawn, facing, holding, locked_at_once, overdrawn, played, reading, staff_limit,
+                                   stretches, teller, warded)
+from planner.tests.support import told as played_and_read
 from planner.tests.test_account import QUEUES
 from planner.words import number
 
@@ -67,14 +69,19 @@ def test_nothing_is_said_to_have_stood_free_only_where_nothing_did_staff_among_i
 
 @pytest.mark.parametrize("case", PLAYED)
 def test_the_minutes_to_being_fit_to_move_run_from_the_step_the_sentence_names(case):
-    """The engine counts them from admission, which is later than the end of surgery wherever admission waits."""
-    _, record, _ = played(case)
+    """The engine counts them from admission, which is later than the end of surgery wherever admission waits; and, for a
+    casualty who has stepped down to a ward, from then (ruling R41)."""
+    raw, record, _ = played(case)
     at = {(e["event"], e["who"]): e["t"] for e in record["events"] if "who" in e}
-    told = "\n".join(assumptions(reading(case), teller(case).names, record["input"]["facility"], {}, ""))
-    minutes, step = re.search(r"^a casualty is fit to move (\d+) minutes after (.+)$", told, re.M).groups()
-    since = {"it is admitted from surgery": "admit", "surgery": "finished"}[step]
+    told = "\n".join(assumptions(reading(case), teller(case).names, raw["facility"], {}, ""))
+    minutes, since = re.search(r"^a casualty is fit to move (\d+) minutes after (.+)$", told, re.M).groups()
+    steps = {"it is admitted from surgery": ("admit",),
+             "it comes into the place it leaves from: the ward or, if it is ventilated, the critical care place": (
+                 "step_down", "admit")}[since]
+    assert (len(steps) == 2) == (case in (ONE_BED, SURGE))
     fit = [who for event, who in at if event == "fit"]
-    assert fit and {at["fit", who] - at[since, who] for who in fit} == {int(minutes)}
+    came = {who: next(at[step, who] for step in steps if (step, who) in at) for who in fit}
+    assert fit and {at["fit", who] - came[who] for who in fit} == {int(minutes)}
 
 
 @pytest.mark.usefixtures("staff_limit")
@@ -335,11 +342,98 @@ def test_the_packaging_figure_is_said_to_be_drawn_where_the_casualty_s_care_does
     assert "where its care does not draw more" in words.figure("nonvent_packaging_points", 60)
 
 
+# ---- a ward, and a laydown without one kind of place or another
+
+
+def at_the_ward(points: int, packing: int) -> tuple[dict, dict[str, dict]]:
+    """An input with a ward of one bed, and by casualty what the record of its run says each held: V, who is ventilated;
+    two in critical care who are not; and two who need ward care and no critical care."""
+    ventilated = next(c for c in run.load("01_110")["casualty"] if c["ventilated_after_surgery"])
+    critical, _, ward = sorted(run.load(ONE_BED)["casualty"], key=lambda c: "BCW".index(c["id"]))
+    people = [one | {"id": who, "arrives_min": minute} for who, one, minute in (
+        ("V", ventilated, 0), ("K", critical, 10), ("L", critical, 20), ("W", ward, 30), ("X", ward, 40))]
+    raw = warded(people, 1, 0)
+    raw["facility"]["policy"].update(ward_nurse_points=points, nonvent_packaging_points=packing, fit_to_move_min=200)
+    held = {who: {} for who in "VKLWX"}  # by casualty and step: the minute, and what it holds from then on
+    for e in run.play(raw)["events"]:
+        if e.get("who") in held:
+            before = next(reversed(held[e["who"]].values()), (0, {}))[1]
+            held[e["who"]][e["event"]] = e["t"], before | {r: (state, units) for r, state, units in e["changes"]}
+    return raw, held
+
+
+@pytest.mark.parametrize("points, packing", [(20, 45), (50, 40), (30, 60)])
+def test_what_is_said_of_a_run_by_the_ward_s_route_is_what_its_record_does(points, packing):
+    """Every rule and every setting whose words are not the standard route's (rulings R25 and R37 to R41), and the names
+    of the figures that mean something else there."""
+    raw, held = at_the_ward(points, packing)
+    said = "\n".join(words.settings(raw["facility"], ""))
+    assert said.startswith("\n".join(words.BY_ROUTE["ward"]["rules"])) and "standard" not in said
+    places = {who: {r for _, there in steps.values() for r in ("bay", "ward") if r in there} for who, steps in held.items()}
+    assert places == {"V": {"bay"}, "K": {"bay", "ward"}, "L": {"bay", "ward"}, "W": {"ward"}, "X": {"ward"}}
+    leaves = {who: [r for r in ("bay", "ward") if steps["handover"][1].get(r, ("free",))[0] == "working"]
+              for who, steps in held.items()}
+    assert leaves == {"V": ["bay"], **dict.fromkeys("KLWX", ["ward"])}
+    waited = 0
+    for who in "KL":
+        (admitted, _), (fit, blocked), (down, _) = (held[who][step] for step in ("admit", "fit_to_step_down", "step_down"))
+        waited += down - fit
+        assert blocked["bay"][0] == "blocked" and fit - admitted == 240
+    assert waited and "is fit to step down 240 minutes after it is admitted from surgery" in said
+    for who in "WXKL":  # in the ward each draws the points of ward care, and packaged no fewer than those of packaging
+        assert held[who]["fit"][1]["nurse"][1] == held[who]["handover"][1]["nurse"][1] == points
+        assert held[who]["package"][1]["nurse"][1] == max(points, packing)
+        assert who in "WX" or held[who]["admit"][1]["nurse"][1] == 30
+    assert f"drawn for a casualty in the ward, whatever care it came for: {points}\n" in said + "\n"
+    assert f"is packaged: {packing}, or what its care in the ward draws where that is more" in said
+
+
+def test_a_figure_that_means_more_by_the_ward_s_route_has_another_name_there_and_no_other_figure_has():
+    renamed = {field for field in words.FIGURES if words.figure(field, 60) != words.figure(field, 60, (), ["ward"])}
+    assert renamed == words.BY_ROUTE["ward"]["figures"].keys() == {
+        "fit_to_move_min", "ward_nurse_points", "nonvent_packaging_points", "patients_per.nurse_not_ventilated"}
+    assert words.figure("fit_to_move_min", 60, (), ["", "ward"]) == words.figure("fit_to_move_min", 60, (), ["ward", ""])
+    assert words.figure("fit_to_move_min", 60, (), ["another"]) == words.figure("fit_to_move_min", 60)
+
+
+def test_a_route_there_are_no_words_for_is_named_and_said_to_be_one_that_the_settings_may_not_tell():
+    policy = holding("theatre", "critical_care")
+    first, *rest = words.settings(policy | {"route": "straight on"}, "")
+    assert first.startswith("a run of this laydown goes by the route straight on, and this app has no words for")
+    assert rest == words.settings(policy, "") and words.settings(policy | {"route": SENT_ON}, "")[0] == words.OWN_ROUTE
+
+
+@pytest.mark.parametrize("case, told", [
+    (ONE_BED, "ward, none beyond its 1 bed."), (SURGE, "ward, 135 unit-minutes beyond its 1 bed."),
+    ("01_110", ".")])
+def test_surge_is_told_of_a_ward_in_unit_minutes_beyond_its_beds(case, told):
+    assert surged(reading(case), teller(case).names) == told
+
+
+def test_surge_that_begins_in_the_last_minute_a_run_is_read_to_is_not_told_as_none():
+    record, have = cut(SURGE, 300)
+    assert surged(read(record, have, run.measured(), {"ward": 1}), teller(SURGE).names) == (
+        "ward, from the last minute read beyond its 1 bed.")
+
+
+def test_of_a_laydown_that_has_no_staff_none_is_said_to_be_drawn_waited_for_or_short():
+    """A theatre alone, by a route that its file writes out."""
+    raw = run.load(SURGE) | {"facility": holding("theatre") | {"route": SENT_ON}}
+    t = played_and_read(raw)
+    assert staffed(t.reading, t.names) == facts(t.reading, t.names)[3] == words.UNSTAFFED
+    assert len(numerals(t.reading, t.names)) == 3 and "nurse" not in " ".join(facts(t.reading, t.names))
+    told = assumptions(t.reading, t.names, raw["facility"], {}, "")
+    assert [x for x in told if x.startswith("admission after surgery")] == [
+        words.setting("admission", "coverage", "a nurse or a doctor")]
+
+
 def test_a_place_and_a_platform_go_by_the_planner_s_own_names():
     facility = {"module": [{"kind": "theatre"}, {"kind": "critical_care", "name": "Pod 3"}],
                 "platform": [{"name": "Merlin"}]}
     names = words.names(run.pools(), facility)
     assert (names.of("bay"), names.of("vehicle"), names.of("table")) == ("Pod 3", "Merlin", "table")
+    ward = words.names(run.pools(), facility | {"module": [{"kind": "ward", "name": "Level 1"}]})
+    assert ward.of("ward") == "Level 1" and [*ward.resources] == ["ward", "vehicle"]  # and of no kind that it lacks
     assert names.of("scanner") == "scanner" and words.request("scan/scanner=1") == "scan"
     assert names.amount("nurse", 30) == "0.5" and names.staff("nurse") and not names.staff("bay")
 
@@ -389,12 +483,12 @@ def test_the_ruling_s_phrases_are_allowed_whole_and_of_an_exceeded_run_alone():
     assert never("Capacity was exceeded.", r) and never("Arrivals outran the facility.", r)
 
 
-@pytest.mark.parametrize("case", PINNED)
+@pytest.mark.parametrize("case", PLAYED)
 def test_no_sentence_of_any_case_gives_advice_a_verdict_or_an_outcome(case):
-    r, t, facility = reading(case), teller(case), played(case)[1]["input"]["facility"]
+    r, t, facility = reading(case), teller(case), played(case)[0]["facility"]
     head, lines = status(r, t)
     links = [link for s in stretches(case).values() for link in t.chain(s)[0]]
-    everything = [head, *lines, growing(r), lined(r), *facts(r, t.names),
+    everything = [head, *lines, growing(r), lined(r), *facts(r, t.names), surged(r, t.names),
                   *assumptions(r, t.names, facility, {}, run.ENGINE),
                   *map(t.label, stretches(case).values()), *(x for link in links for x in (link.head, *link.lines))]
     assert not [x for x in everything if never(x, r)]
