@@ -15,8 +15,8 @@ from planner import run, store, words
 from planner.catalogue import BIGGEST
 from planner.design import at as at_path
 from planner.design import copied, edited
-from planner.tests.support import (EACH_TABLE, KINDS, SENT_ON, SURGE, app, go, holding, played, quiet, staff_limit,
-                                   staff_measured, step, text)
+from planner.tests.support import (EACH_TABLE, KINDS, NOBODY_TO, SENT_ON, SURGE, app, go, holding, played, quiet,
+                                   staff_limit, staff_measured, step, text)
 from planner.tests.test_facts import NEVER
 from planner.words import plain
 
@@ -492,6 +492,15 @@ def test_a_laydown_that_lacks_a_kind_of_place_is_played_by_the_route_its_file_wr
             assert not offers(at) and words.UNSTAFFED in said
 
 
+def test_a_laydown_whose_own_route_takes_nobody_to_some_of_its_places_is_not_played_and_every_page_names_them():
+    """A theatre, a bay and a ward, by the route of a theatre alone."""
+    for at in pages(holding(*KINDS) | {"route": SENT_ON}, run.load(SURGE)["casualty"]):
+        said = text(at).replace("\\", "")
+        assert ("This laydown has a theatre, a critical care place and a ward, and the route it goes by takes nobody to the "
+                "critical care place and the ward.") in said
+        assert f"The engine's own words: {NOBODY_TO.format(['critical_care', 'ward'])}." in said
+
+
 @pytest.mark.parametrize("kind", ["tent", "platform", "policy", "critical care place", "theatre "])
 def test_a_laydown_with_a_kind_of_place_nobody_knows_is_told_of_that_and_not_of_what_it_lacks(kind):
     """The tables have a form for a platform and for the policy, and neither is a kind of place. What the file says, and
@@ -718,7 +727,7 @@ def test_a_critical_care_place_that_is_added_beside_a_ward_is_asked_which_care_i
 # ---- a route of its own
 
 
-@pytest.mark.parametrize("route", [{}, {"route": SENT_ON}])
+@pytest.mark.parametrize("route", [{}, {"route": run.routes()[""]}])
 def test_laydown_and_read_say_first_of_a_route_of_the_laydowns_own_that_the_lines_below_tell_the_standard_one(route):
     raw, first = run.load("01_110"), (
         "- a run of this laydown goes by the route its file carries; the settings below are told as the standard route uses "

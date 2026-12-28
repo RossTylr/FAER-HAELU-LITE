@@ -46,7 +46,12 @@
 #           pool names one of the facility's pools, as data/pools.toml gives them: which field of which module
 #           counts each, and at what scale. A pool that file does not list, named here or in a draw, a bill or a late
 #           row, is refused: "Pools data/pools.toml does not list: [...]". A casualty who would hold some of a pool the
-#           facility does not have is refused as one who asks for it is (see [[bill]]).
+#           facility does not have is refused as one who asks for it is (see [[bill]]). A facility that holds a kind of
+#           place of whose pools no step takes any is refused too: "The route takes nobody to these kinds of place the
+#           facility holds: [...]". That is asked of the units as they are written, for every level, and not of the
+#           casualties who come, nor of whether any could come to the step: a route whose timers let nobody come to it
+#           is played, and nothing is said. To ask for a place, to give one back or to open one late is to take nobody
+#           there.
 #   timer   optional. The timers this step starts, each { after = [whose, which], then = step }. The timer runs
 #           for the figure [whose, which], in minutes; when it runs out, the step named in then starts. A timer of
 #           nought minutes runs out at once, before any other request of that minute is granted. A timer is started

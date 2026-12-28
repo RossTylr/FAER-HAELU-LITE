@@ -41,12 +41,17 @@ NOTICE = f"""
 [data-testid="stExpanderDetails"] {{ padding: {t.HAIR}px 0 {t.SMALL}px; }}
 """
 
+# Where a table would be wider than the page its heads wrap, at a space or where the parts of a name are joined; its
+# figures and the names of its rows do not. Streamlit lets text be broken within a word, and a head would be while there
+# was still room for it whole; "normal" stops that, and so would "keep-all", but Safari then ends no line at a hyphen.
+# The lines are balanced: filled one after another they would part "X less Y" within Y.
 TABLE = f"""
 [data-testid="stMain"] [data-testid="stTable"] :is(td, th) {{ padding: {t.HAIR}px {t.SMALL}px; color: {t.INK};
   font-size: {t.BODY}px; }}
 [data-testid="stMain"] [data-testid="stTable"] thead th {{ border-bottom: 1px solid {t.INK}; vertical-align: bottom; }}
 [data-testid="stMain"] [data-testid="stTable"] thead th, [data-testid="stMain"] [data-testid="stTable"] thead th p {{
-  font-size: {t.CAPTION}px; color: {t.MUTED}; font-weight: {t.MEDIUM}; text-align: right !important; }}
+  font-size: {t.CAPTION}px; color: {t.MUTED}; font-weight: {t.MEDIUM}; text-align: right !important;
+  white-space: normal; word-break: normal; text-wrap: balance; }}
 [data-testid="stMain"] [data-testid="stTable"] tbody td, [data-testid="stMain"] [data-testid="stTable"] tbody td p {{
   font-family: {t.MONO}; text-align: right !important; }}
 [data-testid="stMain"] [data-testid="stTable"] tbody th p {{ font-weight: {t.MEDIUM}; }}

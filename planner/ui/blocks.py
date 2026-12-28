@@ -84,7 +84,8 @@ def notice(kind: str, text: str, icon: str | None = None) -> None:
 
 def ledger(rows: dict[str, dict], alt: str) -> None:
     """A ruled table, a row to each name: figures to the right with their thousands marked, a nought printed but greyed.
-    It is as wide as its figures, and in a window with less room than that it scrolls sideways under its names."""
+    It is as wide as its heads and its figures. Where there is less room than that its heads wrap between their words, and
+    in a window too narrow for that as well it scrolls sideways under its names."""
     frame = pd.DataFrame.from_dict({plain(name): row for name, row in rows.items()}, orient="index")
     figures = list(frame.select_dtypes("number"))
     # the page inside its margins, as a number of pixels: given none, the names do not stay as it scrolls

@@ -4,7 +4,8 @@ commitments. How each part of a route is written is in the head of data/route.to
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from .contract import Plan, Person, figure, label, number, pool_rows, read_when, require, schema, stated, suits
+from .contract import (Plan, Person, facility_rows, figure, label, number, pool_rows, read_when, require, schema,
+                       stated, suits)
 
 Edit = tuple[str, str, int]
 
@@ -308,6 +309,16 @@ def opening(world: Plan, chart: Chart) -> dict[str, Route]:
             take = Action(((row.pool, "off", pools[row.pool]),), ((wait, then),))
             found[row.holder] = Route({row.step: take, then: Action(((row.pool, "free", 0),))}, {}, (0, row.step))
     return found
+
+
+def unvisited(world: Plan, chart: Chart) -> list[str]:
+    """The kinds of place the facility holds that its route takes nobody to, whoever comes: at no level of care does a
+    step take any of a pool they give, as its units are written."""
+    taken = {p for s in chart.steps for p, c, n in s.hold for row in chart.levels
+             if c != "free" and (row.gives[n].get(p, 0) if isinstance(n, str) else n) != 0}
+    rows, kinds = pool_rows()[0], {form["kind"] for form in facility_rows()["module"]}  # the platform is no such kind
+    held = {row["module"] for row in rows if row["name"] in dict(world.capacities)}
+    return sorted(kinds & held - {row["module"] for row in rows if row["name"] in taken})
 
 
 def settled(world: Plan, setting: dict[str, str]) -> bool:

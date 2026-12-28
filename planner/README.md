@@ -120,8 +120,9 @@ there is no resuscitation. Where there is a ward, a casualty who needs ward care
 however full the ward is. One in the bay who is not ventilated steps down to the ward once it is fit to, or stays, with
 the bay blocked, until there is room. A laydown file may write out a route of its own. The app keeps it, plays the
 laydown by it, and adds or takes away no kind of place there; the pages say so, and that they tell the settings as the
-standard route uses them. Durations and needs are planning placeholders, and a type of casualty is only a label on a row
-of them.
+standard route uses them. If that route takes nobody to one of the kinds of place the laydown holds, the laydown is not
+played, and the page names the kind. Durations and needs are planning placeholders, and a type of casualty is only a
+label on a row of them.
 
 ## Where your work is kept
 

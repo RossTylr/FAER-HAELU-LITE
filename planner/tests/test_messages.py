@@ -11,7 +11,7 @@ from planner import catalogue, messages, run, words
 from planner.catalogue import BIGGEST, Box, Catalogue
 from planner.design import at, put
 from planner.messages import TABLE, explain
-from planner.tests.support import KINDS, ONE_BED, SENT_ON, SURGE, WAYS, holding
+from planner.tests.support import KINDS, NOBODY_TO, ONE_BED, SENT_ON, SURGE, WAYS, holding
 from planner.tests.test_facts import NEVER
 from planner.words import written
 
@@ -49,8 +49,8 @@ def says(raw: dict) -> str:
 @cache
 def refused() -> dict[str, tuple[Box | None, object, dict]]:
     """Every refusal reached by one change to the hand case the app opens on, or to the one with a ward: in each box of
-    its laydown, in each field of its casualties, and in what scripts/refusals.toml puts there. Each with the box and what
-    was written in it."""
+    its laydown, in each field of its casualties, in its route, and in what scripts/refusals.toml puts there. Each with the
+    box and what was written in it."""
     found = {}
 
     def ask(raw: dict, box: Box | None = None, value: object = None) -> None:
@@ -71,6 +71,7 @@ def refused() -> dict[str, tuple[Box | None, object, dict]]:
     ask(BASE | {"casualty": [{k: v for k, v in c.items() if k != "type"} | {"blood": "O"} for c in BASE["casualty"]]})
     for path, value in FILE.items():
         ask(BASE | {"facility": put(BASE["facility"], path, value)})
+    ask(WARDED | {"facility": WARDED["facility"] | {"route": CATALOGUE.routes[""]}})
     return found
 
 
@@ -111,9 +112,9 @@ def test_every_refusal_of_a_casualty_s_own_figure_repeats_what_was_written_and_n
 @pytest.mark.parametrize("row", ROWS, ids=lambda row: str(row["says"]))
 def test_every_refusal_the_engine_is_held_to_has_a_sentence(row):
     """A row gives the words, or a list of which any will do."""
-    raw, says = merged(BASE, row["put"]), row["says"]
-    said = run.refusal(raw)
-    assert said.endswith(tuple(says) if isinstance(says, list) else says) and explain(said, raw, CATALOGUE).sentence
+    raw, given = merged(BASE, row["put"]), row["says"]
+    said = says(raw)
+    assert said.endswith(tuple(given) if isinstance(given, list) else given) and explain(said, raw, CATALOGUE).sentence
 
 
 def told(raw: dict) -> messages.Told:
@@ -200,19 +201,34 @@ def test_a_laydown_without_a_ward_is_never_refused_for_that_and_one_with_a_ward_
 
 
 def test_a_hand_case_whose_file_goes_by_a_route_that_is_not_its_places_is_not_played_and_what_plays_it_is_said():
-    """The engine would play the first with its ward standing empty for the whole run, and say nothing of it."""
+    """The engine would refuse each of them too, but it does not say which route plays its places."""
     warded, bare = run.load(ONE_BED), run.load("01_110")
     names_none = warded | {"facility": {k: v for k, v in warded["facility"].items() if k != "route"} | {
         "module": holding(*KINDS)["module"]}}
-    assert says(names_none) == "" and not any(
-        r == "ward" for e in run.play(names_none)["events"] for r, *_ in e.get("changes", ()))
     changes = "The app changes nothing in a hand case; a copy of it goes by"
-    for raw, plays, names in ((names_none, "the route ward", "the standard route"),
-                              (bare | {"facility": bare["facility"] | {"route": "ward"}}, "the standard route",
-                               "the route ward")):
-        assert messages.unasked(raw, CATALOGUE).sentence == (
+    for raw, plays, names, theirs in (
+            (names_none, "the route ward", "the standard route", NOBODY_TO.format(["ward"])),
+            (bare | {"facility": bare["facility"] | {"route": "ward"}}, "the standard route", "the route ward",
+             "B asks for ward, which the facility does not have")):
+        assert says(raw) == theirs and messages.unasked(raw, CATALOGUE).sentence == (
             f"{plays[0].upper()}{plays[1:]} plays the kinds of place this laydown holds, and its file goes by {names}. "
             f"{changes} {plays}.")
+
+
+@pytest.mark.parametrize("way, route, has, idle", [
+    (KINDS, CATALOGUE.routes[""], "a theatre, a critical care place and a ward", "the ward"),
+    (KINDS[:2], SENT_ON, "a theatre and a critical care place", "the critical care place"),
+    (KINDS, SENT_ON, "a theatre, a critical care place and a ward", "the critical care place and the ward")])
+def test_a_laydown_whose_file_writes_out_a_route_that_goes_past_one_of_its_places_is_told_of_the_place_and_of_each_way_out(
+        way, route, has, idle):
+    """The app does not choose such a route, so it leaves the laydown to the engine, which refuses it by the kind."""
+    raw = WARDED | {"facility": holding(*way) | {"route": route}}
+    said = says(raw)
+    assert messages.unasked(raw, CATALOGUE) is None and said.startswith(NOBODY_TO.format("["))
+    assert explain(said, raw, CATALOGUE) == messages.Told(said, (
+        f"This laydown has {has}, and the route it goes by takes nobody to {idle}. The model needs one of these: a route that "
+        "takes casualties to every kind of place in the laydown, or a laydown without any kind of place that its route "
+        "takes nobody to."))
 
 
 def test_a_return_to_theatre_that_falls_due_before_the_ward_s_step_down_is_named_with_both_figures():
@@ -258,7 +274,8 @@ def test_a_laydown_without_a_critical_care_place_by_a_route_of_its_own_is_said_t
         raw = BASE | {"facility": holding(*way) | {"route": SENT_ON}}
         assert messages.unasked(raw, CATALOGUE) is None and says(raw) == said
         assert explain(said, raw, CATALOGUE) == messages.Told(said, sentence, (), "A")
-        assert says(raw | {"casualty": [c for c in WARDED["casualty"] if c["id"] == "W"]}) == ""  # who needs ward care
+        needs_ward_care = raw | {"casualty": [c for c in WARDED["casualty"] if c["id"] == "W"]}
+        assert says(needs_ward_care) == (NOBODY_TO.format(["ward"]) if "ward" in way else "")
 
 
 @pytest.mark.parametrize("raw", [WARDED, BASE])

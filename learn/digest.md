@@ -3,6 +3,71 @@
 Every review round's F- and U-lines, newest turn first and newest round first within a turn, saying which stand.
 Written by the build loop (/build-next step 7).
 
+## W2
+
+Round 2, fresh skeptic, on the revised tree: **VERDICT: REVISE**. There is no second revision, so both findings stand. The
+sentence that F1 shows to be untrue, at the head of `data/facility.toml`, was put right after the review, and the head of
+`data/route.toml` now says the same limit (comments only).
+- (stands) F1: SIZE — `engine/flow.py:317-318` — The lines that tell which kinds of place a route takes nobody to do not tell
+  it of a route on which casualties part by `when`: every step is paired with every level of care, and whether casualties at
+  that level come to that step is not asked. So a route can take nobody to a place, whoever comes, and still be played with
+  nothing said. — Hand case 12's facility, by the standard route and a stay in the ward for casualties who are not ventilated.
+  With that timer's `when = { vent = false }`, 5 of 9 casualties are in the ward. With that one word changed to `true` it is
+  still played: drained at 3535, the ward free from first to last and nobody ever in it, and the app's Read page does not say
+  that the route goes past it. Only a route written out in a file can be like this: the app writes none, and neither route in
+  `data/` is.
+- (stands) F2: SIZE — `engine/flow.py:320` — `held` is worked out from the pools, so a kind of place that gives no pool is
+  never seen. — In a copy whose `data/facility.toml` lists a kind "tent" that no row of `data/pools.toml` counts, hand case
+  01_110 holding one is played, drained at 1440, and nothing is said. The tables list no such kind, so no facility file
+  reaches it now.
+- U1: CLOSED — Unknown — Whether a fault of a route that shows only when it is played is still to be refused in the words it
+  was before. A facility with a ward, by the standard route without the row that gives the bay back, was refused with "A
+  holding is never released", and is now refused in the new words.
+- U2: For the owner: MUTATE — `engine/engine.py:29-30`. The refusal taken out: 335 pass, 0 fail. — The kinds of place a
+  facility holds and the kinds its route takes somebody to: they are the same in every case the evaluator plays.
+- U3: For the owner: MUTATE — `engine/flow.py:317-321`. Four rules broken one at a time, each 335 pass, 0 fail, each caught by
+  the app's tests. — A pool the route only gives back and one it takes; a draw of nought and a draw of some; the platform
+  every facility has and a route that uses no vehicle; the pools one kind gives and those of them its route uses.
+
+Round 1, fresh skeptic: **VERDICT: REVISE**. F1 and F2 went back to the builder, with S1 and S2 from checkers run beside it on
+copies. All four had one cause, a mark that kept a name from being parted at its hyphens, and it was taken out.
+- (fixed) F1: GENERAL — `planner/ui/blocks.py:92` — A laydown name joined by hyphens is never parted, even where it does not
+  fit, so long names of that kind still push figures off the edge of Compare, which the turn says it cures. — Three saved
+  laydowns on the app's own Compare page in Chromium. In a 1,440 window (tables shown 1,200 wide) with names of 30 and 31
+  letters the widest table is 1,232 px: of its 110 figures 5 are off the page and 17 are cut through, and under "Staff drawn"
+  -512 shows as "-5". With names of 39 and 40 letters it is 1,531 px, with 44 of 110 off the page, as many as before the turn.
+  In a 1,100 window with names of 28 letters it is 1,160 px of 1,020, with 22 of 110 off. With line 92 taken out all of these
+  fit.
+- (withdrawn) F2: GENERAL — `planner/ui/blocks.py:92` — A name with no space in it is still parted where it would have fitted,
+  at `)(`, `,(`, `?` and `…`, which the turn's entry says it must not be. No figure is cut by this. — `1/1/0(two-bays)(ward)`
+  and two like it stand on two lines in three of the four tables. The sentence in the entry was the loop's own and not the
+  owner's. It cannot be kept together with "no figure is cut off", so it went, and a head may now wrap at any joint in a name.
+- (fixed) S1: a name copied out of the head of a table carried the mark with it, and "Name for a copy" then refused it.
+- (fixed) S2: a name joined by a dash other than a hyphen was parted where one joined by hyphens was not.
+- U1: For the owner: MUTATE — `engine/flow.py:317-318`. Counted as taken, one at a time: a place the route only gives back,
+  only asks for, only opens late, takes at nought units, or takes by a draw that gives none of it. Each still gives 335 pass,
+  0 fail with the drafted row for `scripts/refusals.toml` in place. That row does catch the refusal itself taken out (53 lines
+  fail). The app's tests catch every change in U1 to U5; no evaluator line does. — A kind of place the route takes somebody
+  to, and one it names only in that way.
+- U2: For the owner: MUTATE — `engine/flow.py:321`. A kind counted as used only if every pool it gives is taken: 335 pass, 0
+  fail with the drafted row. — Two pools of one kind, one the route takes and one it does not.
+- U3: For the owner: MUTATE — `engine/flow.py:317`. Only the levels of care of the casualties who come are looked at, or only
+  the last level written: 335 pass, 0 fail with the drafted row. — For the first, the levels of care on the list and those the
+  route writes. For the second, the kinds of place the last level takes and those another level takes.
+- U4: For the owner: MUTATE — `engine/flow.py:321`. `kinds &` taken out, so that the platform counts as a kind of place: 335
+  pass, 0 fail with the drafted row. — The platform a facility must have, and a route that uses no vehicle.
+- U5: For the owner: MUTATE — `engine/engine.py:29-30`. The check made before the casualties are read, or only the first
+  unused kind named: 335 pass, 0 fail with the drafted row. — For the first, two faults in one facility: an unused kind of
+  place, and a casualty with no place for its care, who is to be named first. For the second, two unused kinds in one
+  facility.
+- U6: GENERAL — Unknown — Whether `data/facility.toml` may list a kind of place that no row of `data/pools.toml` counts. If it
+  may, the engine never finds that kind unused, because `held` (`engine/flow.py:320`) is read from the pools. The tables list
+  no such kind today.
+- From the checkers, known and left: units written as a figure or a list that comes to nought for everybody are not seen to be
+  nought (`engine/flow.py:318`); a fault of a route that shows only when it is played or read back is named after this
+  refusal, not before it; and `run`, `resume` and `restore` given a wrong minute, pin or plan for such a facility now answer
+  with this refusal first (`engine/engine.py:30`).
+
 ## A13
 
 Round 2, fresh skeptic, after the one revision: **VERDICT: PASS**, no finding; 23 rules broken one at a time, 20 caught. F1 to

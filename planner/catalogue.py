@@ -222,9 +222,9 @@ class Catalogue:
 
     def route(self, facility: dict) -> str | None:
         """The route that plays a facility, by the kinds of place it holds: one that uses each of them, and no other. By
-        a route that uses a kind it lacks a casualty would be refused; and by one that does not use a place, the engine
-        plays on with that place empty and says nothing of it. Of several, the one that it names already comes first,
-        and then the standard one. None if none plays it."""
+        a route that uses a kind it lacks a casualty would be refused; and by one that takes nobody to a kind it holds,
+        the facility. Of several, the one that it names already comes first, and then the standard one. None if none
+        plays it."""
         held = kinds(facility)
         return next((name for name in (facility.get("route", ""), *self.routes) if self.uses[name] == held), None)
 

@@ -49,9 +49,8 @@ def explain(said: str, raw: dict, catalogue: Catalogue) -> Told:
 def unasked(raw: dict, catalogue: Catalogue) -> Told | None:
     """Why this app does not ask the engine to play an input, told as a refusal is; None if it does ask. A laydown whose
     route is the app's to choose goes by the one that uses its places, or is not played. By another the engine would
-    play it all the same, with a place standing empty that casualties were waiting for, and would say nothing of it. Nor
-    does the engine refuse a figure over its last minute: it plays to that minute and stops there, with the run still
-    going."""
+    refuse it, or whoever asks for a place that it lacks, and would not say which route plays its places. A figure over
+    its last minute the engine does not refuse: it plays to that minute and stops there, with the run still going."""
     if catalogue.chooses(raw["facility"]) and (why := unrouted(raw["facility"], catalogue)):
         return Told("", why)
     found = [(f"{part.name}, {box.name}", at(raw["facility"], box.path), (box.path,))
@@ -109,6 +108,8 @@ def slots(said: dict[str, str], raw: dict, catalogue: Catalogue, about: str) -> 
         fill |= tabled(said["label"], raw, figures, catalogue)
     if "missing" in said:
         fill |= left_out(said, raw, figures)
+    if "unvisited" in said:
+        fill["idle"] = listed(f"the {words.KINDS[k]}" for k in re.findall(r"'([^']+)'", said["unvisited"]))
     if who := next((c for c in people(raw) if "id" in said and c.get("id") == said["id"]), None):
         fill |= placed(who, figures, catalogue)
     name = about.format_map(fill)
@@ -155,6 +156,7 @@ def laid_out(raw: dict, catalogue: Catalogue) -> dict[str, object]:
     return {"laydown": written(name), "route": filed(route), "same": listed(one for one, n in ids.items() if n > 1),
             "setting": {k: filed(v) for k, v in policy.items()} if isinstance(policy, dict) else {},
             "kinds": listed(f"{filed(k)} ({words.KINDS[k]})" for k in kinds),
+            "holds": listed(f"a {words.KINDS[k]}" for k in kinds if k in here),
             "strange": listed(dict.fromkeys(filed(k) for k in here if k not in kinds)),
             "twice": listed(words.KINDS[k] for k in kinds if here.count(k) > 1),
             "platforms": count(len(platforms), "platform") if isinstance(platforms, list) else written(platforms)}

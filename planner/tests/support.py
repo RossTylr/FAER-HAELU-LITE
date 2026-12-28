@@ -111,6 +111,8 @@ SENT_ON = {  # from surgery straight to a platform: a route that a theatre alone
     "level": [{"when": {}, "draw": {}}],
     "bill": [{"request": "operate", "units": {"table": 1, "team": 1}}, {"request": "package", "units": {"vehicle": 1}}],
     "leave": [{"when": {}, "owed": {"class": "stretcher"}}]}
+# what the engine says, with a list of them, of a facility that holds kinds of place its route takes nobody to
+NOBODY_TO = "The route takes nobody to these kinds of place the facility holds: {}"
 
 
 @by_table

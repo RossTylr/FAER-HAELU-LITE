@@ -5,6 +5,7 @@ import re
 import tomllib
 
 import pytest
+from streamlit.testing.v1 import AppTest
 
 from planner import charts, run
 from planner.ui import tokens
@@ -67,6 +68,27 @@ def test_the_sheet_has_no_shadow_no_gradient_no_side_border_and_only_the_five_si
     sizes = {int(n) for n in re.findall(r"(?:font-size: |font: \d+ )(\d+)px", SHEET)}
     assert sizes <= {tokens.HEADLINE, tokens.TITLE, tokens.SECTION, tokens.BODY, tokens.CAPTION}
     assert {int(n) for n in re.findall(r"border-radius: (\d+)", SHEET)} <= {0, tokens.RADIUS}
+
+
+def test_the_heads_of_a_table_wrap_in_balanced_lines_and_no_figure_and_no_name_of_a_row_does():
+    """What a head says is in a paragraph of its own, which Streamlit has on one line and lets be broken within a word."""
+    table = '[data-testid="stMain"] [data-testid="stTable"]'
+    said = {one.strip(): " ".join(what.split()) for ones, what in re.findall("([^{}]+){([^{}]*)}", SHEET)
+            for one in ones.split(",") if re.search("white-space|text-wrap", what) and table in one}
+    assert {*said} == {f"{table} thead th", f"{table} thead th p"}
+    assert all("white-space: normal; word-break: normal; text-wrap: balance;" in what for what in said.values())
+
+
+def test_a_name_at_the_head_of_a_table_is_left_as_it_is_written():
+    """Nothing is put into it, seen or not, to hold its parts together: copied from there, it is still the laydown's."""
+    def page() -> None:
+        from planner.ui import blocks
+        from planner.words import plain
+        names = "one-bay-and-a-ward", "1\u20131\u20140", "1/1/0(ward)"
+        blocks.ledger({"table": {plain(name): 1 for name in names}}, "a table")
+
+    heads = AppTest.from_function(page).run().table[0].value.columns
+    assert [head.replace("\\", "") for head in heads] == ["one-bay-and-a-ward", "1\u20131\u20140", "1/1/0(ward)"]
 
 
 @pytest.mark.parametrize("state", charts.LOOKS)

@@ -6,7 +6,7 @@ from heapq import heapify, heappop, heappush
 
 from .allocation import Bank
 from .contract import Plan, digest, number, require
-from .flow import Action, Route, opening, read_route, route
+from .flow import Action, Route, opening, read_route, route, unvisited
 
 
 @dataclass(frozen=True)
@@ -26,6 +26,8 @@ def prepare(plan: Plan) -> Prepared:
     held = opening(plan, chart)
     clash = sorted(held.keys() & tasks.keys())
     require(not clash, f"A late pool's holder has a patient's id: {clash}")
+    idle = unvisited(plan, chart)
+    require(not idle, f"The route takes nobody to these kinds of place the facility holds: {idle}")
     return Prepared(
         plan.key(),
         dict(plan.capacities),

@@ -1,7 +1,6 @@
 """The forms: that they come from the engine's own tables, show every figure, and say what each is."""
 
 import ast
-from contextlib import suppress
 from copy import deepcopy
 from dataclasses import replace
 from itertools import permutations
@@ -14,7 +13,8 @@ from planner import compare, run, words
 from planner.catalogue import BIGGEST, Catalogue, kinds, read, typed, unrouted
 from planner.design import at, put
 from planner.pages import shared
-from planner.tests.support import EACH_TABLE, KINDS, ONE_BED, PLAYED, SENT_ON, SURGE, WAYS, holding, staff_limit
+from planner.tests.support import (EACH_TABLE, KINDS, NOBODY_TO, ONE_BED, PLAYED, SENT_ON, SURGE, WAYS, holding,
+                                   staff_limit)
 
 CATALOGUE = Catalogue(run.forms(), run.pools(), run.routes())
 
@@ -115,18 +115,23 @@ STANDS_IN = ("module", 1, "stands_in_for")
 
 
 @pytest.mark.parametrize("way", WAYS, ids=lambda way: " and ".join(way) or "none")
-def test_a_facility_goes_by_the_route_by_which_every_place_it_has_is_used_and_by_none_where_there_is_none(way):
-    """The eight ways to hold or lack a kind of place, each by every route there is, as the engine itself plays it against
-    three casualties: one ventilated, one in critical care and not, and one who needs ward care only. The engine plays on
-    with a place that the route does not use, and nobody is ever in it; and refuses whoever asks for what is not there."""
-    facility, used = holding(*way), []
-    for name in CATALOGUE.routes:
+def test_a_facility_goes_by_the_one_route_that_the_engine_plays_it_by_and_by_none_where_there_is_none(way):
+    """The eight ways to hold or lack a kind of place, each by every route there is, against three casualties: one
+    ventilated, one in critical care and not, and one who needs ward care only. The engine refuses whoever asks for what is
+    not there, and then a facility with a kind of place that the route does not use, by the very kinds that the app counts
+    as used: so in the run of the one that it plays, somebody is in every place."""
+    facility, plays = holding(*way), []
+    for name, used in CATALOGUE.uses.items():
         raw = run.world("x", facility | ({"route": name} if name else {}), "y", run.load("01_110")["casualty"])
-        with suppress(run.Refused):
+        try:
             held = {r for e in run.play(raw)["events"] for r, *_ in e.get("changes", ())}
-            used += [name] if held == run.capacities(raw).keys() else []
+        except run.Refused as said:
+            assert (str(said) == NOBODY_TO.format(sorted({*way} - used))) == ({*way} > used), (name, str(said))
+        else:
+            assert {*way} == used and held == run.capacities(raw).keys(), name
+            plays.append(name)
     chosen = {KINDS[:2]: "", KINDS: "ward"}.get(way)
-    assert CATALOGUE.route(facility) == chosen and used == ([] if chosen is None else [chosen])
+    assert CATALOGUE.route(facility) == chosen and plays == ([] if chosen is None else [chosen])
     assert CATALOGUE.composed(facility) == (WARD if chosen else facility)
 
 

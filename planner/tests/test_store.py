@@ -15,7 +15,7 @@ from planner import run, store, stream
 from planner.catalogue import BIGGEST, Catalogue
 from planner.design import Casualties, Laydown, at, copied, edited
 from planner.store import Declined
-from planner.tests.support import EACH_TABLE, KINDS, SURGE, app, go, holding, staff_limit, text, told
+from planner.tests.support import EACH_TABLE, KINDS, NOBODY_TO, SURGE, app, go, holding, staff_limit, text, told
 from planner.tomlio import dumps, same
 from planner.words import number
 
@@ -394,22 +394,21 @@ def test_a_laydown_that_is_kept_is_played_by_the_engine_s_own_case_runner_as_the
 
 
 def test_a_file_that_holds_a_ward_and_names_no_route_is_put_in_hand_and_kept_with_the_one_that_uses_it(in_hand, designs):
-    """The engine plays such a file as it stands by the standard route, with the ward empty from first to last, and says
-    nothing of it. That the app wrote the route in is no change of the planner's."""
+    """The engine refuses such a file as it stands, for the standard route takes nobody to a ward. That the app wrote the
+    route in is no change of the planner's."""
     designs.mkdir()
     bare, people = holding(*KINDS), run.load(SURGE)["casualty"]
     (designs / "mine.toml").write_text(dumps({"name": "mine", "facility": bare}), encoding="utf-8")
-
-    def used(record: dict) -> bool:
-        return any(r == "ward" for e in record["events"] for r, *_ in e.get("changes", ()))
-
-    assert not used(as_a_case(designs / "mine.toml", people)) and "route" not in bare
+    with pytest.raises(ValueError) as said:
+        as_a_case(designs / "mine.toml", people)
+    assert str(said.value) == NOBODY_TO.format(["ward"]) and "route" not in bare
     store.take(store.opened("mine.toml", Laydown))
     assert store.laydown().facility == bare | {"route": "ward"}
     assert store.lost(store.opened("mine.toml", Laydown)) == "" and store.kept(store.laydown()).holds == "namesake"
     path = store.save(store.laydown(), over=store.kept(store.laydown()).mark)
     record = as_a_case(path, people)
-    assert used(record) and record == run.play(run.world("mine", store.laydown().facility, "mine", people))
+    assert "ward" in {r for e in record["events"] for r, *_ in e.get("changes", ())}
+    assert record == run.play(run.world("mine", store.laydown().facility, "mine", people))
     assert store.kept(store.laydown()).holds == "this"
 
 
