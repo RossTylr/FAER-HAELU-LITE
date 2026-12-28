@@ -1,5 +1,8 @@
 # AGENTS.md — HAELU-lite
 
+What is in force, and nothing else. Every ruling in the words it was first given in, those no longer in force among
+them, is in `reference/docs/AGENTS-as-of-2026-12-27.md`. Where this file could be read two ways, those words decide.
+
 ## What this repository is
 
 HAELU-lite plays one planner-designed treatment facility against a stream of casualties and shows how each resource
@@ -11,6 +14,10 @@ Flow and capacity only. It never chooses the facility and never says what happen
 **One seat builds one turn at a time. Everything else is silent.**
 `scripts/evaluate.py` BOUNDS what may be claimed as built. It never generates tasks. Do not add coordinators,
 readouts, trackers, plans or evidence folders. `turns.toml` is the plan; the evaluator is the review.
+Only what is written here or in `turns.toml` is work. The papers and reviews in `design/`, the debt in `SCALING.md` and
+the findings in `learn/digest.md` are not, until a turn names them; the reviews still bound what may be claimed. Nor are
+T06, T07, T12 to T16, N06 and N07, at the end of `turns.toml`: they are parked or replaced, and stay there only because
+the kit's tests look one of them up.
 
 ## Who owns what
 
@@ -20,11 +27,16 @@ readouts, trackers, plans or evidence folders. `turns.toml` is the plan; the eva
 | `cases/` (hand cases: the specification) | the owner | read |
 | `kit.toml`, `ratchet.json` | the owner | read |
 | `scripts/` (evaluator, gates, ledger) | the owner | run |
-| the engine directory, `data/` | the builder | edit |
+| `.claude/` | the owner | read |
+| this file | the owner | read; its report names a bracket here that the turn makes untrue |
+| `engine/`, `data/` | the builder, in an engine turn | edit |
+| `planner/` | the builder, in an app turn | edit |
 | `ledger.jsonl`, `learn/digest.md` | the loop | append |
 
 A hand case is a small facility, a few casualties with every draw fixed, and the rows the owner expects, written
 BEFORE any code. A turn whose cases have no expected rows is not ready, and the loop stops and says so.
+
+The kit (`scripts/`, `tests/`, `.claude/`) is to be cut back, on the owner's word, not grown.
 
 ## The build loop
 
@@ -44,6 +56,9 @@ One mechanism, or one thing moved from code into data. Two rules:
 
 - `identical`: behaviour must not change. Every pinned case still matches its pin.
 - `cases`: the named hand cases pass.
+
+Input files do not change: every case file that runs before a turn runs unchanged after it, unless the turn's own entry
+names those that do not (NR5).
 
 ## Hard constraints
 
@@ -67,161 +82,10 @@ One mechanism, or one thing moved from code into data. Two rules:
   done. Placement order for any need: the right place; a better place standing in; stay where they are (blocked);
   or, where the facility has no such capability, package and send on.
 
-## The owner's rulings for turns T01 to T05 (22 December 2026)
+The owner is not raising the ceiling of HC-10 (R7). HC-1 and that ceiling are the engine's and do not cover `planner/`
+(R27). Under HC-8 staff are measured (R18). HC-1 is not yet met in full: `SCALING.md`, section 6.
 
-1. Moving the route into data needs field names the engine reads: the route table's own structure (its steps,
-   timers, holdings, draws, bills, leaving record and the like). For T01 to T05 these count as signed in advance.
-   The builder may add them, lists every new one in its report, and the turn's commit message carries the list.
-   The owner signs them for good when recording the ratchet after T05. A pool, place, type, intervention or stage
-   name in engine code, or a new field a planner would write in a facility file or hand case, still stops the turn.
-2. `engine/laws.py` and `engine/readback.py` are not edited in T01 to T05. They stay an independent check on the
-   route while it moves into data. A diff that touches either fails the skeptic's TAMPER check.
-
-## Turns N01 to N07 (adopted by the owner on applying the unattended pack, 22 December 2026)
-
-1. These turns need no hand case. They are held by the pinned cases, which now pin every event as well as every
-   row, and by evaluator line E7, which reads the turn's `files`, `gone` and `gone_strings` from `turns.toml`.
-2. A listed word is removed when the engine no longer knows it. Renaming it, abbreviating it, or assembling it from
-   pieces is not removing it, and fails the skeptic's DODGE check.
-3. Ruling 1 above carries over: the field names of the new data tables count as signed in advance, are listed in
-   the builder's report and the commit, and are signed by the owner when recording the ratchet.
-4. Ruling 2 above ends with T05. From N01, `engine/readback.py` may be edited only in N03 and N06, and
-   `engine/laws.py` only in N06 and N07. A diff that touches either in any other turn fails TAMPER.
-5. Input files do not change. Every case file that runs today runs unchanged after each of these turns.
-
-## The owner's rulings of 22 December (R3 to R7) and 23 December (R8 to R12)
-
-R3 (answers N04's U1). `ventilated` in `data/pools.toml` is a patient state, not a table field. It stands for now and
-   is NOT signed. It is recorded as debt (below), to be replaced when patient state is built by a general lookup of
-   what a patient in a given state needs. Until then no further patient-state, patient-type or intervention name may
-   be added as a field of any data table. The other eight names N04 added are signed as table structure: `pool`,
-   `name`, `module`, `field`, `counts`, `least`, `scale`, `drawn`.
-R4 (answers N04's U2). A mutation that no existing case or data file can tell apart IS an untested rule. It is the
-   owner's to close, with a case or a data variant. The reviewer reports it as a U-line beginning "For the owner:"
-   and saying which two things would have to differ. It is never an F-line and never causes a revision round.
-R5. No code is added under `engine/` to answer a reviewer finding about what the cases fail to test. Checks on the
-   engine live under `scripts/` and are run by the evaluator. The engine plays a case and writes its record.
-   A scratch copy of the repository never includes .venv, .git or another scratch folder.
-   A turn removes the scratch copies it made before it is recorded as BUILT.
-R6. A turn whose rule is `identical` may not end with more engine code lines than it began with, unless its report
-   names the general capability the extra lines buy and the count. The reviewer checks this (SIZE).
-R7. `line_ceiling` stays at 1,300. The owner is not raising it.
-R8 (answers case 05's open question). How a wait caused by the bay prints: as the engine records it. The casualty
-   queues for the request, the table prints as free, and the page names the bay as the cause. No "blocked table" is
-   invented.
-R9. Bays and staff: for stage 4, staff rise with the bays. `s0_110_two_bays` has two nurses by the owner's decision.
-   The one-nurse version stays as a run that is meant to lock (`l1` to `l4`). Staff that block is not started.
-R10. Surgery does not start until a bay is reserved. The "TO CONFIRM" on `surgery_reserves_itu_bay` is confirmed.
-R11. A case carries its own facility. Gate M4 accepts a facility written in the case; the gate in `scripts/gates.py`
-   is changed for it, not the cases.
-R12. Turns H01 to H04 close debt HC-10. Under R6 each may add at most 15 engine code lines, named as "function
-   headers and calls from splitting". `engine/laws.py` and `engine/readback.py` may be edited in H03 and H04 only.
-   When a function is split, its line leaves `scripts/long_functions.txt` in the same turn's commit; the loop may
-   make that one deletion and no other change to that file.
-
-### The owner's rulings of 24 December (R13 to R21)
-
-R13. Care received keeps counting while a patient is fit to move and cannot leave, in a place that gives it.
-R14. A patient due for evacuation is not extubated here.
-R15. A platform says what it brings. What the node lends beyond that leaves with the patient and returns with the
-   platform.
-R16. A reservation stands against a higher-priority arrival.
-R17. WITHDRAWN by R22 (24 December 2026); kept as a record. A lower priority may not take a resource that a waiting higher priority has also asked for. Resources may stand
-   idle as a result, with the cause printed. Built as turn R17 (24 December 2026).
-   R17 covers places and things only: tables, teams, bays, vehicles, ventilators. It does not cover nurse or doctor
-   points. Until R18 is built, a request short only of staff points holds nobody back; the R18 turn removes that
-   exemption. Turn R17 was allowed to edit engine/readback.py, because it changes what a record can contain.
-R22. No hold-back (replaces R17). When a resource comes free, the highest-priority casualty waiting on a request that
-   can now be met in full is treated. Priority orders each queue (HC-12); it does not hold resources idle for a
-   request that cannot yet be met. The bay reservation stands (R10, R16). The staff exemption written for R17 goes
-   with it. Reason: held-back resources idle the facility for nobody's benefit and the rule does not scale to a
-   larger laydown. Built as turn R22, which returns the engine to what it did before R17.
-R18. Standard run: staff are measured, never limiting. Nurse and doctor points are recorded as drawn and no request
-   waits for them. Where the draw exceeds what the facility has, the shortfall is printed by resource. Bays, tables,
-   ventilators and vehicles still limit. This is an engine change with its own hand case and turn, NOT built under
-   instruction 6. The runs meant to lock (l1 to l4, r_l01 to r_l04) are kept as they are until that turn, which will
-   change what they show.
-R19. Care received counts from admission until the patient leaves the facility, including packaging and handover. This
-   changes every leaving record, so it is built as its own turn that moves pins; not now.
-R20. Care received keeps counting while the patient is back in theatre for a return operation.
-R21. The checking laws will hold general rules only: nothing held twice, every hold released, queue order kept, timers
-   honoured. The route is held by the pins and the hand cases. N07 is dropped.
-
-### Debt
-
-Left open, each with what would close it:
-- ~~N05 F1: four refusal rules in `engine/contract.py` (`:147`, `:150`, `:179`, `:183`) are held by no line. Needs a way
-  for a case to state an expected refusal; the evaluator has none today.~~ Closed (instruction 3, 5.1): four rows in
-  `scripts/refusals.toml`, run under E8, hold them (now `:160`, `:163`, `:192`, `:196`).
-- N04 U2: a scale written back into code (`staffing()` at `:180` and `:181`, the cap at `:206`) fails nothing while
-  both staff scales are 60. Needs a pinned case played under nurse and doctor scales that differ from 60 and each other.
-- `ventilated` in `data/pools.toml` (R3): a patient state written as a table field, not signed. Goes when patient state
-  is built as a general lookup of what a patient in a given state needs.
-- `scripts/selfcheck.py` imports engine internals (the names it imports, and Plan, Person, Route and Action's fields)
-  that N06 and N07 would reshape. Needs the owner's edit of it in step with those turns.
-- ~~HC-10: four engine functions are over 40 lines (`scripts/long_functions.txt`, held at that length by E9): `observe`
-  193, `check_action` 78, `main` 73, `resolve` 68. Each is closed by splitting it to 40 lines or fewer.~~ Closed (H01
-  to H04): no function is over 40 lines, and `scripts/long_functions.txt` lists none.
-- Care accruing while a patient is held: whether care received keeps counting while a patient is fit to move and cannot
-  leave, and what may fall due on it, is fixed by no expected row (`02_held` has none, and marks two of its rules TO
-  CONFIRM). Needs the owner's rulings and `02_held`'s rows before T06 and T07.
-- Platform settings: the case runner refuses every one (`engine/case.py:58`, "Unsupported platform setting"), and each
-  block of `02_held` names one (`on_time`, `on_time_node_ventilator`, `held`). Needs the case runner to play a setting
-  the case states, before T06.
-- Removing the `age` queue setting and retiring the `r_age` pin is in no turn (taken out of T08 on 23 December). Nine
-  pinned cases besides `r_age` use the `age` queue (`r_w03`, `r_w06`, `r_w07`, `r_w08`, `r_w10`, `r_w13`, `r_w16`,
-  `r_w19`, `r_w22`), and so does their copy `r_o01`. Needs the owner's ruling on each before `age` is removed: retired
-  with `r_age`, or moved to `priority_age` and pinned again.
-- Since N03 the reader takes the steps it tells apart (first, last, requests, late openings) from `data/route.toml`
-  (`readback.roles`), the table the scheduler plays, so it no longer checks the route independently of that table; R01
-  holds only each arrival to the case's own minute. Closed when the reader states what it checks apart from that table.
-- T08 U2: no case or pin tells "then by time of asking" from "then by casualty id" (a queue that breaks ties by id
-  passes everything). Needs a pinned case where, of two equal priorities waiting for one request, the earlier asker's
-  id sorts later: 03_priority with its ids respelt (A→Z, B→Y, C→X, D→W) is one.
-- H01 U1: no line runs `python3 -m engine resume`, so a resume that drops the saved record's events fails nothing.
-  Needs a check under E8 that saves case 01 partway, resumes it to the end and requires the unbroken run's events.
-- H02 U2: the settling refusals (`engine/contract.py:256` and `:263`) hold nothing if settle reaches them as 0. Needs a
-  row in `scripts/refusals.toml` whose care at its placed level lasts no longer than `fit_to_move_min`.
-- H02 U3: the order of capacities in the plan key (`sorted()` at `engine/contract.py:231`) is held by no line. Needs a
-  case played with `data/pools.toml`'s rows as written and reversed, required to give the same plan key.
-- ~~H03 U1: the leaving-record check in `engine/laws.py` is held by no line.~~ Gone with the laws (R21, L1): what a
-  casualty leaves with is held only by the pins and the hand cases. See "Debt after L1", at the end.
-- ~~H03 U2: the unknown-event rule in `engine/laws.py` is held by no line.~~ Gone with the laws (R21, L1).
-- ~~H04 U2: joining back-to-back spans of one mode in `close` (`engine/readback.py`) is held by no line.~~ Closed (L1):
-  the reader refuses one holding written as two.
-- ~~H04 U3: `sums` closing holdings still open at the cutoff (`engine/readback.py`) is held by no line.~~ Closed (L1):
-  the reader refuses a holding still open that is not counted to the end.
-
-## Layout
-
-```
-turns.toml               the plan: ordered turns
-kit.toml                 engine command, name map, line ceiling
-cases/                   hand cases (owner-written) and their pins
-data/                    what the engine reads: facility, types, tables (grows as turns land)
-engine/                  the engine (the owner brings the existing one in at turn T00)
-scripts/evaluate.py      the fixed evaluator: E1 to E8
-scripts/selfcheck.py     the self-checks on the engine, one case at a time; the evaluator runs them as E8
-scripts/refusals.toml    what the self-checks require the engine to refuse
-scripts/gates.py         modularity requirements M1 to M5 and the ratchet
-scripts/journal.py       record -> rows; plan -> rows; compare
-scripts/next.py          the next turn, and whether it is ready
-scripts/ledger.py        one line per attempt; HALT
-viewer/                  Streamlit viewer: the record as a Gantt over the plan
-seed/                    starting data from the design work (state model, types, extracted route tables, facilities)
-reference/               stand-in engine, throwaway benches and the concept documents. Not product. Never imported.
-```
-
-## Conventions
-
-- Commit per turn. Message: `turn(T03): built — evaluator clean, skeptic PASS`.
-- Report plainly: the evaluator's output verbatim, then what changed in plain words.
-
-## Rulings of 24 December 2026 (evening), and the planner app
-
-These follow a fresh design review; the papers are in `design/`. Where a paper and a ruling differ, the ruling stands.
-
-### Two words that must not be mixed
+## Two words that must not be mixed
 
 - **Priority** (T1, T2, T3) says who goes first when two casualties want the same thing. It says nothing about which
   kind of bed a casualty needs.
@@ -229,24 +93,147 @@ These follow a fresh design review; the papers are in `design/`. Where a paper a
   care. A T2 may need surgery and enhanced care; a T1 may need only the ward. Screens, cases and messages name the
   level of care when they mean the place, and the priority only when they mean the order.
 
-### Rulings
+## Rulings
 
-R23. "Free but wanted" is shown. A unit that is free while a waiting casualty has asked for it, and lacks something
-   else, is marked so on the page and counted in the account as part of Free, so the states still sum. It is derived
-   from the record outside the engine; the engine records as R8 says. It is how a blocked chain is seen when R8 and
-   R10 leave the table recorded as free.
-R24. A planner may keep bays for the highest priority. A critical care module may carry a count of bays kept for
-   priority T1; a bay is given to any other priority only while more than that count stay free. The planner sets the
-   count; the default is nought, which changes nothing. The engine never looks at who is waiting to decide this, so
-   it is not the hold-back R22 withdrew. A T2 or T3 who needs a bay takes one of the bays not kept. Engine change,
-   own turn, own hand case; not built in the app turns.
-R25. Step down, never step up. Where a facility has a ward, a casualty needing ward care never takes a critical care
-   bay because the ward is full. A ward carries beds and surge places, both set by the planner; the engine sees one
-   pool and the page marks time above the bed count as surge. With ward and surge both full, a casualty fit to step
-   down stays in the bay, which shows as blocked. Where a facility has no ward (the 1/1/0), the bay holds every level
-   of care as it does today. Built with the ward turn.
+By subject. An id is never changed and never used again. The brackets say what built a ruling and which hand cases hold
+it, or that it is not built; what would hold the rest is in `SCALING.md`, section 6. A reason is given where the owner
+gave one. Where a paper in `design/` and a ruling differ, the ruling stands.
 
-### The planner app (turns A1 to A6)
+### Who is treated next
+
+- **R10.** Surgery does not start until a bay is reserved. The "TO CONFIRM" on `surgery_reserves_itu_bay` in the cases is
+  confirmed. [T00; case 01]
+- **R38.** A ward bed is reserved before surgery starts, as a bay is (R10): surgery does not start until the place the
+  casualty goes to afterwards is reserved, whichever place that is. The reservation stands (R16). [W1; cases 12 and 13
+  show the bed reserved; in no case does surgery wait for one]
+- **R16.** A reservation stands against a higher-priority arrival. [T10; case 07 shows it, but would pass without it]
+- **R22.** No hold-back. When a resource comes free, the highest-priority casualty waiting on a request that can now be
+  met in full is treated. Priority orders each queue (HC-12); it does not hold resources idle for a request that cannot
+  yet be met. The bay reservation stands (R10, R16). Reason: held-back resources idle the facility for nobody's benefit
+  and the rule does not scale to a larger laydown. [R22; case 08]
+- **R24.** A planner may keep bays for the highest priority. A critical care module may carry a count of bays kept for
+  priority T1; a bay is given to any other priority only while more than that count stay free. The planner sets the
+  count; the default is nought, which changes nothing. The engine never looks at who is waiting to decide this, so it
+  is not the hold-back R22 withdrew. A T2 or T3 who needs a bay takes one of the bays not kept. [Not built: an engine
+  change, in its own turn with its own hand case]
+
+### The ward
+
+- **R25.** Step down, never step up. Where a facility has a ward, a casualty needing ward care never takes a critical
+  care bay because the ward is full. A ward carries beds and surge places, both set by the planner; the engine sees one
+  pool and the page marks time above the bed count as surge. With ward and surge both full, a casualty fit to step down
+  stays in the bay, which shows as blocked. Where a facility has no ward (the 1/1/0), the bay holds every level of care
+  as it does today. [W1, A13; case 12 holds the blocked bay and case 13 the surge place; in no case does a casualty
+  needing ward care meet a full ward]
+- **R37.** Both groups use a ward. A casualty needing only ward care goes straight to the ward after surgery. A casualty
+  needing critical care goes to the bay and steps down to the ward before leaving the facility. [W1; cases 12, 13]
+- **R39.** A critical-care casualty is fit to step down after a set time in the bay, which the planner writes for the
+  facility, as "fit to move" is written. A casualty fit to step down with no ward bed or surge place free stays in the
+  bay, which is recorded as blocked (R25). [W1; case 12 holds the blocked bay; no case tells the set time from
+  `fit_to_move_min`]
+- **R40.** A ventilated casualty never steps down to the ward: it stays in the bay until it leaves, as today (R14: not
+  extubated here). Only a critical-care casualty who is not ventilated steps down. [W1; held by no case]
+- **R41.** A casualty needing only ward care is fit to move `fit_to_move_min` after it is admitted to the ward. A casualty
+  who stepped down is fit to move `fit_to_move_min` after stepping down. [W1; cases 12, 13, which cannot tell it from
+  the step-down time]
+- The ward's pool is named `ward`, its rows are written "ward bed", and its route is `data/routes/ward.toml`. The owner
+  signed cases 12 and 13 in principle on 26 December; their arithmetic is in `design/drafts/ward_arithmetic.py`, which
+  uses none of the engine.
+
+### The care clock and leaving
+
+- **R13.** Care received keeps counting while a patient is fit to move and cannot leave, in a place that gives it. [Not
+  built: parked with T07 and case 02]
+- **R19.** Care received counts from admission until the patient leaves the facility, including packaging and handover.
+  This changes every leaving record, so it is built as its own turn that moves pins; not now. [Not built: parked, no
+  date]
+- **R20.** Care received keeps counting while the patient is back in theatre for a return operation. [Not built: parked,
+  no date]
+- **R14.** A patient due for evacuation is not extubated here. [T00; cases 01, 06, 08, 11]
+- **R15.** A platform says what it brings. What the node lends beyond that leaves with the patient and returns with the
+  platform. [Not built: parked with T06 and case 02]
+
+### Staff
+
+- **R18.** Standard run: staff are measured, never limiting. Nurse and doctor points are recorded as drawn and no request
+  waits for them. Where the draw exceeds what the facility has, the shortfall is printed by resource. Bays, tables,
+  ventilators and vehicles still limit. [E1; case 11]
+- **R31.** On every page "staff" means the pools that are measured: nurses and doctors. The surgical team is a thing that
+  limits, like a table: it is listed and drawn with places and things, a casualty can be short of it, and no sentence
+  about staff covers it. [A11]
+- **R33.** For planning, staff present are taken as available at 100% for the whole run. No fatigue, rest or decline is
+  modelled, in the engine or outside it. An endurance reading laid over the staff load (full effort for 24 hours, then a
+  decline) was considered on 25 December and is parked with no date; it would be a wrapper outside the engine.
+- **R9**, what is left of it. `s0_110_two_bays` has two nurses by the owner's decision. Staff that block is not started.
+
+### What the record and the pages say
+
+- **R8.** How a wait caused by the bay prints: as the engine records it. The casualty queues for the request, the table
+  prints as free, and the page names the bay as the cause. No "blocked table" is invented. [T00; case 05]
+- **R23.** "Free but wanted" is shown. A unit that is free while a waiting casualty has asked for it, and lacks something
+  else, is marked so on the page and counted in the account as part of Free, so the states still sum. It is derived
+  from the record outside the engine; the engine records as R8 says. It is how a blocked chain is seen when R8 and R10
+  leave the table recorded as free. [A1]
+- **R26.** (Provisional: the owner may revise it. Adopted so that the app can stop saying something untrue.) "Capacity
+  exceeded" is said of a run when more casualties are waiting just before the last arrival, which is not counted
+  against the run it joins, than were waiting at the minute halfway between the first and the last arrival. The run is
+  then marked exceeded from the last minute at which nobody was waiting; the status line says so in place of "run
+  complete"; and figures after that minute are labelled: the page says beside them that arrivals outran the facility
+  from that minute, which is all the test shows. A list of fewer than ten casualties, or one whose casualties all arrive
+  in one minute, is called too short to judge. A run that locks is reported as locked and is not also judged. Worked out
+  from the record, outside the engine. [A5, A8]
+- **R28.** What a chain shows belongs to the casualty it is drawn for: the units "free and unusable" in a chain are those
+  that casualty asked for. A figure for every waiting casualty together is a different figure and is labelled as one.
+  [A6]
+- **R29.** A run that locks or is cut short is compared only up to its own last minute. Compare never reads one design's
+  resources past the end of that design's run, and never calls a cut-short run "ended". [A5]
+- **R30.** In a run that locks, a casualty still waiting may be recorded as holding what its step would have given back.
+  The reader accepts it. This is part of what R21 gave up. [L1]
+
+### Names, data, cases and routes
+
+- **R1**, the part in force. A pool, place, type, intervention or stage name in engine code stops the turn. So does a new
+  field in a facility file, a hand case or a data table that neither a ruling nor the turn's own entry asks for. No name
+  is signed in advance any longer: the builder lists each new one in its report, for the owner to sign, and the turn's
+  commit message carries the list.
+- **R3.** `ventilated` in `data/pools.toml` is a patient state, not a table field. It stands for now and is NOT signed. It
+  is recorded as debt, to be replaced when patient state is built by a general lookup of what a patient in a given state
+  needs. Until then no further patient-state, patient-type or intervention name may be added as a field of any data
+  table.
+- Field names the owner has accepted: `pool`, `name`, `module`, `field`, `counts`, `least`, `scale` and `drawn` (R3);
+  `limits`, and in the report `measured`, `present`, `peak_drawn` and `shortfall` (25 December); `when` on a timer and
+  `plus` on a pool (R42). The others that turns T01 to T05, N01 to N05, E2 and E3 brought wait for the owner's signature.
+- **NR2.** A word that a turn lists as gone is removed when the engine no longer knows it. Renaming it, abbreviating it,
+  or assembling it from pieces is not removing it, and fails the skeptic's DODGE check.
+- **R11.** A case carries its own facility. Gate M4 accepts a facility written in the case.
+- **R36.** A facility may carry its own route. The standard route stays in `data/route.toml`; a facility that names none
+  is played by it. A route is the planner's by way of the app's composer, never written by hand in the app. The plan
+  carries the route it is played by as `plan.route`. [E3, A13; cases 12, 13]
+- A facility that holds a kind of place its route takes nobody to is refused, and the kind is named: a silent wrong
+  answer is worse than a refusal (the owner, 27 December 2026). [W2; held by no case]
+
+### Review and checks
+
+- **R4.** A mutation that no existing case or data file can tell apart IS an untested rule. It is the owner's to close,
+  with a case or a data variant. The reviewer reports it as a U-line beginning "For the owner:" and saying which two
+  things would have to differ. It is never an F-line and never causes a revision round.
+- **R5.** No code is added under `engine/` to answer a reviewer finding about what the cases fail to test. Checks on the
+  engine live under `scripts/` and are run by the evaluator. The engine plays a case and writes its record. A scratch
+  copy of the repository never includes .venv, .git or another scratch folder. A turn removes the scratch copies it
+  made before it is recorded as BUILT.
+- **R6.** A turn whose rule is `identical` may not end with more engine code lines than it began with, unless its report
+  names the general capability the extra lines buy and the count. The reviewer checks this (SIZE).
+- **R21.** The checking laws hold general rules only: nothing held twice, every hold released, queue order kept, timers
+  honoured. The route is held by the pins and the hand cases. [L1: the reader, `engine/readback.py`, holds them]
+- **NR4**, in general terms. The reader is the check on the scheduler, so a turn edits `engine/readback.py` only where a
+  ruling or the turn's own entry lets it, or where the reader could not read a record without the edit, and the turn's
+  report says so. A diff that touches it otherwise fails TAMPER.
+- **R35.** A run reports what blocks and what it built. "For the owner" carries only: a decision without which the next
+  turn cannot start; a ruling the build could not follow; a fault that loses work or shows a wrong figure. Stale prose,
+  small faults and untested rules go in `learn/digest.md` in one line each and are not listed in the report. The builder
+  fixes prose its own turn makes untrue, in the same commit, and keeps no lists of line numbers.
+
+## The planner app
 
 - The app lives in `planner/`, with its tests in `planner/tests/` and its needs in `planner/requirements.txt`. An app
   turn writes only there. It does not edit `engine/`, `data/`, `cases/`, `scripts/`, `tests/`, `turns.toml`,
@@ -255,121 +242,60 @@ R25. Step down, never step up. Where a facility has a ward, a casualty needing w
   the builder stops and says which, as a line beginning "For the owner:".
 - No module in `planner/` is named `ledger` or `journal` (both names exist under `scripts/`).
 - Logic is importable and tested without Streamlit; pages are tested with `streamlit.testing.v1.AppTest`. One test
-  holds the account's identity on every pinned case in `cases/`: for each resource, the states sum to what the
-  facility has times the run length. The account is written as a sweep over time, so that a "short" column can be
-  added when staff are measured (R18).
+  holds the account's identity on every pinned case in `cases/`: for each resource the states, less what was short of
+  staff, sum to what the facility has times the run length. The account is written as a sweep over time.
 - The app never chooses, ranks or recommends a facility, states no clinical outcome and no time standard, labels
   every figure as synthetic model output, and says plainly when a run locks or ends with casualties waiting.
 - The app never writes into `cases/`. Designs are saved under `designs/` and streams under `streams/`.
 - State is shown by fill and pattern together, never by colour alone. Lanes are pools, not individual beds, and the
   page says so. Staff are drawn as load against those present, not as lanes.
+- **R34.** The look of the app is fixed in `planner/ui/` (tokens, style, blocks) and `planner/.streamlit/config.toml`:
+  IBM Plex Sans and Mono served from the repository, one masthead with the run's status, a headline, facts as numerals,
+  ruled tables, no cards, side borders, shadows or corners above two pixels, five sizes of type. A page file uses only
+  those blocks and writes no HTML or style of its own. A later app turn is held to this.
+- **R27.** (Provisional.) The line ceiling (HC-10) and the naming rule (HC-1) are the engine's and do not cover
+  `planner/`. The app's own limits are in this section; in addition no function there is over 40 lines.
+- **R32.** The app is accepted at its size after A10 (2,711 working lines). No feature is cut to reach a number.
 
-## Rulings of 25 December 2026, after the five reviews
+## Layout
 
-The reviews are in `design/reviews/`. They bound what may be claimed. Only what is written here or in `turns.toml` is
-work.
+```
+turns.toml               the plan: the turns, in order
+kit.toml                 engine command, name map, line ceiling
+cases/                   hand cases (owner-written), regression inputs, and the pins of both
+data/                    what the engine reads: kinds of place, pools, routes, defaults
+engine/                  the engine
+planner/                 the planner app and its tests
+designs/ streams/        laydowns and lists of casualties the app opens and saves
+scripts/evaluate.py      the fixed evaluator: E1 to E9
+scripts/selfcheck.py     the self-checks on the engine, one case at a time; the evaluator runs them as E8
+scripts/refusals.toml    what the self-checks require the engine to refuse
+scripts/gates.py         modularity requirements M1 to M5 and the ratchet, never recorded
+scripts/journal.py       record -> rows; plan -> rows; compare
+scripts/next.py          the next turn, and whether it is ready
+scripts/ledger.py        one line per attempt; HALT
+tests/                   the tests of the scripts
+viewer/                  an older viewer: one record as a Gantt over the plan
+design/                  the design papers, the reviews and the drafts of hand cases
+reference/               stand-in engine, throwaway benches, concept documents, what was superseded. Never imported.
+README.md BUILD.md SCALING.md   what this is; how a turn is built; the order of work, what may be claimed, the debt
+```
 
-R26. (Provisional, adopted from the design paper so that the app can stop saying something untrue; the owner may
-   revise it.) "Capacity exceeded" is said of a run when more casualties are waiting at the last arrival than were
-   waiting at the midpoint of the arrivals. The run is then marked exceeded from the last minute at which nobody was
-   waiting, the status line says so in place of "run complete", and figures after that minute are labelled as a queue
-   that only grows. It is never said of a list of fewer than ten casualties; such a list is called too short to
-   judge. Worked out from the record, outside the engine. Until a page can show it, no page says that the model
-   "shows that capacity is exceeded".
-R27. (Provisional.) The line ceiling (HC-10) and the naming rule (HC-1) are the engine's and do not cover
-   `planner/`. The app's own limits are in "The planner app" above; in addition no function there is over 40 lines.
-R28. What a chain shows belongs to the casualty it is drawn for: the units "free and unusable" in a chain are those
-   that casualty asked for. A figure for every waiting casualty together is a different figure and is labelled as one.
-R29. A run that locks or is cut short is compared only up to its own last minute. Compare never reads one design's
-   resources past the end of that design's run, and never calls a cut-short run "ended".
+## Conventions
 
-### Debt the reviews found (not work until a turn names it)
+- Commit per turn. Message: `turn(T03): built — evaluator clean, skeptic PASS`.
+- Report plainly: the evaluator's output verbatim, then what changed in plain words.
 
-- HC-1 is not met in `engine/contract.py` (planner names in code). Closed by the turns that open the facility to any
-  module kinds. `engine/laws.py`, the other file with such names, went with L1.
-- A pool can be given back at one step only, and a holding cannot be lowered part-way. Both will be met by a ward
-  with step-down and are fixed in that turn, with its hand case.
-- Equal priority is meant to fall to time of asking (HC-12); no signed case tells that from order of id. No signed
-  row shows a resource as blocked. Both are closed by hand cases the owner signs.
-- The pin-moving states added on 24 December (MOVED, REPINNED, AHEAD) are too loose, and gate E6 has never been
-  armed. The kit is to be cut back, on the owner's word, not grown.
+## Ids no longer in force
 
-### After the run of 25 December (turns A5 to A7 and L1)
+R1 and R2 are the two rulings given for turns T01 to T05, and NR1 to NR5 the five given for N01 to N07, which had no ids.
 
-R26, amended (still provisional). The midpoint is the minute halfway between the first and the last arrival. Those
-   waiting are counted just before the last arrival, so the last casualty is not counted against the run it joins. A
-   list whose casualties all arrive in one minute is too short to judge. A run that locks is reported as locked and is
-   not also judged. The words "a queue that only grows" go: after the marked minute the page says that arrivals
-   outran the facility from that minute, which is all the test shows.
-R30. In a run that locks, a casualty still waiting may be recorded as holding what its step would have given back.
-   The reader accepts it. This is part of what R21 gave up.
-
-Debt after L1 (not work until a turn names it):
-- What a step takes, keeps and gives back, a wrong timer and a wrong leaving record are held only by the pins and
-  the hand cases. In a planner's own run nothing checks them. This is the trade R21 made.
-- Nine of the reader's rules can be taken out with no evaluator line failing. It is closed when the kit is cut back,
-  by one check that feeds the reader broken records, in place of weight removed elsewhere.
-- Each pool that opens late needs step names of its own; the scheduler accepts shared names and the reader refuses
-  them.
-- Debts H04 U2 and U3 are closed by L1 (the reader refuses holdings left open and spans not joined).
-
-### After turn E1 (staff measured), 25 December 2026, evening
-
-- R18 is built and re-pinned. The names it brought are accepted: `limits` in `data/pools.toml`; `measured`,
-  `present`, `peak_drawn` and `shortfall` in the report.
-- The four drafts the owner signed are in `cases/`: 01 in full, 08 under R22, 09 (time of asking) and 10 (a blocked
-  bay). Debts closed by them: equal priority falling to time of asking, and a signed row that shows a resource
-  blocked.
-- R31. On every page "staff" means the pools that are measured: nurses and doctors. The surgical team is a thing that
-  limits, like a table: it is listed and drawn with places and things, a casualty can be short of it, and no sentence
-  about staff covers it.
-- R32. The app is accepted at its size after A10 (2,711 working lines). No feature is cut to reach a number.
-- Debt: no case holds that the doctor is measured, or the report's new figures. Since R18 no playable case locks; the
-  kit's tests of a lock play one in a copy where staff limit.
-- R33. For planning, staff present are taken as available at 100% for the whole run. No fatigue, rest or decline is
-  modelled, in the engine or outside it. An endurance reading laid over the staff load (full effort for 24 hours,
-  then a decline) was considered on 25 December and is parked with no date; it would be a wrapper outside the engine.
-
-## Rulings of 26 December 2026: the look, and how a run reports
-
-R34. The look of the app is fixed in `planner/ui/` (tokens, style, blocks) and `.streamlit/config.toml`: IBM Plex Sans
-   and Mono served from the repository, one masthead with the run's status, a headline, facts as numerals, ruled
-   tables, no cards, side borders, shadows or corners above two pixels, five sizes of type. A page file uses only
-   those blocks and writes no HTML or style of its own. A later app turn is held to this.
-R35. A run reports what blocks and what it built. "For the owner" carries only: a decision without which the next
-   turn cannot start; a ruling the build could not follow; a fault that loses work or shows a wrong figure. Stale
-   prose, small faults and untested rules go in `learn/digest.md` in one line each and are not listed in the report.
-   The builder fixes prose its own turn makes untrue, in the same commit, and keeps no lists of line numbers.
-R36. From turn E3 a facility may carry its own route. The standard route stays in `data/route.toml`; a facility that
-   names none is played by it. A route is the planner's by way of the app's composer, never written by hand in the
-   app. The plan carries the route it is played by as `plan.route`.
-
-Order in force from 26 December: E2 (figures by name), E3 (any module kinds, the route carried by the facility), then
-the ward with surge places (R25) once its hand case is signed, then the app's any-laydown page with a route composer,
-then the owner's own facilities. T06, T07, T12 to T16, N06 and N07 are parked or replaced and stay at the end of
-`turns.toml` only because the kit's tests name them.
-
-### The ward (owner, 26 December 2026), with R25
-
-R37. Both groups use a ward. A casualty needing only ward care goes straight to the ward after surgery. A casualty
-   needing critical care goes to the bay and steps down to the ward before leaving the facility.
-R38. A ward bed is reserved before surgery starts, as a bay is (R10): surgery does not start until the place the
-   casualty goes to afterwards is reserved, whichever place that is. The reservation stands (R16).
-R39. A critical-care casualty is fit to step down after a set time in the bay, which the planner writes for the
-   facility, as "fit to move" is written. A casualty fit to step down with no ward bed or surge place free stays in
-   the bay, which is recorded as blocked (R25).
-R40. A ventilated casualty never steps down to the ward: it stays in the bay until it leaves, as today (R14: not
-   extubated here). Only a critical-care casualty who is not ventilated steps down.
-R41. A casualty needing only ward care is fit to move fit_to_move_min after it is admitted to the ward. A casualty
-   who stepped down is fit to move fit_to_move_min after stepping down.
-
-Hand cases 12 (one ward bed) and 13 (one bed and one surge place) hold R25 and R37 to R41. The owner signed them in
-principle on 26 December; their arithmetic is in `design/drafts/ward_arithmetic.py`, which uses none of the engine.
-The ward's pool is named `ward`, its rows are written "ward bed", and its route is `data/routes/ward.toml`.
-R42. Turn W1 may add two general capabilities to the engine, not one: `when` on a timer (a timer that runs only for
-   casualties at a stated level of care) and `plus` on a pool (a pool that counts more than one field, as beds and
-   surge places). Both were needed by the rulings and the hand cases, and together cost 24 lines. The self-checks
-   were corrected for a facility with a ward on 27 December: a ward-care refusal is tested in a facility without a
-   ward; `restore` and `arrivals` rewrite the route the case names; `scarce` passes over a casualty who is not
-   billed for a pool the facility must have at least one of.
-
+| Id | What it said | Why it is spent |
+|---|---|---|
+| R1 (the rest), NR3 | Field names that T01 to T05 and N01 to N07 needed counted as signed in advance | The turns are built, replaced or dropped. The signature for good is open: `SCALING.md`, section 6 |
+| R2 | `engine/laws.py` and `engine/readback.py` are not edited in T01 to T05 | It ended with T05 |
+| NR1 | N01 to N07 need no hand case; the pins and line E7 hold them | N01 to N05 are built, N06 was replaced by E2, N07 dropped by R21 |
+| R9 (the rest) | Staff rise with the bays; the one-nurse runs `l1` to `l4` are meant to lock | Staff no longer limit (R18), and they drain |
+| R12 | H01 to H04 close the debt on HC-10, each with at most 15 lines more | They are built; no function is over 40 lines |
+| R17 | A lower priority may not take what a waiting higher priority has also asked for | Withdrawn by R22 on the day it was built |
+| R42 | W1 may add two general capabilities to the engine | It is built, and both names are accepted |

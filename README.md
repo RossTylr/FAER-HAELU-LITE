@@ -14,7 +14,7 @@ Every number in it is a planning placeholder and every figure it prints is synth
 The rest of this file is the full account: what works today, how to run it, how the repository is laid out and how
 it is built.
 
-## What works today (27 December 2026)
+## What works today (28 December 2026)
 
 | Part | State |
 |---|---|
@@ -76,7 +76,7 @@ python3 -m pytest planner/tests -q   # the app's tests
 | `tests/` | The tests of those scripts |
 | `turns.toml`, `kit.toml`, `ledger.jsonl`, `learn/digest.md` | The plan, the kit's settings, one line per build attempt, and every reviewer finding |
 | `.claude/` | The builder and reviewer agents and the two prompts that run them |
-| `AGENTS.md` | The rulebook: the hard constraints and my rulings in force |
+| `AGENTS.md` | The rulebook: the hard constraints and my rulings in force, by subject |
 | `BUILD.md` | How a turn is built, and why the loop is shaped as it is |
 | `SCALING.md` | The order of work, what is built, what is parked, what may be claimed, and the debt |
 | `design/` | Design papers of 24 December 2026 for the app and for opening the engine to any laydown |
@@ -86,7 +86,7 @@ python3 -m pytest planner/tests -q   # the app's tests
 
 | Prefix | Count | What they are | Held by |
 |---|---|---|---|
-| `01_` to `08_` | 8 | Hand cases: the specification. `02_held` has no expected rows yet; `08_` was written for a ruling since withdrawn | expected rows; `01_110` is also pinned |
+| `01_` to `13_` | 13 | Hand cases: the specification. `02_held` has no expected rows yet; `12_` and `13_`, the ward, are signed in principle | expected rows; `01_110` is also pinned |
 | `s0_` to `s5_` | 6 | The 1/1/0 modified by data alone. Only `s0_110_two_bays` has rows | expected rows |
 | `l1_` to `l4_` | 4 | Two bays and one nurse, the last arrival on either side of the minute that decided whether the run locked while staff limited. Since staff are measured (R18) all four drain | final status and pin |
 | `r_w01` to `r_w24` | 24 | Generated inputs, pinned to widen what "behaviour did not change" means. Not specification | pin |
