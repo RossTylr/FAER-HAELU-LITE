@@ -1,0 +1,90 @@
+# Turns that were in turns.toml, were never built, and are parked or replaced, word for word as they stood on
+# 27 December 2026. No script reads this file. T06 and T07 wait on the rows of case 02_held, and are parked with no date.
+# T12 to T16 were written for an engine frozen before a ward was added; W1 and the engine line of SCALING.md took their
+# place, and their cases s1 to s5 have no rows. N06 was replaced by E2, which is built; N07 was dropped (ruling R21). To
+# take one up again, write it afresh in turns.toml with its hand case. The words "gates armed" are of a gate that never was.
+
+# ---- Parked by the owner on 24 December, no date: T06, T07 and the rules of care behind case 02.
+
+[[turn]]
+id = "T06"
+title = "Platform says what it brings"
+mechanism = "A platform class carries a supplies list. What the node lends beyond that leaves with the patient and returns with the platform. The requirement is carried by a row that says which tag needs which supply, replacing the `ventilated` field in data/pools.toml (debt R3)."
+rule = "cases"
+cases = ["02_held"]
+blocks = ["on_time", "on_time_node_ventilator"]
+needs_engine = true
+
+[[turn]]
+id = "T07"
+title = "Care keeps counting"
+mechanism = "Care received keeps counting while a patient is fit to move and cannot leave; a return to theatre falls due on care received."
+rule = "cases"
+cases = ["02_held"]
+blocks = ["held"]
+needs_engine = true
+
+# ---- Stage 4, the rest: the engine is FROZEN (gates armed, BUILD.md Part 2). Each turn is a facility and a hand case.
+# ---- A turn that needs an engine edit is a modularity finding: name the missing general capability in the ledger.
+
+[[turn]]
+id = "T12"
+title = "Same engine: a ward added"
+mechanism = "A new place kind behind the ITU bay, with step-down. The right place is taken before a better one."
+rule = "cases"
+cases = ["s3_110_ward"]
+needs_engine = true
+
+[[turn]]
+id = "T13"
+title = "Same engine: two tables, one team"
+mechanism = "Two like places sharing one indivisible team, two ITU bays and a ward."
+rule = "cases"
+cases = ["s2_role2_two_tables"]
+needs_engine = true
+
+[[turn]]
+id = "T14"
+title = "Same engine: the table removed (Role 1+)"
+mechanism = "A missing capability becomes package in place and send on, with the need recorded as owed."
+rule = "cases"
+cases = ["s1_role1plus"]
+needs_engine = true
+
+[[turn]]
+id = "T15"
+title = "Same engine: resuscitation in front"
+mechanism = "A new place kind in front of the table."
+rule = "cases"
+cases = ["s4_110_resus"]
+needs_engine = true
+
+[[turn]]
+id = "T16"
+title = "Same engine: the owner's own layout"
+mechanism = "A facility nobody planned for."
+rule = "cases"
+cases = ["s5_owner_layout"]
+needs_engine = true
+
+# Held by the owner on 22 December: attended turns, not for the unattended loop.
+[[turn]]
+id = "N06"
+title = "Facility figures by name"
+mechanism = "Turnarounds, settling time and round trip are carried as a named map built from the facility table, not as fixed fields of the plan, so a new module's figure needs no engine line. The route table's timers read the map. laws.py and readback.py may change only where they read those figures."
+rule = "identical"
+files = ["engine/contract.py", "engine/flow.py", "engine/engine.py", "engine/case.py", "engine/laws.py", "engine/readback.py"]
+gone = ["table_reset", "bay_reset", "settle", "trip"]
+needs_engine = true
+owner = true
+
+[[turn]]
+id = "N07"
+title = "The laws are a second table"
+mechanism = "engine/laws.py checks each recorded step against data/laws.toml: what the step must leave held, the timers it must start and what the leaving record must say. The table is written as its own statement of the route, not generated from data/route.toml and not read by the scheduler, so a wrong edit to either table is caught by the other."
+rule = "identical"
+files = ["engine/laws.py"]
+gone = ["table", "team", "bay", "nurse", "doctor", "vehicle", "operate", "finished", "admit", "table_ready", "package", "returned", "bay_ready", "closed", "available", "critical_care", "stretcher"]
+gone_strings = ["vent", "ward", "entry", "fit", "handover", "exit"]
+needs_engine = true
+owner = true

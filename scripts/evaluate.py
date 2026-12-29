@@ -1,81 +1,73 @@
 #!/usr/bin/env python3
-"""The fixed evaluator. One command, one line per check, exit 1 on any FAIL.
+"""The fixed evaluator. One command, one line per check, exit 1 on any FAIL. The loop may never edit it.
 
     python3 scripts/evaluate.py                 every case
-    python3 scripts/evaluate.py --cases 01_110  named cases only
-    python3 scripts/evaluate.py --pin 01_110    OWNER ONLY: record today's rows for a case as its pin
-    python3 scripts/evaluate.py --json          also print one JSON line for the ledger
-    python3 scripts/evaluate.py --building N01  also hold the turn being built to its E7 line. Without the flag, the
-                                                first unbuilt turn counts as being built while scratch/<its id>/ exists
+    python3 scripts/evaluate.py --cases 01_110  the cases named only, with a comma between them
+    python3 scripts/evaluate.py --building W1   hold the turn being built to its own cases (E1) and words (E7) too.
+                                                Without it, the first unbuilt turn counts while scratch/<its id>/ exists
+    python3 scripts/evaluate.py --pin 01_110    THE OWNER ONLY, at a terminal: today's record of a case becomes its pin
 
 Checks
-  E1  hand cases     (a signed case named only by turns not yet built reads AHEAD where it differs, and does not fail)
-  E1  hand cases     every row the owner planned (AP) is present in the simulated record (AS); where a block gives
-                     them, its state minutes and its leaves_with are what the record writes, and with complete = true
-                     every simulated row of its casualty is planned (scripts/journal.py, judge)
-  E2  pins           (a turn that lists moves_pins = true changes behaviour on purpose: while it is being built, and
-                     until the owner records REPINNED for it, a pin that differs reads MOVED and does not fail)
-                     a pinned case still yields exactly the pinned rows, and where the pin holds one, exactly the
-                     pinned record of events (behaviour held identical)
-  E3  closed         every holding opened in a record is closed by its end. A case that states expect_status =
-                     "locked" or "drained" passes instead when the record's final status is the one stated, and fails
-                     otherwise (a drained record must still close every holding): so a run meant to lock can be kept
-  E4  repeat         the same case run twice gives the same record
-  E5  size           Python lines in the engine are under the ceiling in kit.toml, counted by scripts/gates.py's
-                     code_lines (every line neither blank nor a comment), as the ratchet counts them
-  E6  modularity     scripts/gates.py passes (only once the owner has recorded ratchet.json)
-  E7  names          for a turn that lists words as `gone` from named files: none of them is left there. Held for
-                     every turn the ledger shows as built, and for the turn named by --building
-  E8  self-checks    scripts/selfcheck.py holds the engine to its own laws, once for each case that is run: timers and
-                     bills with every figure set apart, refusal when a pool is scarce, refusal of each change
-                     scripts/refusals.toml makes, the record opened at each minute, the same events with every data
-                     table's rows in reverse order, a saved state refused by a copy of the engine whose route reads a
-                     timer from another figure, and a record whose arrivals are not the stated ones refused by the
-                     reader
-  E9  functions      the engine's functions over 40 lines (HC-10), listed. A turn may also list `short`, as
-                     "engine/file.py function": for the turn being built, and every built turn, each must be 40
-                     lines or fewer (a function no longer there counts as done). Fails when one not on
-                     scripts/long_functions.txt is over 40 lines, or one on it is longer than the lines it gives
+  E1  hand cases   for each block the owner has written: every planned row is in the record; with complete = true the
+                   casualty has no other row; and the state minutes and the leaving record it gives are as written
+  E2  pins         a pinned case gives exactly the pinned rows and the pinned events, whichever turn names it; and nothing is
+                   pinned by halves, or for a block the case does not have. A turn that moves a pin on purpose fails here
+                   until the owner has read what moved and pinned the case again
+  E3  closed       every holding opened is closed by the end; or, where the case states expect_status, "drained" or
+                   "locked", the run ends so (and a drained run still closes every holding)
+  E4  repeat       a case with no pin gives the same record twice; a pinned one shows it by E2
+  E5  size         the engine's code lines, neither blank nor a comment, are not over the ceiling in kit.toml (HC-10)
+  E6  apart        every file in data/ and cases/ is TOML or JSON; nothing reads as code in data/, or in the facility and
+                   the casualties of a case, but for what stands under the names in OWN; the engine uses none of the
+                   names in RUNS_CODE, the usual ways to run code (HC-2); and of the engine its reader imports contract.py
+                   alone, which imports none of it, so nothing of the scheduler (HC-9)
+  E7  names        no word that a turn lists as `gone` is left in the files it lists, once the turn is built or while it is
+  E8  self-checks  scripts/selfcheck.py once on the engine by itself, whichever cases are named; and on each case played, with
+                   its checks on the tables for the first case played by each route in data/
+  E9  functions    no function of the engine is over 40 lines (HC-10)
 
-A block whose [[expected]] rows are still empty is WAITING for the owner, and so is each casualty of a hand case
-that no block names (a casualty with no expected block of its own). WAITING is not a pass and not a fail: nothing may
-be claimed about that casualty, and the build loop will not start a turn that depends on it. A case is played once for
-each run its blocks name (each platform setting, and with the stand-in each casualty): E2, E3 and E4 judge the whole
-record of that run, so they are labelled by the run, not by a casualty, and no casualty passes on the record alone.
-A regression pin (every block names no casualty and no setting, and plans no row) is held by E2 alone and waits only
-until it is pinned.
-The engine playing a case and the self-checks on a case are each stopped after 10 seconds, or once they have used 10
-seconds of processor time: a case plays in well under one. A command stopped so has failed. (scripts/gates.py, for
-E6, sets its own limit on each play it starts.)
-The loop may never edit this file, kit.toml, cases/, turns.toml or ratchet.json.
+WAITING is neither a pass nor a fail: nothing may be claimed of it. A block with no rows waits for the owner, but for that of
+a case kept for its pin alone; so does a casualty of a hand case that no block names. A case that only turns not yet built
+name waits for them: it is not played but for the runs of it that are pinned, and its rows are not judged.
+A case is played once for each platform setting its blocks name, and once more for E4. The last line counts what the owner
+has pinned and signed, so that a specification grown thinner shows: the rows, and besides them each state minute, each field
+of a leaving record, each complete = true and each expect_status.
+A play that uses more than 2 seconds of processor time has failed, and so have self-checks that use more than 30; so has
+either if it runs for two minutes. A case plays in well under one second. Its self-checks take two, or for a run of a hundred
+casualties four to ten, as the machine is free or busy. The two minutes let a busy machine be slow.
 """
+import ast
 import glob
 import hashlib
 import io
 import json
 import os
+import re
 import resource
+import shlex
+import signal
 import subprocess
 import sys
-import re
 import tempfile
 import tokenize
 import tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
-import gates  # noqa: E402
 import journal as J  # noqa: E402
 import ledger  # noqa: E402
 
 KIT = tomllib.load(open(os.path.join(ROOT, "kit.toml"), "rb"))
 LINES = []
-MOVING = []   # turns that may move pins and still wait for the owner's re-pin (set in main)
-AHEAD = set() # signed cases named only by turns not yet built or being built: the specification is ahead of the build
-LONG, MOST = os.path.join(ROOT, "scripts", "long_functions.txt"), 40   # HC-10: no function over 40 lines
-LIMIT = 10   # seconds. A case plays in well under one: a command still running after LIMIT is taken never to end.
-# The checks scripts/selfcheck.py makes, by name. E8 passes only when each of them says PASS.
-SELF_CHECKS = ("timers and bills", "scarce", "refusals", "opened", "rows reversed", "restore", "arrivals")
+MOST = 40                       # the lines a function of the engine may have
+PLAY, CHECKS, WALL = 2, 30, 120      # the processor time in seconds a play may use, and self-checks; how long either may take
+MAY_IMPORT = {"readback.py": {"contract"}, "contract.py": set()}   # HC-9: what of the engine the reader and contract.py may import
+RUNS_CODE = {"eval", "exec", "compile", "__import__", "importlib", "getattr", "globals", "builtins", "__builtins__", "runpy",
+             "subprocess", "os", "pickle", "marshal", "ctypes"}
+OWN = {"name", "type", "id"}                       # what the writer of a case names: the engine compares and prints it, and runs none
+LIKE_CODE = re.compile(r"[{}<>]|==|\w\(|\b(lambda|import|eval|exec)\b")
+IDENT = re.compile(r"[A-Za-z_]\w*")
+TEXT = {tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", None)}     # the second is an f-string's, from Python 3.12
 
 
 def say(status, check, text):
@@ -83,272 +75,256 @@ def say(status, check, text):
     print("%-7s %s  %s" % (status, check, text))
 
 
-def limited():
-    """Run in each command the evaluator starts, just before it starts: the command, and each command it starts in
-    turn, is stopped once it has used LIMIT seconds of processor time."""
-    resource.setrlimit(resource.RLIMIT_CPU, (LIMIT, LIMIT))
+def verdict(ok, check, text):
+    say("PASS" if ok else "FAIL", check, text)
 
 
-def call(cmd, shell=False):
-    """One command run from the kit's root: its exit status, output and errors. A command still running after LIMIT
-    seconds is stopped, and its exit status is None."""
+def spent():
+    """The processor time that the commands run so far have used, those they started among them."""
+    used = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return used.ru_utime + used.ru_stime
+
+
+def call(cmd, most=PLAY):
+    """One command run from the kit's root: its exit status (None if it took too long), output and errors. It, and each command
+    it starts, may use so many seconds of processor time. What it used is measured as well as limited, because macOS lets by
+    a command that keeps asking for its own processor time."""
+    before = spent()
     try:
-        done = subprocess.run(cmd, shell=shell, cwd=ROOT, capture_output=True, text=True, timeout=LIMIT,
-                              preexec_fn=limited)
-    except subprocess.TimeoutExpired as e:
-        out, err = (b.decode(errors="replace") if isinstance(b, bytes) else b or "" for b in (e.stdout, e.stderr))
-        return None, out, err + "\nstill running after %d seconds: taken never to end" % LIMIT
+        done = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=WALL,
+                              preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CPU, (most, most + 1)))
+    except subprocess.TimeoutExpired:
+        return None, "", "still running after %d seconds" % WALL
+    if done.returncode == -signal.SIGXCPU or spent() - before > most:
+        return None, done.stdout, "it used more than %d seconds of processor time" % most
     return done.returncode, done.stdout, done.stderr
 
 
-def run(case_path, only="", setting=""):
-    out = tempfile.NamedTemporaryFile(suffix=".json", delete=False).name
-    cmd = gates.command(KIT["engine"]["run"], case_path, out, only, setting)
-    status, _, err = call(cmd, shell=True)
-    if status != 0:
-        raise RuntimeError("engine command failed: %s\n%s" % (cmd, (err.strip() or "exit status %s" % status)[-400:]))
-    written = J.load_record(out)
-    events = written["events"]
-    rows, still_open = J.intervals(events)
-    os.unlink(out)
-    record = hashlib.sha256(json.dumps(events, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:16]
-    return dict(events=events, rows=rows, still_open=still_open, record=record, status=written["status"])
+def why(status, err):
+    """The last line a command wrote as an error, or its exit status."""
+    return (err.strip().splitlines() or ["exit status %s" % status])[-1][-300:]
 
 
-def blocks(case):
-    for b in case.get("expected", ()):
-        label = b.get("casualty") or b.get("platform_setting") or "all"
-        yield label, b
+def play(path, setting):
+    """One run of a case, by the command in kit.toml, read back from the record it writes."""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, "record.json")
+        cmd = [a.format(case=path, out=out) for a in shlex.split(KIT["engine"]["run"])]
+        status, _, err = call(cmd + (["--setting", setting] if setting else []))
+        if status != 0:
+            raise RuntimeError("the engine will not play it: %s" % why(status, err))
+        got = J.load_record(out)
+    got["rows"], got["still_open"] = J.intervals(got["events"])
+    text = json.dumps(got["events"], sort_keys=True, separators=(",", ":"))
+    return got | dict(digest=J.digest(got["rows"]), record=hashlib.sha256(text.encode()).hexdigest()[:16])
 
 
-def runs(case, stand_in):
-    """The case's blocks by the run each names: the casualty played alone (with the stand-in only) and the platform
-    setting. The blocks of one run are judged on one record."""
-    out = {}
-    for label, b in blocks(case):
-        key = (b.get("casualty", "") if stand_in else "", b.get("platform_setting", ""))
-        out.setdefault(key, []).append((label, b))
-    return out
-
-
-def regression(case):
-    """Whether the case is a regression pin: no block names a casualty or a setting, and none plans a row."""
-    return all(label == "all" and not b.get("rows") for label, b in blocks(case))
-
-
-def check_run(name, path, case, key, members, pins):
-    """E1 for each block of one run that plans rows; then E2, E3 and E4 on the run's whole record, labelled by the
-    run. Returns the record's figures, or None when the engine would not play it."""
-    only, setting = key
-    label = name + ("[%s]" % ",".join(x for x in key if x) if only or setting else "")
+def check_run(name, path, case, setting, members, pins, ahead):
+    """E1 to E4 for one run of a case, for which members are its blocks. Returns the run, or None if it is not played."""
+    label = "%s%s" % (name, "[%s]" % setting if setting else "")
+    pinned = any("%s[%s]" % (name, tag) in pins for tag, _ in members)
     try:
-        got, again = run(path, only, setting), run(path, only, setting)
+        got = play(path, setting)
+        again = got if pinned else play(path, setting)
     except Exception as e:
-        say("AHEAD" if name in AHEAD else "FAIL", "E1", "%s: %s" % (label, e))   # ahead: the engine cannot play it yet
-        return None
+        return say("FAIL", "E1", "%s: %s" % (label, e))
     for tag, block in members:
-        if block.get("rows"):
-            for ok, text in J.judge(case, KIT["names"], block, got["events"], got["rows"]):
-                say("PASS" if ok else "AHEAD" if name in AHEAD else "FAIL", "E1", "%s[%s]: %s%s" % (
-                    name, tag, text, "" if ok or name not in AHEAD else "\n          signed ahead of its turn, which is not built yet: not a failure"))
-    got["digest"], tags = J.digest(got["rows"]), ["%s[%s]" % (name, t) for t, _ in members]
-    for suffix, field, what in (("", "digest", "record"), ("#record", "record", "every event")):
-        pinned = [pins[t + suffix] for t in tags if t + suffix in pins]
-        if pinned:
-            same = all(p == got[field] for p in pinned)
-            say("PASS" if same else "MOVED" if MOVING else "FAIL", "E2", "%s: %s %s the pin%s" % (
-                label, what, "matches" if same else "DIFFERS from",
-                "" if same or not MOVING else " (turn %s moves pins; the owner re-pins)" % ", ".join(MOVING)))
+        if block.get("rows") and not ahead:
+            ok, text = J.judge(case, KIT["names"], block, got["events"], got["rows"])
+            verdict(ok, "E1", "%s[%s]: %s" % (name, tag, text))
+    for suffix, field, what in (("", "digest", "rows"), ("#record", "record", "events")):
+        held = [pins[k] for k in ("%s[%s]%s" % (name, tag, suffix) for tag, _ in members) if k in pins]
+        if held:
+            same = all(p == got[field] for p in held)
+            verdict(same, "E2", "%s: its %s %s the pin" % (label, what, "match" if same else "DIFFER from"))
     closed(label, got, case.get("expect_status"))
-    twice = got["rows"] == again["rows"] and got["record"] == again["record"]
-    say("PASS" if twice else "FAIL", "E4", "%s: second run %s" % (label, "identical" if twice else "differs"))
+    if not pinned:
+        same = got["record"] == again["record"]
+        verdict(same, "E4", "%s: a second run %s" % (label, "gives the same record" if same else "differs"))
     return got
 
 
 def closed(label, got, want):
-    """E3 for one run: every holding closed; or, where the case states expect_status, the record's final status is
-    the one stated, and a drained record closes every holding."""
+    """E3 for one run."""
     still_open, status = got["still_open"], got["status"]
-    if want is None:
-        return say("FAIL" if still_open else "PASS", "E3", "%s: %s" % (
-            label, "holdings never released: %s" % still_open if still_open else "every holding closed"))
-    ok = want in ("locked", "drained") and status == want and not (want == "drained" and still_open)
-    # a stated status is a pin of the status: it moves with a turn that moves pins, and a case signed ahead of its turn
-    # states the status that turn will give
-    soft = want in ("locked", "drained") and status != want
-    word = "PASS" if ok else "AHEAD" if soft and label.split("[")[0] in AHEAD else "MOVED" if soft and MOVING else "FAIL"
-    say(word, "E3", "%s: the record's final status is %s%s" % (label, status, "" if ok else (
-        ", not %s as the case expects" % want if status != want else ", with holdings never released: %s" % still_open)
-        if want in ("locked", "drained") else '; expect_status must be "locked" or "drained", not %r' % (want,)))
+    if want not in (None, "locked", "drained"):
+        return say("FAIL", "E3", '%s: expect_status must be "locked" or "drained", not %r' % (label, want))
+    if want and status != want:
+        return say("FAIL", "E3", "%s: it ends %s, not %s as the case expects" % (label, status, want))
+    if want != "locked" and still_open:
+        return say("FAIL", "E3", "%s: holdings never released: %s" % (label, still_open))
+    say("PASS", "E3", "%s: %s" % (label, "it ends %s, as the case expects" % want if want else "every holding closed"))
 
 
-def unwritten(name, case, pins, pinning):
-    """WAITING lines, and how many: each block with no rows, and in a hand case each casualty no block names. A
-    regression pin's empty block waits only while it is not pinned. Returns the count."""
-    lines, regress = [], regression(case)
-    for label, b in blocks(case):
-        tag = "%s[%s]" % (name, label)
-        if not b.get("rows") and not (regress and (tag in pins or pinning)):
-            lines.append("%s: the owner has not written expected rows" % tag)
-    named = {J.who_of(case, b) for _, b in blocks(case)}
-    if not regress:
-        lines += ["%s[%s]: no expected block of its own" % (name, c.get("id")) for c in case.get("casualty", ())
-                  if c.get("id") not in named]
-    for line in lines:
-        say("WAITING", "E1", line)
-    return len(lines)
+def check_case(name, routes, pinning, ahead):
+    """Every line for one case, and its pin written again if the owner asks. routes holds the routes in data/ that a case
+    before it was played by; ahead, whether its rows are for a turn still to come. Returns J.signed, and whether it is
+    pinned."""
+    path = os.path.join(ROOT, "cases", name + ".toml")
+    case, pin = J.load_case(path), os.path.join(ROOT, "cases", name + ".pin.json")
+    pins = json.load(open(pin)) if os.path.exists(pin) and not pinning else {}
+    new, runs = {}, {}
+    for label, b in J.blocks(case):
+        runs.setdefault(b.get("platform_setting", ""), []).append((label, b))
+    for setting, members in runs.items():
+        if pinning or any(b.get("rows") and not ahead or "%s[%s]" % (name, tag) in pins for tag, b in members):
+            got = check_run(name, path, case, setting, members, pins, ahead)
+            for tag, _ in members if got else ():
+                new["%s[%s]" % (name, tag)], new["%s[%s]#record" % (name, tag)] = got["digest"], got["record"]
+    ours = {"%s[%s]" % (name, tag) for tag, _ in J.blocks(case)}
+    if odd := sorted(k for k in {k.split("#")[0] for k in pins} if k not in ours or not {k, k + "#record"} <= pins.keys()):
+        say("FAIL", "E2", "%s: pinned by halves, or for no block of the case: %s" % (name, ", ".join(odd)))
+    for line in [] if J.regression(case) and (pins or pinning) else J.unwritten(case):
+        say("WAITING", "E1", "%s%s" % (name, line if line.startswith("[") else ": " + line))
+    if new:
+        route = case["facility"].get("route")           # a name, or None; or a table, which the case writes out itself
+        first = not isinstance(route, dict) and route not in routes
+        selfchecks(name, path, *["--tables"] * first)
+        routes |= {route} if first else set()
+    if pinning and new:
+        json.dump(new, open(pin, "w"), indent=1, sort_keys=True)
+        print("PINNED  %s: %d runs written to %s" % (name, len(new) // 2, os.path.relpath(pin, ROOT)))
+    return *J.signed(case), bool(pins or pinning)
 
 
-def check_case(path, name, pin_name, stand_in):
-    """Every line for one case: each run its blocks name, what is still WAITING, and its self-checks (E8). Writes
-    the case's pins when the owner asks. Returns how many lines say WAITING."""
-    case = J.load_case(path)
-    pin_path = os.path.join(ROOT, "cases", name + ".pin.json")
-    pins = json.load(open(pin_path)) if os.path.exists(pin_path) else {}
-    new_pins, ran, waiting = {}, False, 0
-    if not case.get("expected"):
-        waiting += 1
-        say("WAITING", "E1", "%s: the case has no [[expected]] block" % name)
-    for key, members in runs(case, stand_in).items():
-        tags = ["%s[%s]" % (name, label) for label, _ in members]
-        if not any(b.get("rows") for _, b in members) and not any(t in pins for t in tags) and pin_name != name:
-            continue
-        ran = True
-        got = check_run(name, path, case, key, members, pins)
-        for tag in tags if got else ():
-            new_pins[tag], new_pins[tag + "#record"] = got["digest"], got["record"]
-    waiting += unwritten(name, case, pins, pin_name == name)
-    if ran and not stand_in:
-        selfchecks(path, name)
-    if pin_name == name:
-        json.dump(new_pins, open(pin_path, "w"), indent=1, sort_keys=True)
-        print("PINNED  %s: %d records written to %s (owner action)" % (name, len(new_pins) // 2, os.path.relpath(pin_path, ROOT)))
-    return waiting
-
-
-IDENT = re.compile(r"[A-Za-z_]\w*")
-
-
-# The text of a string. From Python 3.12 the text of an f-string arrives as FSTRING_MIDDLE, not STRING; the names in
-# its braces are NAME tokens.
-TEXT = {tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", None)}
-
-
-def left(path, gone, gone_strings):
-    """Where a listed word is still written in a Python file: as a name or inside any string, f-strings included
-    (docstrings count, comments do not). Words in gone_strings are looked for inside strings only."""
-    found = []
-    for t in tokenize.generate_tokens(io.StringIO(open(os.path.join(ROOT, path)).read()).readline):
-        if t.type == tokenize.NAME or t.type in TEXT:
-            words = gone | gone_strings if t.type in TEXT else gone
-            found += ["%s:%d %s" % (path, t.start[0], w) for w in IDENT.findall(t.string) if w in words]
-    return found
+def selfchecks(name, *args):
+    """E8. It passes only when scripts/selfcheck.py comes to its end in time and nothing in it fails."""
+    status, out, err = call([sys.executable, "-B", "-u", os.path.join(ROOT, "scripts", "selfcheck.py"), *args], CHECKS)
+    lines = out.splitlines()
+    failed = [line.split(None, 1)[1] for line in lines if line.startswith("FAIL")]
+    if status is None:
+        failed.append(err)
+    elif lines[-1:] != ["every check made"]:
+        failed.append("not every check was made: %s" % why(status, err))
+    verdict(not failed, "E8", "%s: %s" % (name, "; ".join(failed) or "every self-check holds%s" % (
+        ", those on the tables too" if "--tables" in args else "")))
 
 
 def in_hand(building):
-    """The plan's turns, the built ones, and the turn being built: the one named, or the first unbuilt turn while
-    scratch/<its id>/ exists (the loop makes that folder when it starts a turn and removes it after)."""
-    turns = tomllib.load(open(os.path.join(ROOT, "turns.toml"), "rb"))["turn"]
-    done = ledger.built()
-    first = next((t["id"] for t in turns if t["id"] not in done), None)
-    if building is None and first and os.path.isdir(os.path.join(ROOT, "scratch", first)):
-        building = first
-    return turns, done, building
+    """Every turn of the plan; and those of them that are built, with the one being built: the one named, or the first
+    unbuilt one while scratch/<its id>/ exists (the loop makes that folder when it starts a turn and removes it after)."""
+    turns, done = tomllib.load(open(os.path.join(ROOT, "turns.toml"), "rb"))["turn"], ledger.built()
+    first = next((t["id"] for t in turns if t["id"] not in done), "")
+    building = building or (first if first and os.path.isdir(os.path.join(ROOT, "scratch", first)) else "")
+    if building and building not in {t["id"] for t in turns}:
+        sys.exit("no turn %s in turns.toml" % building)
+    return turns, [t for t in turns if t["id"] in done or t["id"] == building]
 
 
-def names(building):
-    """E7. A turn may list `files`, with words `gone` (and `gone_strings`) from them. The loop cannot edit the list."""
-    turns, done, building = in_hand(building)
+def sources():
+    """The engine's Python, each file with its text."""
+    found = glob.glob(os.path.join(ROOT, "engine", "**", "*.py"), recursive=True)
+    return [(os.path.relpath(p, ROOT), open(p).read()) for p in sorted(found)]
+
+
+def size():
+    """E5."""
+    lines = [line.strip() for _, text in sources() for line in text.splitlines()]
+    n = sum(1 for line in lines if line and not line.startswith("#"))
+    most = KIT["engine"]["line_ceiling"]
+    verdict(n <= most, "E5", "the engine is %d lines of code (ceiling %d)" % (n, most))
+
+
+def strings(x, but):
+    """Every string a data file or a case holds, as a value or as the name of one, but what stands under the names in but."""
+    if isinstance(x, str):
+        yield x
+    for v in [*x, *(x[k] for k in x if k not in but)] if isinstance(x, dict) else x if isinstance(x, list) else ():
+        yield from strings(v, but)
+
+
+def apart():
+    """E6. Data is inert, the engine uses none of the names in RUNS_CODE, and the reader stands apart from the scheduler."""
+    wrong = []
+    for p in sorted(p for d in ("data", "cases") for p in glob.glob(os.path.join(d, "**", "*"), root_dir=ROOT, recursive=True)):
+        if os.path.isfile(os.path.join(ROOT, p)):
+            try:
+                held, own = (tomllib.loads if p.endswith(".toml") else json.loads)(open(os.path.join(ROOT, p)).read()), ()
+                if p.startswith("cases"):           # of a case, what the engine is given
+                    held, own = [v for k, v in held.items() if k in ("facility", "casualty")] if isinstance(held, dict) else [], OWN
+                wrong += ["%s: reads as code: %.60r" % (p, s) for s in strings(held, own) if LIKE_CODE.search(s)]
+            except ValueError as e:
+                wrong.append("%s is neither TOML nor JSON: %s" % (p, e))
+    for path, text in sources():
+        for n in ast.walk(ast.parse(text)):
+            imports = isinstance(n, (ast.Import, ast.ImportFrom))
+            used = {(getattr(n, "module", None) or a.name).split(".")[0] for a in n.names} if imports else \
+                {n.id} if isinstance(n, ast.Name) else set()
+            wrong += ["%s:%d uses %s" % (path, n.lineno, x) for x in sorted(used & RUNS_CODE)]
+            if imports and (may := MAY_IMPORT.get(os.path.basename(path))) is not None:
+                wrong += ["%s:%d imports %s, and of the engine it may import %s" % (path, n.lineno, x, ", ".join(may) or "nothing")
+                          for x in sorted(used - may - (set() if getattr(n, "level", 0) else sys.stdlib_module_names))]
+    wrong += ["the engine has no %s" % name for name in MAY_IMPORT if name not in {os.path.basename(p) for p, _ in sources()}]
+    verdict(not wrong, "E6", "; ".join(wrong[:6])
+            or "data and cases hold no code, and of the engine the reader imports contract.py alone")
+
+
+def names(turns):
+    """E7, for each turn that lists words. Where one is still written in a file the turn lists: as a name or inside a string
+    (docstrings count, comments do not); a word in gone_strings, inside a string only. A listed file that is not there, or
+    cannot be read as Python is, fails too, and so does a turn that lists words and no file."""
     for t in turns:
-        if not (t.get("gone") or t.get("gone_strings")) or (t["id"] not in done and t["id"] != building):
-            continue
-        found = []
-        for path in t.get("files", ()):
-            if os.path.exists(os.path.join(ROOT, path)):
-                found += left(path, set(t.get("gone", ())), set(t.get("gone_strings", ())))
-        say("FAIL" if found else "PASS", "E7", "%s: %s" % (t["id"], "%d listed words still written%s" % (
-            len(found), "".join("\n          " + f for f in found[:8])) if found else
-            "none of its %d listed words is written in %s" % (
-                len(t.get("gone", ())) + len(t.get("gone_strings", ())), ", ".join(t.get("files", ())))))
+        gone, inside, files = set(t.get("gone", ())), set(t.get("gone_strings", ())), t.get("files", ())
+        found = [] if files else ["it lists no file"]
+        for path in files if gone | inside else ():
+            if not os.path.exists(os.path.join(ROOT, path)):
+                found.append("%s is not there" % path)
+                continue
+            try:
+                tokens = list(tokenize.generate_tokens(io.StringIO(open(os.path.join(ROOT, path)).read()).readline))
+            except (tokenize.TokenError, SyntaxError) as e:
+                found.append("%s cannot be read as Python: %s" % (path, e.args[0]))
+                continue
+            for tok in tokens:
+                if tok.type == tokenize.NAME or tok.type in TEXT:
+                    words = gone | inside if tok.type in TEXT else gone
+                    found += ["%s:%d %s" % (path, tok.start[0], w) for w in IDENT.findall(tok.string) if w in words]
+        if gone | inside:
+            verdict(not found, "E7", "%s: %s" % (t["id"], "\n          ".join(
+                ["a listed word is still written, or a listed file is not there: %d" % len(found), *found]) if found else
+                "none of its %d listed words is written in %s" % (len(gone | inside), ", ".join(files))))
 
 
-def long_functions(building=None):
-    """E9. The engine's functions over MOST lines, each held to the length scripts/long_functions.txt gives it; and
-    for a turn that lists `short`, built or being built, each function it names at MOST lines or fewer."""
-    listed = {}
-    for line in open(LONG):
-        if line.strip() and not line.startswith("#"):
-            path, name, n = line.split()
-            listed[path, name] = int(n)
-    found = sorted((f for f in gates.functions(ROOT, KIT["engine"]["dir"]) if f[2] > MOST), key=lambda f: -f[2])
-    new = ["%s %s is %d lines and not listed" % f for f in found if f[:2] not in listed]
-    grown = ["%s %s is %d lines, listed at %d" % (*f, listed[f[:2]]) for f in found if listed.get(f[:2], f[2]) < f[2]]
-    each = ", ".join("%s %d" % (name, n) for _, name, n in found)
-    say("FAIL" if new or grown else "PASS", "E9", "%d functions over %d lines: %s%s" % (
-        len(found), MOST, each, "".join("\n          " + x for x in new + grown) if new or grown else
-        "; each is on scripts/long_functions.txt and none is longer than listed"))
-    lengths = {"%s %s" % f[:2]: f[2] for f in gates.functions(ROOT, KIT["engine"]["dir"])}
-    turns, done, building = in_hand(building)
-    for t in turns:
-        if t.get("short") and (t["id"] in done or t["id"] == building):
-            over = ["%s is %d lines" % (k, lengths[k]) for k in t["short"] if lengths.get(k, 0) > MOST]
-            say("FAIL" if over else "PASS", "E9", "%s: %s" % (t["id"], "; ".join(over) + " (must be %d or fewer)" % MOST
-                if over else "each of its %d named functions is %d lines or fewer" % (len(t["short"]), MOST)))
+def functions():
+    """E9."""
+    over = ["%s %s is %d lines" % (path, n.name, n.end_lineno - n.lineno + 1) for path, text in sources()
+            for n in ast.walk(ast.parse(text)) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and n.end_lineno - n.lineno + 1 > MOST]
+    verdict(not over, "E9", "; ".join(over) or "no function of the engine is over %d lines" % MOST)
 
 
-def selfchecks(path, name):
-    """E8. scripts/selfcheck.py on one case: one line. It passes only when every check in SELF_CHECKS says PASS and
-    nothing fails, and otherwise names each check that failed or gave no result."""
-    status, out, err = call([sys.executable, "-B", "-u", os.path.join(ROOT, "scripts", "selfcheck.py"), path])
-    lines = out.splitlines()
-    failed = [line.split(None, 1)[1] for line in lines if line.startswith("FAIL")]
-    told = {line.split(None, 1)[1].split(":")[0] for line in lines if line.startswith(("PASS", "FAIL"))}
-    unsaid = [c for c in SELF_CHECKS if c not in told]
-    if status == 0 and not failed and not unsaid:
-        return say("PASS", "E8", "%s: every self-check holds" % name)
-    if unsaid and not any(f.startswith("the case:") for f in failed):
-        failed.append("no result from %s: %s" % (", ".join(unsaid), (err.strip().splitlines() or ["none"])[-1][-200:]))
-    unplayed = name in AHEAD and any(f.startswith("the case:") for f in failed)     # signed ahead, not yet playable
-    say("AHEAD" if unplayed else "FAIL", "E8", "%s: %s" % (name, "; ".join(failed) or err.strip()[-300:] or "exit status %s" % status))
+def after(args, flag):
+    return args[args.index(flag) + 1] if flag in args else ""
 
 
 def main():
     args = sys.argv[1:]
-    only_cases = args[args.index("--cases") + 1].split(",") if "--cases" in args else None
-    pin_name = args[args.index("--pin") + 1] if "--pin" in args else None
-    stand_in = KIT["engine"].get("stand_in")
-    if stand_in:
-        print("NOTE    the engine command in kit.toml is the STAND-IN (one casualty alone). Results say the kit works,")
-        print("        not that the product does.")
-    waiting = 0
-    turns, done, building = in_hand(args[args.index("--building") + 1] if "--building" in args else None)
-    MOVING[:] = ledger.awaiting_repin(turns, building)
-    named = {c for t in turns for c in t.get("cases", ())}
-    AHEAD.update(named - {c for t in turns if t["id"] in done or t["id"] == building for c in t.get("cases", ())})
-    for path in sorted(glob.glob(os.path.join(ROOT, "cases", "*.toml"))):
-        name = os.path.splitext(os.path.basename(path))[0]
-        if not only_cases or name in only_cases:
-            waiting += check_case(path, name, pin_name, stand_in)
-    engine_dir = os.path.join(ROOT, KIT["engine"]["dir"])
-    n = sum(gates.code_lines(open(p).read()) for p in glob.glob(os.path.join(engine_dir, "**", "*.py"), recursive=True))
-    ceiling = KIT["engine"]["line_ceiling"]
-    say("PASS" if n <= ceiling else "FAIL", "E5", "engine is %d lines of Python (ceiling %d)" % (n, ceiling))
-    if os.path.exists(os.path.join(ROOT, "ratchet.json")):
-        g = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "gates.py"), ROOT], capture_output=True, text=True)
-        say("PASS" if g.returncode == 0 else "FAIL", "E6", "modularity gates\n" + "".join(
-            "          " + line + "\n" for line in g.stdout.strip().splitlines()).rstrip())
-    else:
-        print("NOT ARMED E6  modularity gates: the owner has not recorded ratchet.json (python3 scripts/gates.py . --record)")
-    names(args[args.index("--building") + 1] if "--building" in args else None)
-    long_functions(args[args.index("--building") + 1] if "--building" in args else None)
-    fails = sum(1 for s, _ in LINES if s == "FAIL")
-    passes = sum(1 for s, _ in LINES if s == "PASS")
-    moved = sum(1 for s, _ in LINES if s == "MOVED")
-    print("\n%d pass, %d fail, %d waiting for the owner%s" % (
-        passes, fails, waiting, ", %d pins moved (the owner re-pins)" % moved if moved else ""))
-    if "--json" in args:
-        print(json.dumps({"pass": passes, "fail": fails, "waiting": waiting, "moved": moved, "stand_in": bool(stand_in)}))
-    return 1 if fails else 0
+    pinning = [n for n in after(args, "--pin").split(",") if n]
+    if pinning and not sys.stdin.isatty():
+        sys.exit("--pin is for the owner, at a terminal")
+    every = sorted(os.path.basename(p)[:-5] for p in glob.glob(os.path.join(ROOT, "cases", "*.toml")))
+    chosen = pinning or [n for n in after(args, "--cases").split(",") if n] or every
+    if unknown := [n for n in chosen if n not in every]:
+        sys.exit("no such case: %s" % ", ".join(unknown))
+    turns, live = in_hand(after(args, "--building"))
+    ahead = {c: t["id"] for t in turns if t not in live for c in t.get("cases", ())}
+    ahead = {c: t for c, t in ahead.items() if c not in {*pinning, *(c for t in live for c in t.get("cases", ()))}}
+    routes, held = set(), []
+    for name in chosen:
+        pinned = os.path.exists(os.path.join(ROOT, "cases", name + ".pin.json"))
+        if name in ahead:
+            say("WAITING", "E1", "%s: %s until turn %s, which is not built" % (
+                name, "its rows are not judged" if pinned else "not played", ahead[name]))
+        try:
+            if pinned or name not in ahead:
+                held.append(check_case(name, routes, name in pinning, name in ahead))
+        except Exception as e:              # a case that cannot be read stops no other
+            say("FAIL", "E1", "%s cannot be checked: %s: %s" % (name, type(e).__name__, e))
+    size(), apart(), names(live), selfchecks("the engine by itself", "--engine"), functions()
+    counts = {s: sum(1 for x, _ in LINES if x == s) for s in ("PASS", "FAIL", "WAITING")}
+    signed = "%d rows and %d facts besides signed in %d blocks, %d cases pinned" % tuple(map(sum, zip(*held))) if held else ""
+    print("\n%d pass, %d fail, %d waiting; %s" % (*counts.values(), signed or "no case played"))
+    return 1 if counts["FAIL"] else 0
 
 
 if __name__ == "__main__":

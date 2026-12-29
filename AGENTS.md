@@ -16,8 +16,7 @@ Flow and capacity only. It never chooses the facility and never says what happen
 readouts, trackers, plans or evidence folders. `turns.toml` is the plan; the evaluator is the review.
 Only what is written here or in `turns.toml` is work. The papers and reviews in `design/`, the debt in `SCALING.md` and
 the findings in `learn/digest.md` are not, until a turn names them; the reviews still bound what may be claimed. Nor are
-T06, T07, T12 to T16, N06 and N07, at the end of `turns.toml`: they are parked or replaced, and stay there only because
-the kit's tests look one of them up.
+the turns that were parked or replaced: T06, T07, T12 to T16, N06 and N07, in `reference/docs/turns-parked.toml`.
 
 ## Who owns what
 
@@ -25,8 +24,8 @@ the kit's tests look one of them up.
 |---|---|---|
 | `turns.toml` (the plan) | the owner | read |
 | `cases/` (hand cases: the specification) | the owner | read |
-| `kit.toml`, `ratchet.json` | the owner | read |
-| `scripts/` (evaluator, gates, ledger) | the owner | run |
+| `kit.toml` | the owner | read |
+| `scripts/` (evaluator, ledger) | the owner | run |
 | `.claude/` | the owner | read |
 | this file | the owner | read; its report names a bracket here that the turn makes untrue |
 | `engine/`, `data/` | the builder, in an engine turn | edit |
@@ -36,7 +35,7 @@ the kit's tests look one of them up.
 A hand case is a small facility, a few casualties with every draw fixed, and the rows the owner expects, written
 BEFORE any code. A turn whose cases have no expected rows is not ready, and the loop stops and says so.
 
-The kit (`scripts/`, `tests/`, `.claude/`) is to be cut back, on the owner's word, not grown.
+The kit (`scripts/`, `tests/`, `.claude/`) was cut back on 28 December 2026. It is not grown but on the owner's word.
 
 ## The build loop
 
@@ -48,7 +47,8 @@ next.py ──> turn ──> builder ──> evaluate.py ──> skeptic ──>
 ```
 
 `/build-next` runs it once; `/build-next N` runs N turns. Two BLOCKED in a row write `learn/HALT`, which only a
-person at a terminal clears.
+person at a terminal clears. A turn that moved pins on purpose is BLOCKED until the owner has read what moved and pinned
+again; it does not count, and no other turn is started before it.
 
 ## What a turn is
 
@@ -205,7 +205,7 @@ gave one. Where a paper in `design/` and a ruling differ, the ruling stands.
   `plus` on a pool (R42). The others that turns T01 to T05, N01 to N05, E2 and E3 brought wait for the owner's signature.
 - **NR2.** A word that a turn lists as gone is removed when the engine no longer knows it. Renaming it, abbreviating it,
   or assembling it from pieces is not removing it, and fails the skeptic's DODGE check.
-- **R11.** A case carries its own facility. Gate M4 accepts a facility written in the case.
+- **R11.** A case carries its own facility.
 - **R36.** A facility may carry its own route. The standard route stays in `data/route.toml`; a facility that names none
   is played by it. A route is the planner's by way of the app's composer, never written by hand in the app. The plan
   carries the route it is played by as `plan.route`. [E3, A13; cases 12, 13]
@@ -236,8 +236,8 @@ gave one. Where a paper in `design/` and a ruling differ, the ruling stands.
 ## The planner app
 
 - The app lives in `planner/`, with its tests in `planner/tests/` and its needs in `planner/requirements.txt`. An app
-  turn writes only there. It does not edit `engine/`, `data/`, `cases/`, `scripts/`, `tests/`, `turns.toml`,
-  `kit.toml` or `viewer/`; `viewer/` stays as it is because the kit's tests drive it.
+  turn writes only there. It does not edit `engine/`, `data/`, `cases/`, `scripts/`, `tests/`, `turns.toml` or
+  `kit.toml`.
 - The app calls the engine in-process and adds nothing to it. If a slice cannot be built without an engine change,
   the builder stops and says which, as a line beginning "For the owner:".
 - No module in `planner/` is named `ledger` or `journal` (both names exist under `scripts/`).
@@ -270,14 +270,12 @@ designs/ streams/        laydowns and lists of casualties the app opens and save
 scripts/evaluate.py      the fixed evaluator: E1 to E9
 scripts/selfcheck.py     the self-checks on the engine, one case at a time; the evaluator runs them as E8
 scripts/refusals.toml    what the self-checks require the engine to refuse
-scripts/gates.py         modularity requirements M1 to M5 and the ratchet, never recorded
 scripts/journal.py       record -> rows; plan -> rows; compare
 scripts/next.py          the next turn, and whether it is ready
-scripts/ledger.py        one line per attempt; HALT
+scripts/ledger.py        one line each time a turn is run; HALT
 tests/                   the tests of the scripts
-viewer/                  an older viewer: one record as a Gantt over the plan
 design/                  the design papers, the reviews and the drafts of hand cases
-reference/               stand-in engine, throwaway benches, concept documents, what was superseded. Never imported.
+reference/               throwaway benches, concept documents, what was parked or superseded. Never imported.
 README.md BUILD.md SCALING.md   what this is; how a turn is built; the order of work, what may be claimed, the debt
 ```
 

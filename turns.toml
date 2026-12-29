@@ -1,70 +1,64 @@
 # The plan. One turn adds ONE mechanism or moves ONE thing into data. The owner owns this file: the build loop
-# reads it and may never edit it. Reorder, cut or add turns freely; scripts/next.py takes the first unbuilt one.
+# reads it and may never edit it. Reorder, cut or add turns freely; scripts/next.py takes the first unbuilt one,
+# but one that has moved pins before any other.
 #
 # rule = "identical"  behaviour must not change: every pinned case must still match its pin (E2)
-# moves_pins = true   the turn changes behaviour on purpose. A pin that differs reads MOVED, not FAIL, from when the
-#                     turn is being built until the owner records REPINNED for it; no later turn starts before then.
-# rule = "cases"      the named hand cases must pass (E1). A turn whose cases have no expected rows yet is
-#                     WAITING for the owner and the loop will not start it.
+# rule = "cases"      the hand cases it names must pass (E1). Until each has its expected rows the turn is not ready, and
+#                     the loop does not start it
+# blocks              optional: the blocks of those cases that must have rows before the turn is ready, where it is not all.
+#                     Any block that has rows is judged (E1), so one meant for a later turn is given none until then
+# moves_pins = true   only with rule = "cases": the turn changes behaviour on purpose. Each pin that differs fails (E2), and
+#                     so does each stated status (E3), until the owner has read what moved, pinned the case again and
+#                     corrected the status in it; the loop then finishes the turn
+# owner = true        the owner does this turn by hand; the loop never does
 #
-# The order, as the owner set it on 23 December: built turns first (T00 to T05, N01 to N05, R01, T08); then the
-# turns whose hand cases are signed (T09, T11); then four turns that close debt HC-10 and need no hand case (H01 to
-# H04); then the turns still waiting for the owner's rows or rulings (T06, T07, T10, T12 to T16); then the two held
-# turns (N06, N07). SCALING.md gives the stages these turns belong to and what comes after them.
-#
-# short               optional. "engine/file.py function", ...: after the turn each named function is 40 lines or
-#                     fewer. The evaluator holds this as line E9 for the turn being built and every built turn.
-#
-# files / gone / gone_strings   optional. After the turn, none of the words in `gone` is written in the named files as
-#                     a name or inside a string, and none of the words in `gone_strings` inside a string. The
+# files / gone / gone_strings   optional; files goes with either. After the turn, none of the words in `gone` is written in the
+#                     named files as a name or inside a string, and none of the words in `gone_strings` inside a string. The
 #                     evaluator holds this as line E7 for the turn being built and for every built turn after it.
+#
+# The turns stand in the order they were built. SCALING.md says what each did and what comes next; the turns that were
+# parked or replaced are in reference/docs/turns-parked.toml.
 
 [[turn]]
 id = "T00"
 title = "Bring the engine in and pin it"
 mechanism = "Put the existing engine under engine/, point kit.toml at it, and record pins for every case it already passes. No behaviour change."
 rule = "identical"
-needs_engine = true
-owner = true                       # the owner does this turn by hand (BUILD.md, steps 1 to 6); the loop never does
+owner = true                       # done by hand on 22 December 2026
 
 [[turn]]
 id = "T01"
 title = "Sequence and timers as data"
 mechanism = "The order of steps and their timers move from the route function into a data table."
 rule = "identical"
-needs_engine = true
 
 [[turn]]
 id = "T02"
 title = "Place holdings as data"
 mechanism = "Which places a step takes, and in which class, move into the table."
 rule = "identical"
-needs_engine = true
 
 [[turn]]
 id = "T03"
 title = "Staff draws by lookup"
 mechanism = "Staff points are looked up from patient state; the hard-coded staff lines are deleted. This is the standing-need table in embryo."
 rule = "identical"
-needs_engine = true
 
 [[turn]]
 id = "T04"
 title = "Bills as data"
 mechanism = "What each request asks for, including the admission policy variants, moves into the table. A bill names a role; the facility file says which pool gives that role."
 rule = "identical"
-needs_engine = true
 
 [[turn]]
 id = "T05"
 title = "Leaving record as data"
 mechanism = "What the patient leaves with still owed is computed from data. After this turn the route function names no pool, step or stage."
 rule = "identical"
-needs_engine = true
 
-# ---- Stage 2, completed. T01 to T05 take the names out of the route function; these seven take them out of the
-# ---- rest of the engine. No hand case is needed: the rule is `identical`, held by 32 pinned cases (rows and every
-# ---- event) and by line E7. The loop can run them with the owner away. Cut or reorder any of them freely.
+# ---- Stage 2, completed. T01 to T05 took the names out of the route function; N01 to N05 took most of the others out of
+# ---- the rest of the engine (SCALING.md, section 6, says what is left). They needed no hand case: the rule is
+# ---- `identical`, held by the pins (rows and every event) and by line E7.
 
 [[turn]]
 id = "N01"
@@ -74,7 +68,6 @@ rule = "identical"
 files = ["engine/flow.py"]
 gone = ["table", "team", "bay", "nurse", "doctor", "vehicle", "operate", "finished", "admit", "table_ready", "package", "returned", "bay_ready", "critical_care", "stretcher"]
 gone_strings = ["vent", "ward", "entry", "fit", "handover", "exit"]
-needs_engine = true
 
 [[turn]]
 id = "N02"
@@ -84,7 +77,6 @@ rule = "identical"
 files = ["engine/engine.py"]
 gone = ["vehicle", "closed", "available"]
 gone_strings = ["entry", "exit"]
-needs_engine = true
 
 [[turn]]
 id = "N03"
@@ -94,7 +86,6 @@ rule = "identical"
 files = ["engine/readback.py", "engine/__main__.py"]
 gone = ["table"]
 gone_strings = ["entry", "exit", "operate", "admit", "package", "finished", "fit", "closed"]
-needs_engine = true
 
 [[turn]]
 id = "N04"
@@ -104,7 +95,6 @@ rule = "identical"
 files = ["engine/contract.py"]
 gone = ["table", "team", "bay", "vehicle"]
 gone_strings = ["vent"]
-needs_engine = true
 
 [[turn]]
 id = "N05"
@@ -114,7 +104,6 @@ rule = "identical"
 files = ["engine/contract.py"]
 gone = ["theatre", "critical_care", "surgical_team", "ventilators", "patients_per", "stands_in_for", "stretcher", "nurse", "doctor", "nurse_ventilated", "nurse_not_ventilated", "doctor_cover", "doctor_packaging"]
 gone_strings = ["ward"]
-needs_engine = true
 
 [[turn]]
 id = "R01"
@@ -130,7 +119,6 @@ title = "Most needed first"
 mechanism = "Every queue is ordered by clinical priority, then by time of asking. A lower priority waits and is never dropped."
 rule = "cases"
 cases = ["03_priority", "04_low_priority_waits"]
-needs_engine = true
 
 [[turn]]
 id = "T09"
@@ -138,10 +126,8 @@ title = "A place once given is kept"
 mechanism = "A patient in a place is never moved out for another; the patient who cannot be placed stays where they are and that place prints as blocked. A better place may stand in for a lesser need."
 rule = "cases"
 cases = ["05_no_displacement", "06_stand_in"]
-needs_engine = true
 
-# ---- Stage 4, first change: two bays, by data alone. The gates are armed when the owner records the ratchet;
-# ---- until then the turn's own report shows that no file under engine/ changed.
+# ---- Stage 4, first change: two bays, by data alone. No file under engine/ changed.
 
 [[turn]]
 id = "T11"
@@ -149,9 +135,8 @@ title = "Same engine: counts only"
 mechanism = "The 1/1/0 with two ITU bays. One number changes in the facility file."
 rule = "cases"
 cases = ["s0_110_two_bays"]
-needs_engine = true
 
-# ---- Debt HC-10 (ruling R12): no function over 40 lines. Behaviour-identical; held by the pins and by E9's `short`.
+# ---- Debt HC-10 (ruling R12): no function over 40 lines. Behaviour-identical; held by the pins and by E9.
 
 [[turn]]
 id = "H01"
@@ -159,8 +144,6 @@ title = "The report's entry point is split"
 mechanism = "The report's entry point is split by job; no function over 40 lines. Behaviour does not change. No name that scripts/selfcheck.py imports is renamed or removed."
 rule = "identical"
 files = ["engine/__main__.py"]
-short = ["engine/__main__.py main"]
-needs_engine = true
 
 [[turn]]
 id = "H02"
@@ -168,8 +151,6 @@ title = "Reading a case is split"
 mechanism = "Reading a case is split into the facility, the policy and the casualties. Behaviour does not change. No name that scripts/selfcheck.py imports is renamed or removed."
 rule = "identical"
 files = ["engine/contract.py"]
-short = ["engine/contract.py resolve"]
-needs_engine = true
 
 [[turn]]
 id = "H03"
@@ -177,8 +158,6 @@ title = "The laws are split by kind of step"
 mechanism = "The laws for each kind of step are separate functions. Behaviour does not change. No name that scripts/selfcheck.py imports is renamed or removed."
 rule = "identical"
 files = ["engine/laws.py"]
-short = ["engine/laws.py check_action"]
-needs_engine = true
 
 [[turn]]
 id = "H04"
@@ -186,11 +165,8 @@ title = "The reader is split"
 mechanism = "The reader is split into reading events, keeping queues and summing spans. Behaviour does not change. No name that scripts/selfcheck.py imports is renamed or removed."
 rule = "identical"
 files = ["engine/readback.py"]
-short = ["engine/readback.py observe"]
-needs_engine = true
 
-# ---- Stage 3: rulings R16 and R17, cases signed on 24 December. R17 changes behaviour, so it may move pins:
-# ---- after it the loop stops until the owner has re-pinned and recorded REPINNED.
+# ---- Stage 3: rulings R16 and R17, cases signed on 24 December.
 
 [[turn]]
 id = "T10"
@@ -198,7 +174,6 @@ title = "Reservation against priority"
 mechanism = "Ruling R16: a reservation stands against a higher-priority arrival. No lock."
 rule = "cases"
 cases = ["07_reservation"]
-needs_engine = true
 
 [[turn]]
 id = "R17"
@@ -207,16 +182,14 @@ mechanism = "Ruling R17: a resource is not given to a request while a casualty o
 rule = "cases"
 cases = ["08_priority_across_requests"]
 moves_pins = true
-needs_engine = true
 
-# ---- Stage 3, the rest: waiting for the owner's rows (case 02, case 07) and rulings.
+# ---- Ruling R22, the same day, which withdrew R17.
 
 [[turn]]
 id = "R22"
 title = "No hold-back"
 mechanism = "Ruling R22 withdraws R17: remove the hold-back of resources for a waiting higher priority, the staff exemption written for it, and what was added to engine/readback.py, data/route.toml, data/pools.toml and engine/contract.py for it. The engine does what it did before R17 and is 1,234 code lines or fewer. No pin moves."
 rule = "identical"
-needs_engine = true
 
 # ---- The planner app, slices 1 to 4 (owner, 24 December). They run on the engine as it is and change nothing in it.
 # Read AGENTS.md "The planner app" and design/README.md first. The papers in design/ are the specification; the
@@ -271,7 +244,6 @@ id = "L1"
 title = "The laws hold general rules only"
 mechanism = "Ruling R21. engine/laws.py is removed. engine/readback.py holds the general rules as it replays the record: nothing held twice, every hold released by its holder, no pool overdrawn, queue order kept, every due item on its minute, no request that could be met left waiting, every barrier with its true cause, a drained record with nothing left held. What a step asks for and holds, and the leaving record, are held by the pins and the hand cases. No pin moves. The engine ends at 1,160 code lines or fewer (it is 1,234). scripts/selfcheck.py already allows for the file's absence. design/prototype/ shows one way; design/reviews/engine.md lists the planted faults the reader must still refuse (its m11, m12, m26)."
 rule = "identical"
-needs_engine = true
 files = ["engine/readback.py", "engine/engine.py", "engine/flow.py", "engine/contract.py", "engine/case.py", "engine/__main__.py"]
 gone = ["check_action"]
 
@@ -303,7 +275,6 @@ mechanism = "Ruling R18. A pool may be marked in data/pools.toml with limits = f
 rule = "cases"
 cases = ["11_staff_measured"]
 moves_pins = true
-needs_engine = true
 
 # ---- After E1 (owner, 25 December, evening).
 
@@ -321,7 +292,6 @@ id = "E2"
 title = "Facility figures by name"
 mechanism = "Turnarounds, settling time, round trip and every other whole-number figure of a facility are carried by the plan as one map by name, built from data/facility.toml, not as fixed fields: a new kind of place brings its own figures with no engine line. The route table's timers and draws read the map by the names they already write. The names scripts/selfcheck.py imports keep their shapes (Plan, Person, resolve, read, label, require; Chart, read_route, route; observe; play, world; summary), and a plan is still a dataclass whose figures a copy can replace. No pin moves. The engine ends with no more code lines than it began with (1,181). design/prototype/ and design/engine-any-laydown.md (T-d) show one way."
 rule = "identical"
-needs_engine = true
 files = ["engine/contract.py", "engine/flow.py", "engine/engine.py", "engine/case.py", "engine/readback.py", "engine/__main__.py"]
 gone = ["table_reset", "bay_reset"]
 
@@ -330,7 +300,6 @@ id = "E3"
 title = "Any module kinds, and the route carried by the facility"
 mechanism = "Ruling R36. A facility may have any of the module kinds data/facility.toml declares, and none is compulsory: a kind it lacks gives it no pools, and a casualty whose route asks for a pool the facility lacks is refused by name. A bare module is refused for the fields it lacks ('theatre: missing [...], unsupported []'), no longer for the set of kinds. A facility may carry its own route, written as data/route.toml is or named from data/routes/; with none it is played by data/route.toml. The plan carries it as plan.route and read_route(plan.route) reads it; a record of a facility that carries its own route holds that route in its input, as it holds the facility, so it is read back by its own route, and the record of a facility that names none is written exactly as before. Every case in cases/ names no route and plays as before: no pin moves. The engine ends at 1,181 code lines or fewer. scripts/selfcheck.py and scripts/refusals.toml already allow for this turn. design/prototype/ and design/engine-any-laydown.md (T-c) show one way. Prove it in the report, changing nothing in cases/: write under design/drafts/ a facility with a theatre and no critical care place and a short route of its own, play it, and say what the record shows."
 rule = "identical"
-needs_engine = true
 
 [[turn]]
 id = "A12"
@@ -347,7 +316,6 @@ title = "A ward with surge places"
 mechanism = "Rulings R25 and R37 to R41; hand cases 12_ward_one_bed and 13_ward_surge. By data: data/facility.toml declares a module kind ward with the fields kind name beds surge_places turnaround_min step_down_after_min; data/pools.toml a pool named ward that counts beds + surge_places; data/routes/ward.toml the route of a facility with a ward. In it a ward-care casualty has a ward place reserved before surgery, goes there after it, and is fit to move fit_to_move_min later; a critical-care casualty who is not ventilated has a bay reserved, goes to the bay, is fit to step down step_down_after_min later, asks for a ward place with the bay blocked until one is free, and is fit to move fit_to_move_min after stepping down; a ventilated casualty stays in the bay and leaves from it as on the standard route. Each place is turned round after its casualty leaves it. The standard route and every case that names no route are untouched: no pin moves. If the route table cannot say that steps or timers differ by level of care, add the one smallest general capability that lets it, name it in the report with its line count, and nothing else; if a pool must be given back at more than one step, or a holding lowered part-way, fix that in the same way (design/reviews/engine.md findings 2 and 3). The engine ends at 1,230 code lines or fewer (it is 1,181). You may not edit cases/, scripts/ or kit.toml: the rows are the specification."
 rule = "cases"
 cases = ["12_ward_one_bed", "13_ward_surge"]
-needs_engine = true
 
 [[turn]]
 id = "A13"
@@ -362,89 +330,3 @@ id = "W2"
 title = "A kind of place the route never uses is refused, and a long name cuts no figure off"
 mechanism = "The owner's yes of 27 December to the two questions of the A13 report. (1) The engine refuses to play a facility that holds a kind of place its route takes nobody to, and names the kind. Before this turn a facility with a ward that names no route is played by data/route.toml with the ward empty for the whole run and nothing said (learn/digest.md, W1, U1): a silent wrong answer is worse than a refusal. It is said in general words, with no kind, pool or route named in code. (2) The heads of the columns in the app's tables wrap, so that long names cut no figure off at the edge of the page; a table that fits today looks as it does today (R34)."
 rule = "identical"
-needs_engine = true
-
-# ---- Parked by the owner on 24 December, no date: T06, T07 and the rules of care behind case 02.
-
-[[turn]]
-id = "T06"
-title = "Platform says what it brings"
-mechanism = "A platform class carries a supplies list. What the node lends beyond that leaves with the patient and returns with the platform. The requirement is carried by a row that says which tag needs which supply, replacing the `ventilated` field in data/pools.toml (debt R3)."
-rule = "cases"
-cases = ["02_held"]
-blocks = ["on_time", "on_time_node_ventilator"]
-needs_engine = true
-
-[[turn]]
-id = "T07"
-title = "Care keeps counting"
-mechanism = "Care received keeps counting while a patient is fit to move and cannot leave; a return to theatre falls due on care received."
-rule = "cases"
-cases = ["02_held"]
-blocks = ["held"]
-needs_engine = true
-
-# ---- Stage 4, the rest: the engine is FROZEN (gates armed, BUILD.md Part 2). Each turn is a facility and a hand case.
-# ---- A turn that needs an engine edit is a modularity finding: name the missing general capability in the ledger.
-
-[[turn]]
-id = "T12"
-title = "Same engine: a ward added"
-mechanism = "A new place kind behind the ITU bay, with step-down. The right place is taken before a better one."
-rule = "cases"
-cases = ["s3_110_ward"]
-needs_engine = true
-
-[[turn]]
-id = "T13"
-title = "Same engine: two tables, one team"
-mechanism = "Two like places sharing one indivisible team, two ITU bays and a ward."
-rule = "cases"
-cases = ["s2_role2_two_tables"]
-needs_engine = true
-
-[[turn]]
-id = "T14"
-title = "Same engine: the table removed (Role 1+)"
-mechanism = "A missing capability becomes package in place and send on, with the need recorded as owed."
-rule = "cases"
-cases = ["s1_role1plus"]
-needs_engine = true
-
-[[turn]]
-id = "T15"
-title = "Same engine: resuscitation in front"
-mechanism = "A new place kind in front of the table."
-rule = "cases"
-cases = ["s4_110_resus"]
-needs_engine = true
-
-[[turn]]
-id = "T16"
-title = "Same engine: the owner's own layout"
-mechanism = "A facility nobody planned for."
-rule = "cases"
-cases = ["s5_owner_layout"]
-needs_engine = true
-
-# Held by the owner on 22 December: attended turns, not for the unattended loop.
-[[turn]]
-id = "N06"
-title = "Facility figures by name"
-mechanism = "Turnarounds, settling time and round trip are carried as a named map built from the facility table, not as fixed fields of the plan, so a new module's figure needs no engine line. The route table's timers read the map. laws.py and readback.py may change only where they read those figures."
-rule = "identical"
-files = ["engine/contract.py", "engine/flow.py", "engine/engine.py", "engine/case.py", "engine/laws.py", "engine/readback.py"]
-gone = ["table_reset", "bay_reset", "settle", "trip"]
-needs_engine = true
-owner = true
-
-[[turn]]
-id = "N07"
-title = "The laws are a second table"
-mechanism = "engine/laws.py checks each recorded step against data/laws.toml: what the step must leave held, the timers it must start and what the leaving record must say. The table is written as its own statement of the route, not generated from data/route.toml and not read by the scheduler, so a wrong edit to either table is caught by the other."
-rule = "identical"
-files = ["engine/laws.py"]
-gone = ["table", "team", "bay", "nurse", "doctor", "vehicle", "operate", "finished", "admit", "table_ready", "package", "returned", "bay_ready", "closed", "available", "critical_care", "stretcher"]
-gone_strings = ["vent", "ward", "entry", "fit", "handover", "exit"]
-needs_engine = true
-owner = true

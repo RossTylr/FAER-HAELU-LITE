@@ -1,0 +1,4 @@
+# Where git has to merge one of these two, as when a turn is taken out again (BUILD.md, the owner's part, step 4), it keeps the
+# lines of both sides and does not stop.
+ledger.jsonl merge=union
+learn/digest.md merge=union

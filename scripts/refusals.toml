@@ -1,8 +1,8 @@
 # What the engine must refuse, written apart from data/facility.toml, which says how a facility file is read, so that a
 # wrong edit to either is caught by the other. A facility the engine cannot play is refused by field, with the same
-# message a planner can act on. Read by scripts/selfcheck.py only (the check "refusals", which the evaluator runs as
-# E8): each change below is put in place in the case's own world, and the engine must refuse what that makes, in the
-# words given. The engine, which refuses, never reads this file, and the loop may not edit it.
+# message a planner can act on. Read by scripts/selfcheck.py (the check "refusals", which the evaluator runs as E8): each
+# change below is put in place in the world of case 01, and the engine must refuse what that makes, in the words given.
+# The app's tests read it too. The engine, which refuses, never does, and the loop may not edit it.
 #
 # [[refusal]]  one change, and the refusal it must draw. The order of the rows changes nothing.
 #   put        the settings to put in place, written as a case writes them. Each takes the place of the setting of the
@@ -10,22 +10,18 @@
 #              tables (the facility's modules, its platform, its casualties) is put into every table of the list that
 #              has the setting, and a list given takes the place of the list. The casualties are all changed alike, so
 #              the first casualty the case writes is the one refused.
-#   out        optional. Settings of the facility that are taken out of it first, so that it is one without them.
 #   ready      optional. true where the input is read and it is on being made ready to play that it is refused.
 #              Without it the refusal must come as the input is read: that is all the app asks as a laydown is written.
 #   says       the words the refusal ends with. A refusal of one casualty begins with its id.
-#              A list of words: the refusal ends with any one of them.
 
-# The module kinds, and how many of each (data/facility.toml [[module]] kind and count).
-# Until turn E3 a facility must have a theatre and a critical care module, and a bare theatre alone is refused for
-# that. From E3 no kind is compulsory, and the same bare theatre is refused for the fields it lacks. Either will do
-# here; once E3 is built the owner strikes the first.
+# The module kinds, and how many of each (data/facility.toml [[module]] kind and count). No kind is compulsory (turn E3):
+# a bare theatre is refused for the fields it lacks.
 [[refusal]]
 put.facility.module = [{ kind = "theatre" }]
-says = ["Expected theatre + critical_care modules", "theatre: missing ['places', 'staff', 'turnaround_min'], unsupported []"]
+says = "theatre: missing ['places', 'staff', 'turnaround_min'], unsupported []"
 
 [[refusal]]
-put.facility.module = [{ kind = "theatre" }, { kind = "resus" }]
+put.facility.module = [{ kind = "theatre" }, { kind = "unlisted" }]
 says = "Unsupported module kind"
 
 [[refusal]]
@@ -38,11 +34,11 @@ put.facility.module = { name = " " }
 says = "Invalid critical_care.name"
 
 [[refusal]]
-put.facility.module = { stands_in_for = ["resus"] }
+put.facility.module = { stands_in_for = ["unlisted"] }
 says = "Unsupported stands_in_for"
 
 [[refusal]]
-put.facility.module = { stands_in_for = ["ward", "resus"] }
+put.facility.module = { stands_in_for = ["ward", "unlisted"] }
 says = "Unsupported stands_in_for"
 
 # The fields a module is written with, and the keys of a field that holds a table (data/facility.toml [[module]] fields,
@@ -84,12 +80,8 @@ says = "Unsupported staff ratio"
 put.casualty = { critical_care_need_min = 0, ward_need_min = 0 }
 says = "no supported post-op place"
 
-# The modules are written whole here, so that a case whose facility has a ward is put without one.
 [[refusal]]
-put.facility.module = [
-    { kind = "theatre", places = 1, staff = { surgical_team = 1 }, turnaround_min = 30 },
-    { kind = "critical_care", name = "itu bay", places = 1, ventilators = 1, staff = { nurse = 1, doctor = 1 }, patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, doctor_cover = 4, doctor_packaging = 2 }, stands_in_for = [], turnaround_min = 30 },
-]
+put.facility.module = { stands_in_for = [] }
 put.facility.policy = { fit_to_move_min = 1 }
 put.casualty = { ventilated_after_surgery = false, critical_care_need_min = 0, ward_need_min = 2 }
 says = "no supported post-op place"
@@ -108,10 +100,9 @@ put.facility.policy = { fit_to_move_min = 1 }
 put.casualty = { ventilated_after_surgery = false, critical_care_need_min = 0, ward_need_min = 2 }
 says = "no suitable transport"
 
-# A kind of place the facility holds and its route takes nobody to (turn W2). The facility's own route is taken out, so that
-# it goes by the standard one, which never uses a ward.
+# A kind of place the facility holds and its route takes nobody to (turn W2). The case names no route, so it goes by
+# the standard one, which never uses a ward.
 [[refusal]]
-out = ["route"]
 ready = true
 put.facility.module = [
     { kind = "theatre", places = 1, staff = { surgical_team = 1 }, turnaround_min = 30 },

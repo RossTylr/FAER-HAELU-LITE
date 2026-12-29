@@ -20,7 +20,7 @@ it is built.
 |---|---|
 | The engine (`engine/`, 1,216 lines of Python, standard library only) | Plays one facility: one platform pool, and at most one theatre, one critical care module and one ward, none of these three compulsory. A casualty whose route asks for what the facility does not have is refused by name. A facility may carry its own route, written in its file or named from `data/routes/`, as one with a ward must; with none it is played by `data/route.toml`, which never uses a ward. One that holds a kind of place its route takes nobody to is refused, and the kind is named. Which modules it has, how many places and staff, and its route are changed by data alone. Every queue is ordered by clinical priority, then by time of asking. Nurses and doctors are measured: what is drawn of them is recorded, beyond those present if it comes to that, and nobody waits for them. Lean staff no longer lock a run, and the app says how far short of staff it was |
 | The planner app (`planner/`, Streamlit) | Four screens: read a run; design a facility by counts; write or draw a casualty stream; compare two or three designs against the same casualties. A design has a theatre and critical care, with a ward or without; the app chooses the route that plays it from the places it has, and says which |
-| The checks (`scripts/`, `tests/`) | 335 evaluator lines pass, none fail, 8 wait for cases I have not yet written. 41 inputs are pinned event by event |
+| The checks (`scripts/`, `tests/`) | 248 evaluator lines pass, none fail, 8 wait for rows I have not yet written. 418 rows are signed, and 41 inputs are pinned event by event |
 | Not yet built | A facility with resuscitation in front; a route in `data/` for a facility without a theatre or critical care, which is played, by the engine and in the app, only if its own file writes a route out; patient types; many runs; a second node |
 
 ## Run it
@@ -33,13 +33,12 @@ Streamlit, Plotly and pytest.
 pip install -r planner/requirements.txt
 streamlit run planner/app.py
 
-# play one case from the command line and read it as a single page, no server
+# play one case from the command line and write its record
 python3 -m engine.case cases/01_110.toml --save run.json
-python3 viewer/page.py run.json --case cases/01_110.toml --out page.html
 
 # check everything
-python3 scripts/evaluate.py          # ends: 335 pass, 0 fail, 8 waiting for the owner
-python3 -m pytest tests -q           # the build kit's own tests (several minutes)
+python3 scripts/evaluate.py          # ends: 248 pass, 0 fail, 8 waiting; 418 rows and 251 facts besides signed in 37 blocks, 41 cases pinned
+python3 -m pytest tests -q           # the build kit's own tests (about a minute)
 python3 -m pytest planner/tests -q   # the app's tests
 ```
 
@@ -71,16 +70,15 @@ python3 -m pytest planner/tests -q   # the app's tests
 | `data/` | What the engine reads besides the case: `facility.toml`, `pools.toml`, `route.toml`, `assumptions.toml`, and the routes a facility may name, in `routes/` (one so far, `ward.toml`) |
 | `cases/` | The inputs, and for most of them a pin of the record they must give (see below) |
 | `planner/` | The planner app and its tests |
-| `viewer/` | An older, smaller viewer of one run record. Kept because the kit's tests drive it |
-| `scripts/` | The fixed evaluator (`evaluate.py`), the modularity gates, the ledger and the next-turn logic |
+| `scripts/` | The fixed evaluator (`evaluate.py`) and its self-checks, the ledger and the next-turn logic |
 | `tests/` | The tests of those scripts |
-| `turns.toml`, `kit.toml`, `ledger.jsonl`, `learn/digest.md` | The plan, the kit's settings, one line per build attempt, and every reviewer finding |
+| `turns.toml`, `kit.toml`, `ledger.jsonl`, `learn/digest.md` | The plan, the kit's settings, one line each time a turn is run, and every reviewer finding |
 | `.claude/` | The builder and reviewer agents and the two prompts that run them |
 | `AGENTS.md` | The rulebook: the hard constraints and my rulings in force, by subject |
 | `BUILD.md` | How a turn is built, and why the loop is shaped as it is |
 | `SCALING.md` | The order of work, what is built, what is parked, what may be claimed, and the debt |
 | `design/` | Design papers of 24 December 2026 for the app and for opening the engine to any laydown |
-| `reference/` | Not product and never imported: a stand-in engine the kit's tests run, throwaway benches, seed data from the design work, the concept documents, and the superseded rulebook and plan |
+| `reference/` | Not product and never imported: throwaway benches, seed data from the design work, the concept documents, the turns that were parked, and the superseded rulebook and plan |
 
 ### The cases, by name
 
@@ -98,17 +96,16 @@ python3 -m pytest planner/tests -q   # the app's tests
 I am the only developer. The engine was first built on 18 December 2026 and brought in unchanged; since 22 December
 it has been built one turn at a time by a coding agent under a loop that I do not let mark its own work. I write the expected timeline by hand, the
 agent builds, a fixed evaluator decides, a second agent that has not seen the build attacks it once, and every
-attempt, passed or failed, is one line in `ledger.jsonl`. The agents cannot edit the evaluator, the cases or the
+run of a turn, passed or failed, is one line in `ledger.jsonl`. The agents cannot edit the evaluator, the cases or the
 plan. `BUILD.md` is the full account and `AGENTS.md` the rules.
 
 ## What is and is not established
 
-- The evaluator, gates, ledger, next-turn logic and viewer run and are tested. The app has its own tests, one of
+- The evaluator, ledger and next-turn logic run and are tested. The app has its own tests, one of
   which holds the account's balance on every case the engine plays.
 - The pins show that behaviour has not moved since the engine was brought in, except where a turn moved it on
   purpose. They do not show that the behaviour is right; only the hand cases speak to that, and there are few.
-- The modularity gates are written and tested but not armed, and their own count of data words still written in
-  engine code is not nought (`SCALING.md`, sections 3 and 6).
+- Some of a planner's words are still written in engine code, in `contract.py` (`SCALING.md`, sections 3 and 6).
 - Every clinical number in `cases/` and `reference/seed/` is a planning placeholder, marked M (a cell of a planning
   workbook), N (its narrative) or P (planner placeholder). None is a clinical standard.
 - Nothing here has been validated against a real facility, exercise or casualty data.

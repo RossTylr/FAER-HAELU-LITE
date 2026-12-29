@@ -1,665 +1,415 @@
-"""The kit's own tests. They prove the evaluator and its parts can pass AND can fail. Standard library + pytest."""
+"""The kit's own tests: each line of the evaluator, and each thing next.py and the ledger decide, is seen to go both ways.
+Standard library and pytest. Most tests play a small copy of the kit, changed in one place. Some of the places are passages of
+the engine, quoted here: when a turn rewrites one, its test fails until the owner quotes it anew."""
 import json
 import os
+import pty
 import re
-import shlex
 import shutil
 import subprocess
 import sys
 import tomllib
+from pathlib import Path
 
 import pytest
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
 import journal as J  # noqa: E402
+import selfcheck  # noqa: E402
+from engine import readback  # noqa: E402
 
-PY = [sys.executable, "-I"]
-
-
-def run(*args, cwd=ROOT):
-    return subprocess.run(PY + list(args), cwd=cwd, capture_output=True, text=True)
-
-
-def copy_kit(tmp_path):
-    dst = tmp_path / "kit"
-    shutil.copytree(ROOT, dst, ignore=shutil.ignore_patterns("__pycache__", ".git", "scratch", "ledger.jsonl"))
-    return str(dst)
+TURN = '\n[[turn]]\nid = "%s"\ntitle = "t"\nmechanism = "m"\nrule = "%s"\n'
+EVALUATED = "9 pass, 0 fail, 0 waiting; 1 rows and 0 facts besides signed in 1 blocks, 0 cases pinned"
 
 
-def staff_limit(kit):
-    """In a copied kit, make staff limit again, as before ruling R18: no pool is measured. Since R18 it is the only way
-    a run locks, and the tests of what a lock looks like still need one."""
-    p = os.path.join(kit, "data", "pools.toml")
-    text = open(p).read()
-    assert "\nlimits = false\n" in text
-    open(p, "w").write(text.replace("\nlimits = false\n", "\n"))
-    return kit
+@pytest.fixture
+def kit(tmp_path):
+    """A copy of what the scripts read, with one turn, which the ledger shows as built."""
+    for part in ("engine", "data", "cases", "scripts"):
+        shutil.copytree(ROOT / part, tmp_path / part, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy(ROOT / "kit.toml", tmp_path)
+    (tmp_path / "turns.toml").write_text(TURN % ("X0", "identical"))
+    (tmp_path / "ledger.jsonl").write_text('{"turn": "X0", "verdict": "BUILT"}\n')
+    return tmp_path
 
 
-STANDIN = 'run = "python3 -I reference/standin/run_case.py {case} --save {out} {only} {setting}"'
+def run(kit, script, *args, terminal=False):
+    """One of the kit's scripts, from its root; at a terminal if asked."""
+    given = pty.openpty() if terminal else ()
+    done = subprocess.run([sys.executable, "-B", "-I", f"scripts/{script}.py", *args], cwd=kit, capture_output=True, text=True,
+                          stdin=given[1] if terminal else subprocess.DEVNULL)
+    for end in given:
+        os.close(end)
+    return done
 
 
-def use_standin(kit):
-    """Point a copied kit at the stand-in, whatever engine the live kit.toml names, so a test that breaks the
-    stand-in breaks the engine the copy's evaluator actually runs."""
-    p = os.path.join(kit, "kit.toml")
-    text = re.sub(r"(?m)^run = .*$", lambda _: STANDIN, open(p).read())
-    open(p, "w").write(re.sub(r"(?m)^stand_in = \w+", "stand_in = true", text))
+def edit(kit, path, old, new):
+    """One passage of a file of the copy, which is written there once, changed."""
+    text = (kit / path).read_text()
+    assert text.count(old) == 1, (path, old)
+    (kit / path).write_text(text.replace(old, new))
 
 
-def standin_rows(tmp_path, only="A"):
-    out = str(tmp_path / "j.json")
-    assert run("reference/standin/run_case.py", "cases/01_110.toml", "--save", out, "--only", only).returncode == 0
-    return J.intervals(J.load_events(out))
+def lines(done, check, tag=""):
+    """The lines the evaluator printed for one check that say this, each with the lines printed under it."""
+    return [line for line in re.split(r"\n(?! )", done.stdout) if f" {check}  " in line and tag in line]
 
 
-def test_intervals_merge_and_close(tmp_path):
-    events = [{"t": 0, "who": "A", "changes": [["bed", "working", 1]]},
-              {"t": 5, "who": "A", "changes": [["bed", "blocked", 1]]},
-              {"t": 5, "who": "A", "changes": [["bed", "working", 1]]},
-              {"t": 9, "who": "A", "changes": [["bed", "free", 0]]}]
-    rows, still_open = J.intervals(events)
-    assert rows == [("A", "bed", "working", 1, 0, 9)] and still_open == []
+def held(kit, check, tag="", cases="01_110", *args):
+    """The one line of a check that says this: whether it passed, and the line. A failure anywhere makes the exit status 1."""
+    done = run(kit, "evaluate", "--cases", cases, *args)
+    found = lines(done, check, tag)
+    assert len(found) == 1 and done.returncode == bool(re.search("^FAIL", done.stdout, re.M)), done.stdout + done.stderr
+    return found[0].startswith("PASS"), found[0]
 
 
-def test_open_holding_is_reported():
-    rows, still_open = J.intervals([{"t": 0, "who": "A", "changes": [["bed", "working", 1]]},
-                                    {"t": 7, "who": "A", "changes": []}])
-    assert still_open == [("A", "bed")] and rows == [("A", "bed", "working", 1, 0, 7)]
+# ---- the record, read
 
 
-def test_hand_case_01_casualty_A_matches_the_standin(tmp_path):
-    rows, still_open = standin_rows(tmp_path)
-    kit = tomllib.load(open(os.path.join(ROOT, "kit.toml"), "rb"))
-    case = J.load_case(os.path.join(ROOT, "cases", "01_110.toml"))
-    ap = J.planned(case, kit["names"], case["expected"][0])
-    matched, missing, _ = J.compare(rows, ap)
-    assert len(ap) == 14 and len(matched) == 14 and not missing and not still_open   # 14 since A was signed in full
+def test_a_record_s_rows_merge_and_what_is_never_released_is_told():
+    twice = [dict(t=0, who="A", changes=[["bed", "working", 1]]), dict(t=5, who="A", changes=[["bed", "working", 1]])]
+    assert J.intervals([*twice, dict(t=9, who="A", changes=[["bed", "free", 0]])]) == (
+        [("A", "bed", "working", 1, 0, 9)], [])
+    assert J.intervals([*twice, dict(t=7, who="A", changes=[])]) == ([("A", "bed", "working", 1, 0, 7)], [("A", "bed")])
 
 
-def test_a_wrong_plan_row_is_caught(tmp_path):
-    rows, _ = standin_rows(tmp_path)
-    wrong = [("A", "table", "working", 1, 0, 151)]
-    assert J.compare(rows, wrong)[1] == wrong
+# ---- the evaluator, line by line
 
 
-def test_evaluator_passes_as_delivered_and_reports_waiting():
-    done = run("scripts/evaluate.py", "--json")
-    summary = json.loads(done.stdout.strip().splitlines()[-1])
-    assert done.returncode == 0 and summary["fail"] == 0 and summary["pass"] >= 4 and summary["waiting"] >= 5
+def test_a_sound_case_passes_every_line_and_the_last_counts_what_is_signed_and_pinned(kit):
+    edit(kit, "cases/01_110.toml", "ward = 8640 }", 'ward = 8640, repeat_after_care = "" }')           # C's, which the record leaves empty
+    done = run(kit, "evaluate", "--cases", "01_110")
+    assert done.returncode == 0 and not re.search("^(FAIL|WAITING)", done.stdout, re.M), done.stdout
+    assert done.stdout.endswith(", 0 fail, 0 waiting; 36 rows and 31 facts besides signed in 3 blocks, 1 cases pinned\n")
 
 
-def test_evaluator_fails_when_the_engine_is_broken(tmp_path):
-    kit = copy_kit(tmp_path)
-    use_standin(kit)
-    p = os.path.join(kit, "reference", "standin", "tables.json")
-    text = open(p).read()
-    data = json.loads(text)
-    step = next(s for s in data["steps"] if s.get("edits"))
-    step["edits"] = step["edits"][1:]                      # the first step that takes anything now takes less
-    open(p, "w").write(json.dumps(data))
-    done = run("scripts/evaluate.py", cwd=kit)
-    assert done.returncode == 1 and "FAIL" in done.stdout
+@pytest.mark.parametrize("old, new, says", [
+    ('  ["platform critical care place",  1,  450,  630, "working"],\n', "", "not planned"),
+    ('  ["platform critical care place",  1,  450,  630, "working"],\n',
+     '  ["platform critical care place",  1,  450,  631, "working"],\n', "missing"),
+    ('[150, "in the bay; ventilated"]', '[151, "in the bay; ventilated"]', "no step of A at minute 151"),
+    ("ward = 8640, repeat_after_care = 1200", "ward = 8641, repeat_after_care = 1200", "leaves_with differs"),
+    ("ward = 8640, repeat_after_care = 1200", 'ward = 8640, repeat_after_care = ""', "leaves_with differs"),
+])
+def test_e1_fails_a_row_a_state_and_a_leaving_record_that_are_not_the_record_s(kit, old, new, says):
+    assert held(kit, "E1", "[A]")[0]
+    edit(kit, "cases/01_110.toml", old, new)
+    ok, said = held(kit, "E1", "[A]")
+    assert not ok and says in said
 
 
-def test_pin_then_drift_is_caught(tmp_path):
-    kit = copy_kit(tmp_path)
-    assert run("scripts/evaluate.py", "--pin", "01_110", cwd=kit).returncode == 0
-    assert "E2" in run("scripts/evaluate.py", cwd=kit).stdout
-    p = os.path.join(kit, "cases", "01_110.toml")
-    text = open(p).read().replace("packaging_min = 45", "packaging_min = 46", 1)
-    open(p, "w").write(text)
-    done = run("scripts/evaluate.py", cwd=kit)
-    assert done.returncode == 1 and "DIFFERS from the pin" in done.stdout
-
-
-def test_next_turn_waits_for_the_owner(tmp_path):
-    kit = copy_kit(tmp_path)                               # a fresh copy has no ledger, so T00 is next
-    first = json.loads(run("scripts/next.py", "--json", cwd=kit).stdout)
-    assert first["id"] == "T00" and first["ready"] is False
-
-
-def test_next_refuses_a_turn_whose_cases_are_empty(tmp_path):
-    kit = copy_kit(tmp_path)
-    before = [t["id"] for t in tomllib.load(open(os.path.join(kit, "turns.toml"), "rb"))["turn"]]
-    for t in before[:before.index("T06")]:               # every turn that needs no hand case
-        assert run("scripts/ledger.py", "add", "--turn", t, "--verdict", "ACCEPTED", "--by", "human", cwd=kit).returncode == 0
-    nxt = json.loads(run("scripts/next.py", "--json", cwd=kit).stdout)
-    assert nxt["id"] == "T06" and nxt["ready"] is False
-    assert any("has not written the expected rows" in w for w in nxt["waiting_on"])
-
-
-ROW = '[["table", 1, 0, 150, "working"]]'          # a planned row; next.py reads only whether rows are written
-
-
-def accept_until(kit, turn):
-    """Record every turn before `turn` as accepted in a copied kit, so that next.py comes to `turn`."""
-    ids = [t["id"] for t in tomllib.load(open(os.path.join(kit, "turns.toml"), "rb"))["turn"]]
-    for t in ids[:ids.index(turn)]:
-        added = run("scripts/ledger.py", "add", "--turn", t, "--verdict", "ACCEPTED", "--by", "human", cwd=kit)
-        assert added.returncode == 0
-
-
-def rewrite_expected(kit, name, blocks):
-    """Replace every [[expected]] block of a copied case with the text given."""
-    p = os.path.join(kit, "cases", name + ".toml")
-    text = open(p).read()
-    open(p, "w").write(text.split("[[expected]]")[0] + blocks)
-
-
-def next_turn(kit):
-    return json.loads(run("scripts/next.py", "--json", cwd=kit).stdout)
-
-
-def test_next_waits_for_a_named_block_that_is_missing(tmp_path):
-    """A turn that names blocks is ready only if each named block is in its case and has rows."""
-    kit = copy_kit(tmp_path)
-    accept_until(kit, "T06")                               # T06 names on_time and on_time_node_ventilator in 02_held
-    on_time = '[[expected]]\nplatform_setting = "on_time"\nrows = %s\n' % ROW
-    node = '[[expected]]\nplatform_setting = "on_time_node_ventilator"\nrows = %s\n' % ROW
-    rewrite_expected(kit, "02_held", on_time + node)
-    assert next_turn(kit)["ready"] is True                  # both blocks written: nothing else holds the turn
-    for blocks in ("", on_time):                            # every block deleted; one of the two deleted
-        rewrite_expected(kit, "02_held", blocks)
-        nxt = next_turn(kit)
-        assert nxt["id"] == "T06" and nxt["ready"] is False
-        assert any("on_time_node_ventilator" in w for w in nxt["waiting_on"])
-
-
-def test_next_waits_for_a_case_with_no_expected_block(tmp_path):
-    """A turn that names cases without blocks is ready only if each case has an expected block, every one with rows."""
-    kit = copy_kit(tmp_path)
-    accept_until(kit, "T08")                               # T08 names 03_priority and 04_low_priority_waits
-    rewrite_expected(kit, "04_low_priority_waits", "[[expected]]\nrows = %s\n" % ROW)
-    rewrite_expected(kit, "03_priority", "[[expected]]\nrows = %s\n" % ROW)
-    assert next_turn(kit)["ready"] is True
-    rewrite_expected(kit, "03_priority", "")                # the case's only block deleted
-    nxt = next_turn(kit)
-    assert nxt["id"] == "T08" and nxt["ready"] is False
-    assert any(w.startswith("03_priority") for w in nxt["waiting_on"])
-
-
-def edit_case(kit, name, old, new):
-    """Change one passage of a copied case, which must be written there once."""
-    p = os.path.join(kit, "cases", name + ".toml")
-    text = open(p).read()
-    assert text.count(old) == 1, old
-    open(p, "w").write(text.replace(old, new))
-
-
-def lines_for(done, check, tag):
-    """The evaluator's lines for one check and one tag, each with its continuation lines."""
-    out = []
-    for line in done.stdout.splitlines():
-        if line.startswith(" ") and out and out[-1] is not None:
-            out[-1] += "\n" + line
-        else:
-            out.append(line if "  %s  %s:" % (check, tag) in line else None)
-    return [x for x in out if x]
-
-
-
-
-def test_e1_fails_a_state_minute_the_record_does_not_write(tmp_path):
-    """A block's state is checked against the record: each minute it gives must be one at which the record writes a
-    step of that casualty."""
-    kit = copy_kit(tmp_path)
-    held = lines_for(run("scripts/evaluate.py", "--cases", "01_110", cwd=kit), "E1", "01_110[A]")
-    assert any(line.startswith("PASS") and "state" in line for line in held)
-    edit_case(kit, "01_110", '[150, "in the bay; ventilated"]', '[151, "in the bay; ventilated"]')
-    done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
-    assert done.returncode == 1
-    assert any(line.startswith("FAIL") and "151" in line for line in lines_for(done, "E1", "01_110[A]"))
-
-
-def test_e1_fails_a_leaving_record_that_differs(tmp_path):
-    """A block's leaves_with is checked against the leaving record the record writes for that casualty."""
-    kit = copy_kit(tmp_path)
-    right = '{ class = "critical_care", critical = 5520, ward = 8640, repeat_after_care = 1200 }'
-    done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)       # the signed block states it
-    assert done.returncode == 0
-    assert any(line.startswith("PASS") and "leaves_with" in line for line in lines_for(done, "E1", "01_110[A]"))
-    edit_case(kit, "01_110", right, '{ class = "stretcher", critical = 5520 }')
-    done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
-    assert done.returncode == 1
-    assert any(line.startswith("FAIL") and "stretcher" in line for line in lines_for(done, "E1", "01_110[A]"))
-
-
-def test_e1_complete_fails_an_unplanned_row(tmp_path):
-    """complete = true: a simulated row of the block's casualty that the plan does not give fails; without it, a
-    note."""
-    kit = copy_kit(tmp_path)
-    trip = '  ["platform critical care place",  1,  450,  630, "working"],\n'   # A's block is signed complete
-    edit_case(kit, "01_110", trip, "")
-    done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
-    failed = [line for line in lines_for(done, "E1", "01_110[A]") if line.startswith("FAIL")]
-    assert done.returncode == 1 and failed and "450, 630" in failed[0]          # the vehicle out on its trip
-    edit_case(kit, "01_110", '  ["itu bay",                       1,  450,  480, "turnaround"],\n',
-              trip + '  ["itu bay",                       1,  450,  480, "turnaround"],\n')
-    assert run("scripts/evaluate.py", "--cases", "01_110", cwd=kit).returncode == 0
-
-
-def test_a_casualty_with_no_rows_of_its_own_is_waiting(tmp_path):
-    """In a hand case each casualty with no expected rows of its own has its own WAITING line and no line that says
-    PASS for it. Case 01 is signed for A, B and C (25 December 2026); here C's rows are taken out of a copy, then C's
-    whole block. The pin itself is still held."""
-    def lines(cwd):
-        done = run("scripts/evaluate.py", "--cases", "01_110", cwd=cwd)
-        assert done.returncode == 0
-        return done.stdout.splitlines()
-    held = lines(ROOT)
-    for who in "ABC":                                      # each is signed and passes
-        mine = [line for line in held if "01_110[%s]" % who in line]
-        assert mine and all(line.startswith("PASS") for line in mine)
-    assert any(line.startswith("PASS    E2  01_110") and "matches the pin" in line for line in held)
-    kit = copy_kit(tmp_path)
-    p = os.path.join(kit, "cases", "01_110.toml")
-    text = open(p).read()
+def test_what_the_owner_has_not_written_waits_and_is_counted_neither_way(kit):
+    text = (kit / "cases/01_110.toml").read_text()
     block = re.search(r'\[\[expected\]\][^\n]*\ncasualty = "C"\n.*?(?=\n\[\[expected\]\]|\Z)', text, re.S)
-    assert block
-    empty = '[[expected]]\ncasualty = "C"\nrows = []\nstate = []\n'
-    open(p, "w").write(text[:block.start()] + empty + text[block.end():])
-    mine = [line for line in lines(kit) if "01_110[C]" in line]      # C has an empty block of its own
-    assert mine and all(line.startswith("WAITING") for line in mine)
-    open(p, "w").write(text[:block.start()] + text[block.end():])
-    mine = [line for line in lines(kit) if "01_110[C]" in line]      # C now has no block at all
-    assert len(mine) == 1 and mine[0].startswith("WAITING")
+    for left, pinned in (('[[expected]]\ncasualty = "C"\nrows = []\n', 1), ("", 0)):      # its rows taken out; its whole block
+        if not pinned:
+            (kit / "cases/01_110.pin.json").unlink()
+        (kit / "cases/01_110.toml").write_text(text.replace(block[0], left))
+        done = run(kit, "evaluate", "--cases", "01_110")
+        assert done.returncode == 0 and [x[:7] for x in lines(done, "E1", "[C]")] == ["WAITING"]
+        assert done.stdout.endswith(f", 1 waiting; 25 rows and 20 facts besides signed in 2 blocks, {pinned} cases pinned\n")
 
 
-def test_e3_holds_a_case_to_the_status_it_expects(tmp_path):
-    """A case may state expect_status: E3 then passes when the record's final status is the one stated and fails
-    otherwise. Without the field a run that locks fails E3, as before. Case 01 with two ITU bays and its one nurse
-    locks where staff limit (as before ruling R18); here it is kept as a regression pin."""
-    kit = staff_limit(copy_kit(tmp_path))
-    path = os.path.join(kit, "cases", "zz_lock.toml")
-    base = open(os.path.join(kit, "cases", "01_110.toml")).read().split("[[expected]]")[0]
-    base = base.replace('name = "01_110"\n', 'name = "zz_lock"\n')
-    base = base.replace("places = 1\nventilators", "places = 2\nventilators")
-
-    def e3(status):
-        stated = 'expect_status = "%s"\n' % status if status else ""
-        named = base.replace('name = "zz_lock"\n', 'name = "zz_lock"\n' + stated)
-        open(path, "w").write(named + "[[expected]]\nrows = []\n")
-        done = run("scripts/evaluate.py", "--cases", "zz_lock", cwd=kit)
-        return [line for line in done.stdout.splitlines() if "  E3  zz_lock" in line]
-
-    e3(None)
-    run("scripts/evaluate.py", "--pin", "zz_lock", "--cases", "zz_lock", cwd=kit)  # the owner keeps it as a test
-    unstated = e3(None)
-    assert len(unstated) == 1 and unstated[0].startswith("FAIL") and "never released" in unstated[0]
-    locked = e3("locked")
-    assert len(locked) == 1 and locked[0].startswith("PASS")
-    drained = e3("drained")
-    assert len(drained) == 1 and drained[0].startswith("FAIL")
+def test_a_case_signed_ahead_of_its_turn_is_not_played_until_that_turn_is_in_hand_unless_it_is_pinned(kit):
+    with open(kit / "turns.toml", "a") as f:
+        f.write(TURN % ("X1", "cases") + 'cases = ["03_priority", "01_110"]\n')
+    with open(kit / "cases/01_110.toml", "a") as f:                     # rows for a setting the engine does not play yet
+        f.write('\n[[expected]]\nplatform_setting = "late"\nrows = [["itu bay", 1, 0, 5, "working"]]\n')
+    ahead = run(kit, "evaluate", "--cases", "03_priority,01_110")
+    assert ahead.returncode == 0 and [x[:7] for x in lines(ahead, "E1")] == ["WAITING"] * 2 and "turn X1" in ahead.stdout
+    assert [x[:4] for check in ("E2", "E3", "E8") for x in lines(ahead, check, "01_110")] == ["PASS"] * 4
+    assert held(kit, "E1", "[A]", "03_priority", "--building", "X1")[0]
+    os.makedirs(kit / "scratch/X1")                                     # as the loop does when it starts a turn
+    assert held(kit, "E1", "[A]", "03_priority")[0]
 
 
-def test_two_blocked_in_a_row_write_halt(tmp_path):
-    kit = copy_kit(tmp_path)
-    for t in ("T01", "T02"):
-        run("scripts/ledger.py", "add", "--turn", t, "--verdict", "BLOCKED", cwd=kit)
-    assert os.path.exists(os.path.join(kit, "learn", "HALT"))
-    assert run("scripts/ledger.py", "clear-halt", "x", cwd=kit).returncode != 0   # not a terminal: refused
+def test_a_case_that_cannot_be_played_or_read_fails_and_stops_no_other(kit):
+    edit(kit, "cases/01_110.toml", '["platform critical care place",  1,  450,  630, "working"]', '["platform critical care place", 1]')
+    text = (kit / "cases/02_held.toml").read_text()                     # its facility is the name of a file
+    (kit / "cases/02_held.toml").write_text(text.replace("rows = []", 'rows = [["itu bay", 1, 0, 5, "working"]]', 1))
+    done = run(kit, "evaluate", "--cases", "01_110,02_held,03_priority")
+    assert "FAIL    E1  01_110 cannot be checked: ValueError" in done.stdout and lines(done, "E1", "03_priority[A]")[0][:4] == "PASS"
+    assert "02_held[on_time]: the engine will not play it: python3 -m engine.case: error: Unsupported" in done.stdout
+    assert done.returncode == 1
 
 
-def test_selfchecks_pass_on_the_kit_as_it_stands():
-    done = run("scripts/evaluate.py")
-    e8 = [line for line in done.stdout.splitlines() if "  E8  " in line]
-    assert done.returncode == 0 and e8 and all(line.startswith("PASS") for line in e8)
+def test_a_command_that_uses_too_much_time_fails_whether_or_not_the_system_stops_it(kit):
+    edit(kit, "scripts/evaluate.py", "PLAY, CHECKS, WALL = 2, 30, 120", "PLAY, CHECKS, WALL = 1, 1, 120")
+    edit(kit, "scripts/selfcheck.py", 'print("every check made")\n',
+         'while sum(os.times()[:2]) < 1.5:\n        sum(range(10**6))\n    print("every check made")\n')
+    slow = "it used more than 1 seconds of processor time"
+    for limit in ("(most, most + 1)", "(60, 61)"):                      # the second as if the system let it by
+        edit(kit, "scripts/evaluate.py", "(most, most + 1)", limit)
+        ok, said = held(kit, "E8", "r_alone", "r_alone")
+        assert not ok and slow in said
+    edit(kit, "engine/engine.py", "        while self.due and self.due[0][0] <= until:\n", "        while True:\n            continue\n")
+    edit(kit, "scripts/evaluate.py", "(60, 61)", "(most, most + 1)")
+    assert slow in held(kit, "E1", "03_priority", "03_priority")[1]
 
 
-def test_selfchecks_fail_when_a_timer_reads_the_wrong_figure(tmp_path):
-    kit = copy_kit(tmp_path)
-    p = os.path.join(kit, "data", "route.toml")
-    text = open(p).read()
-    timer = re.compile(r'\{ after = (\["facility", "\w+"\]), then')     # a step's timer, not a late pool's
-    first = timer.search(text)
-    wrong = next(f for f in timer.findall(text) if f != first.group(1))
-    open(p, "w").write(text[:first.start(1)] + wrong + text[first.end(1):])   # the first timer reads another figure
-    done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
-    # since ruling R21 (turn L1) the laws no longer restate the route, so a wrong timer is caught by the hand case and
-    # the pin (E1, E2), not by a self-check
-    assert done.returncode == 1 and any(line.startswith("FAIL") and ("  E1  " in line or "  E2  " in line)
-                                        for line in done.stdout.splitlines())
+def test_e2_fails_when_a_row_or_only_an_event_moves_and_the_owner_alone_pins(kit):
+    assert held(kit, "E2", "rows")[0] and held(kit, "E2", "events")[0]
+    at = [kit / f"cases/{name}.pin.json" for name in ("01_110", "r_alone")]
+    pins = [json.loads(p.read_text()) for p in at]
+    for p, was in zip(at, pins):
+        p.write_text(json.dumps(was | {k: "0" * 16 for k in was if k.endswith("#record")}))
+    assert held(kit, "E2", "rows")[0] and not held(kit, "E2", "events")[0]
+    refused = run(kit, "evaluate", "--cases", "01_110", "--pin", "01_110,r_alone")
+    assert refused.returncode != 0 and "at a terminal" in refused.stderr
+    assert run(kit, "evaluate", "--pin", "01_110,r_alone", terminal=True).returncode == 0
+    assert [json.loads(p.read_text()) for p in at] == pins
+    text = (kit / "cases/01_110.toml").read_text()
+    (kit / "cases/01_110.toml").write_text(text.replace("packaging_min = 45", "packaging_min = 46", 1))
+    assert not held(kit, "E2", "rows")[0]
+    at[1].rename(kit / "cases/03_priority.pin.json")                    # a pin that no block of its case is held by
+    assert "for no block of the case: r_alone[all]" in held(kit, "E2", "", "03_priority")[1]
 
 
-def test_selfchecks_fail_when_the_first_row_stands_for_the_start(tmp_path):
-    kit = copy_kit(tmp_path)
-    p = os.path.join(kit, "engine", "readback.py")
-    text = open(p).read()
-    start = 'first = [s for s in steps if "start" in s]'
-    assert text.count(start) == 1
-    open(p, "w").write(text.replace(start, "first = steps[:1]"))     # the reader takes the first [[step]] row as the start
-    done = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
-    assert done.returncode == 1 and any(line.startswith("FAIL") and "  E8  " in line and "rows reversed" in line
-                                        for line in done.stdout.splitlines())
+def test_e3_holds_a_case_to_the_status_it_states_and_any_other_to_releasing_everything(kit):
+    """A run locks only where staff limit, as they did before ruling R18."""
+    path = kit / "data/pools.toml"
+    path.write_text(path.read_text().replace("\nlimits = false\n", "\n"))
+    case = "l1_two_bays_one_nurse"
+    ok, said = held(kit, "E3", case, case)
+    assert not ok and "it ends locked, not drained" in said
+    edit(kit, f"cases/{case}.toml", 'expect_status = "drained"\n', 'expect_status = "locked"\n')
+    assert held(kit, "E3", case, case)[0]
+    edit(kit, f"cases/{case}.toml", 'expect_status = "locked"\n', 'expect_status = "ended"\n')
+    assert "must be" in held(kit, "E3", case, case)[1]
+    edit(kit, f"cases/{case}.toml", 'expect_status = "ended"\n', "")
+    ok, said = held(kit, "E3", case, case)
+    assert not ok and "never released" in said
 
 
-def test_gates_counts_the_engine_as_e5_does():
-    """One definition of engine size: the figure gates.py holds the engine to is the one E5 prints."""
-    import gates
-    done = run("scripts/evaluate.py", "--cases", "01_110")
-    e5 = int(re.search(r"E5  engine is (\d+) lines", done.stdout).group(1))
-    assert gates.measure(ROOT)["lines"] == e5
+def test_e4_fails_a_case_with_no_pin_that_does_not_play_the_same_twice(kit):
+    assert held(kit, "E4", "", "03_priority")[0] and not lines(run(kit, "evaluate", "--cases", "01_110"), "E4")
+    edit(kit, "engine/case.py", "events=part.events, state=part.state)",
+         'events=[*part.events[:-1], part.events[-1] | {"by": __import__("os").getpid()}], state=part.state)')
+    edit(kit, "engine/case.py", "    inspect(record, digest(record))\n", "")
+    assert not held(kit, "E4", "", "03_priority")[0]
 
 
-def pad(kit, lines, listed=None):
-    """Put a toy function of `lines` lines, `padded`, at the end of a copied kit's engine/allocation.py; with
-    `listed`, write it on the copy's scripts/long_functions.txt at that length. No real engine function is used."""
-    p, toy = os.path.join(kit, "engine", "allocation.py"), "\n\ndef padded() -> None:\n"
-    text = open(p).read().split(toy)[0]                     # a padded function already put there is replaced
-    open(p, "w").write(text + toy + "    x = 1\n" * (lines - 1))
-    if listed:
-        open(os.path.join(kit, "scripts", "long_functions.txt"), "a").write("engine/allocation.py padded %d\n" % listed)
+def test_e5_fails_an_engine_over_its_ceiling(kit):
+    assert held(kit, "E5")[0]
+    edit(kit, "kit.toml", "line_ceiling = 1300", "line_ceiling = 900")
+    assert not held(kit, "E5")[0]
 
 
-def test_e9_fails_a_new_or_longer_long_function(tmp_path):
-    """HC-10: E9 lists the engine's functions over 40 lines. The list in scripts/long_functions.txt passes as it
-    stands; a function not on it that is over 40 lines fails, and so does one on it that grows."""
-    def e9(cwd):                                            # E9's first line, with the reasons printed under it
-        done = run("scripts/evaluate.py", "--cases", "01_110", cwd=cwd)
-        return ["\n".join(x for x in entry.splitlines() if x) for entry in re.split(r"\n(?! )", done.stdout)
-                if "  E9  " in entry and "functions over" in entry]
-    held = e9(ROOT)
-    assert len(held) == 1 and held[0].startswith("PASS")
-    kit = copy_kit(tmp_path)
-    pad(kit, 41)                                            # 41 lines, on no list
-    new = e9(kit)
-    assert len(new) == 1 and new[0].startswith("FAIL") and "padded is 41 lines and not listed" in new[0]
-    pad(kit, 41, listed=41)                                 # listed at its length
-    assert e9(kit)[0].startswith("PASS") and "padded 41" in e9(kit)[0]
-    pad(kit, 42)                                            # on the list, one line longer
-    grown = e9(kit)
-    assert len(grown) == 1 and grown[0].startswith("FAIL") and "padded is 42 lines, listed at 41" in grown[0]
+@pytest.mark.parametrize("path, code, says", [
+    ("data/pools.toml", '\n[note]\nrule = "lambda p: p.dep == 3"\n', "reads as code"),
+    ("engine/case.py", "\n\ndef fetch(s: str) -> object:\n    return eval(s)\n", "uses eval"),
+    ("engine/readback.py", "\nfrom .flow import Route  # noqa\n", "imports flow"),
+    ("engine/readback.py", "\nfrom .queue import Bank  # noqa\n", "imports queue"),       # as a module of Python's own is named
+    ("engine/contract.py", "\nfrom .allocation import Bank  # noqa\n", "imports allocation"),      # the reader may import it from there
+])
+def test_e6_fails_code_in_data_an_engine_that_can_run_it_and_a_reader_that_imports_the_scheduler(kit, path, code, says):
+    edit(kit, "cases/01_110.toml", 'name = "01_110"\n', 'name = "01_110"\nnote = "A -> C(2)"\n')         # the owner's own words
+    for was, now in (('"in the bay; ventilated"', '"table -> bay{1}"'), ('"D3 limb gunshot wound"', '"burns >40%, limb(s)"')):
+        edit(kit, "cases/01_110.toml", was, now)
+    edit(kit, "engine/readback.py", "from .contract import", "from . import contract  # noqa\nfrom .contract import")
+    (kit / "data/priorities.json").write_text('["T1", "T2", "T3"]\n')
+    assert held(kit, "E6")[0]
+    with open(kit / path, "a") as f:
+        f.write(code)
+    ok, said = held(kit, "E6")
+    assert not ok and says in said
 
 
-TOY_ENGINE = '''import json, os, sys, tomllib
-case = tomllib.load(open(sys.argv[1], "rb"))
-fac = tomllib.load(open(os.path.join(os.path.dirname(sys.argv[1]), "..", "data", case["facility"]), "rb"))
-t, events = 0, []
-for s in case["step"]:
-    assert s["pool"] in [p["name"] for p in fac["pool"]]
-    events += [dict(t=t, who="", changes=[[s["pool"], "working", 1]]),
-               dict(t=t + s["minutes"], who="", changes=[[s["pool"], "free", 0]])]
-    t += s["minutes"]
-json.dump(dict(events=events), open(sys.argv[2], "w"))
-'''
-TOY_ECHO = '''import json, sys, tomllib
-case = tomllib.load(open(sys.argv[1], "rb"))
-events = [dict(t=t, who="", changes=[[pool, mode, units] if t == start else [pool, "free", 0]])
-          for b in case["expected"] for pool, units, start, end, mode in b["rows"] for t in (start, end)]
-json.dump(dict(events=events), open(sys.argv[2], "w"))
-'''
+def test_e7_holds_a_turn_to_the_words_it_lists_from_when_it_is_in_hand(kit):
+    (kit / "turns.toml").write_text(TURN % ("X1", "identical")
+                                    + 'files = ["engine/x.py"]\ngone = ["okapi"]\ngone_strings = ["zebra"]\n')
+    source = kit / "engine/x.py"
+    source.write_text('"""A zebra crossing."""\nokapi = 1  # an okapi in a comment does not count\nseen = f"a zebra {okapi}"\n')
+    assert not lines(run(kit, "evaluate", "--cases", "01_110"), "E7")
+    ok, said = held(kit, "E7", "", "01_110", "--building", "X1")
+    assert not ok and "not there: 4" in said and "engine/x.py:3 zebra" in said
+    assert run(kit, "ledger", "add", "--turn", "X1", "--verdict", "BUILT", "--evaluate", EVALUATED).returncode == 0
+    assert not held(kit, "E7")[0]                                       # built: held from now on
+    source.write_text("stripes = 2  # zebra, okapi\n")
+    assert held(kit, "E7")[0]
+    source.unlink()
+    ok, said = held(kit, "E7")
+    assert not ok and "engine/x.py is not there" in said
+    (kit / "notes.md").write_text("An okapi's stripes, and no Python.\n")
+    edit(kit, "turns.toml", 'files = ["engine/x.py"]\n', 'files = ["notes.md"]\n')
+    assert "notes.md cannot be read as Python" in held(kit, "E7")[1]
+    edit(kit, "turns.toml", 'files = ["notes.md"]\n', "")
+    assert "it lists no file" in held(kit, "E7")[1]
 
 
-def test_gates_m4_plays_a_same_engine_case_and_judges_its_rows(tmp_path):
-    """M4 plays each same-engine case by the command in kit.toml and judges the record as E1 does: the case passes
-    as written and fails once one planned minute is moved by one. An engine whose record misses the plan fails, and
-    an engine that writes back the plan it is given passes both and is failed as hollow."""
-    root = tmp_path / "toy"
-    command = shlex.quote(sys.executable) + " -I engine/__main__.py {case} {out}"
-    tree = {"kit.toml": "[engine]\nrun = %s\n" % json.dumps(command),
-            "engine/__main__.py": TOY_ENGINE,
-            "data/f1.toml": '[[pool]]\nname = "table"\ncount = 1\n[[pool]]\nname = "vent"\ncount = 1\n',
-            "cases/s1.toml": 'kind = "same_engine"\nfacility = "f1.toml"\n[[step]]\npool = "table"\nminutes = 150\n'
-                             '[[step]]\npool = "vent"\nminutes = 300\n[[expected]]\n'
-                             'rows = [["table", 1, 0, 150, "working"], ["vent", 1, 150, 450, "working"]]\n'}
-    for k, v in tree.items():
-        os.makedirs(os.path.dirname(root / k), exist_ok=True)
-        (root / k).write_text(v)
-
-    def m4():
-        return [line for line in run("scripts/gates.py", str(root)).stdout.splitlines() if " M4 " in line]
-    assert len(m4()) == 1 and m4()[0].startswith("PASS")
-    (root / "engine" / "__main__.py").write_text(TOY_ENGINE.replace('t + s["minutes"]', 't + s["minutes"] + 1'))
-    late = m4()                                                 # the table is released a minute after the plan
-    assert len(late) == 1 and late[0].startswith("FAIL") and "does not meet the plan" in late[0]
-    (root / "engine" / "__main__.py").write_text(TOY_ECHO)
-    hollow = m4()
-    assert len(hollow) == 1 and hollow[0].startswith("FAIL") and "hollow" in hollow[0]
-    assert not list((root / "cases").glob("*nudged*"))          # the moved copy of the case is not left behind
+READER, CONTRACT, ENGINE = "engine/readback.py", "engine/contract.py", "engine/engine.py"
 
 
-def test_gates_selftest():
-    done = run("scripts/gates.py", "--selftest")
-    assert done.returncode == 0 and "SELFTEST PASSED" in done.stdout
+@pytest.mark.parametrize("path, old, new, says", [
+    # a report miscounts who has come in; a saved state does not name its own minute; the reader takes the first row of the
+    # route as its start
+    (READER, "entered=len(r.people), exited", "entered=len(r.people) + 1, exited", "opened"),
+    (ENGINE, "time=until,", "time=self.now,", "saved"),
+    (READER, 'first = [s for s in steps if "start" in s]', "first = steps[:1]", "rows reversed"),
+    # a ventilated casualty is taken by a facility that cannot ventilate; a refusal the owner lists is worded otherwise; the
+    # engine refuses nothing
+    (CONTRACT, "require(not vent or (cc and ventilates), ", "require(not vent or cc, ", "scarce"),
+    (CONTRACT, '"Duplicate module kind"', '"Twice"', "refusals"),
+    (CONTRACT, "    if not ok:\n", "    if False:\n", "refusals"),
+    # a record is resumed without what it held, or never kept, and a restored one is not kept; a pin is printed with no file; a
+    # state is played on by other rules than it was saved by; and the reader takes each arrival from the route's figure
+    ("engine/__main__.py", "events=prefix + segment.events", "events=segment.events", "commands"),
+    ("engine/__main__.py", "write(a.save, value)", "write(a.save, state)", "commands"),
+    ("engine/__main__.py", "        keep(a, continuation, segment.state)\n", "", "commands"),
+    ("engine/__main__.py", 'print(f"{path}  {digest(value)}", file=sys.stderr)', "print(digest(value), file=sys.stderr)", "commands"),
+    (ENGINE, ' and state["world"] == world.key, "Different plan', ', "Different plan', "restore"),
+    # that a state saved by other rules is refused at all is a crash, which ends as a refusal does
+    (ENGINE, ' and state["world"] == world.key, "Different plan', ' and (state["world"] == world.key or {}["x"]), "Different plan',
+     "restore"),
+    (READER, "due = [(j.entry, route.first, pid)", "due = [(figure(plan, j, *next(s for s in plan.route['step'] if 'start' in s)"
+                                                   "['start']), route.first, pid)", "arrivals"),
+    # the self-checks stop before their end
+    ("scripts/selfcheck.py", '            print("PASS    %s" % name)\n', "            os._exit(0)\n", "not every check was made"),
+])
+def test_e8_fails_a_rule_taken_out_of_the_engine_that_no_case_misses(kit, path, old, new, says):
+    edit(kit, path, old, new)
+    done = run(kit, "evaluate", "--cases", "01_110")
+    assert done.returncode == 1 and any(x[:4] == "FAIL" and says in x for x in lines(done, "E8")), done.stdout
+
+
+def silent(ask, words):
+    """ask, but that it never refuses anything in words that end so."""
+    def asked(*given):
+        try:
+            return ask(*given)
+        except ValueError as e:
+            if not str(e).endswith(words):
+                raise
+    return asked
+
+
+def test_e8_fails_when_the_reader_no_longer_asks_a_rule_that_a_record_can_break(monkeypatch):
+    broken = dict(selfcheck.by_itself())["broken records"]
+    asks = {name: getattr(readback, name) for name in ("require", "schema", "number", "label", "read_when")}
+    broken()
+    for words in {"Wrong record digest", *dict(selfcheck.WHOLE), *dict(selfcheck.ROUTE), *dict(selfcheck.SPOILT)}:
+        for name, ask in asks.items():
+            monkeypatch.setattr(readback, name, silent(ask, words))
+        with pytest.raises(Exception):
+            broken()
+
+
+def test_e8_checks_each_case_the_tables_by_the_first_of_each_route_and_the_engine_by_itself_once(kit):
+    own = tomllib.loads((kit / "cases/03_priority.toml").read_text())     # a case that writes its route out goes by no table
+    own["facility"]["route"] = tomllib.loads((kit / "data/route.toml").read_text())
+    (kit / "cases/own.toml").write_text(selfcheck.written(own))
+    route = (kit / "data/route.toml").read_text()       # one step more, that some come to as they leave; and leaving is asked for
+    (kit / "data/route.toml").write_text(route + '\n[[step]]\nname = "gone"\n\n[[step]]\nname = "ready"\nask = "exit"\n'
+                                         '\n[[bill]]\nrequest = "exit"\nunits = { team = 1 }\n')
+    edit(kit, "data/route.toml", '["casualty", "handover"], then = "exit"', '["casualty", "handover"], then = "ready"')
+    edit(kit, "cases/01_110.toml", "round_trip_min = 180", "round_trip_min = 181")     # no two things then fall due in one minute
+    edit(kit, "data/route.toml", '  { after = ["facility", "bay_reset"], then = "bay_ready" },\n',
+         '  { after = ["casualty", "pack"], then = "gone", when = { vent = false } },\n'
+         '  { after = ["facility", "bay_reset"], then = "bay_ready" },\n')
+    done = run(kit, "evaluate", "--cases", "12_ward_one_bed,13_ward_surge,own,r_delay,01_110")     # r_delay's platform opens late
+    holds, tables = "every self-check holds", ", those on the tables too"
+    assert [x.split("E8  ")[1].strip() for x in lines(done, "E8")] == [
+        f"12_ward_one_bed: {holds}{tables}", f"13_ward_surge: {holds}", f"own: {holds}", f"r_delay: {holds}{tables}",
+        f"01_110: {holds}", f"the engine by itself: {holds}"], done.stdout
+
+
+def test_a_long_run_is_opened_and_cut_at_a_hundred_minutes_from_its_first_to_its_last():
+    every = [{"t": 3 * n} for n in range(1000)]
+    assert selfcheck.minutes([*every[:100], *every[:100]]) == [e["t"] for e in every[:100]]
+    some = selfcheck.minutes(every)
+    assert len(set(some)) == 100 and some == sorted(some) and (some[0], some[-1]) == (0, 2997)
+
+
+def test_e9_fails_a_function_over_forty_lines(kit):
+    path = kit / "engine/allocation.py"
+    text = path.read_text() + "\n\ndef padded() -> None:\n"
+    path.write_text(text + "    x = 1\n" * 39)
+    assert held(kit, "E9")[0]
+    path.write_text(text + "    x = 1\n" * 40)
+    ok, said = held(kit, "E9")
+    assert not ok and "padded is 41 lines" in said
+
+
+@pytest.mark.parametrize("args, says", [(("--cases", "01_110,01_11"), "no such case: 01_11"), (("--building", "X9"), "no turn X9")])
+def test_a_case_or_a_turn_that_is_not_there_is_not_passed_over(kit, args, says):
+    done = run(kit, "evaluate", *args)
+    assert done.returncode == 1 and says in done.stderr
+
+
+# ---- which turn is next
+
+
+@pytest.mark.parametrize("turn, waits", [
+    ('cases = ["01_110"]\n', ""),
+    ("", "names none"),
+    ('cases = ["zz"]\n', "cases/zz.toml does not exist"),
+    ('cases = ["slip"]\n', "cases/slip.toml cannot be read"),
+    ('cases = ["01_110", "02_held"]\n', "02_held: [held]: the owner has not written the expected rows"),
+    ('cases = ["01_110"]\nblocks = ["C", "D"]\n', "01_110: no block [D]"),
+    ('cases = ["01_110", "02_held"]\nblocks = ["C", "held"]\n', "02_held: [held]: the owner has not written the expected rows"),
+    ('cases = ["01_110"]\nblocks = ["C"]\n', ""),
+    ('cases = ["r_alone"]\n', "r_alone: [all]: the owner has not written the expected rows"),
+    ('cases = ["01_110"]\nowner = true\n', "the owner's own"),
+])
+def test_a_turn_is_ready_only_when_the_owner_has_written_what_holds_it(kit, turn, waits):
+    (kit / "cases/slip.toml").write_text("rows = [[\n")
+    with open(kit / "turns.toml", "a") as f:
+        f.write(TURN % ("X1", "cases") + turn)
+    said = json.loads(run(kit, "next", "--json").stdout)
+    assert said["id"] == "X1" and said["ready"] == (not waits) and waits in "; ".join(said["waiting_on"])
+
+
+def test_past_the_last_turn_there_is_none_an_identical_one_waits_for_no_rows_and_one_of_no_known_rule_is_not_ready(kit):
+    assert json.loads(run(kit, "next", "--json").stdout) == {"done": True}
+    with open(kit / "turns.toml", "a") as f:
+        f.write(TURN % ("X1", "identical") + 'cases = ["r_alone"]\n')
+    assert json.loads(run(kit, "next", "--json").stdout)["ready"]
+    edit(kit, "turns.toml", 'rule = "identical"\ncases', 'rule = "case"\ncases')
+    assert "its rule must be" in json.loads(run(kit, "next", "--json").stdout)["waiting_on"][0]
+
+
+# ---- the ledger
+
+
+def test_two_blocked_in_a_row_stop_the_loop_until_a_person_clears_it(kit):
+    with open(kit / "turns.toml", "a") as f:
+        f.write(TURN % ("X1", "identical"))
+    blocked, halt = ("add", "--turn", "X1", "--verdict", "BLOCKED"), kit / "learn/HALT"
+    run(kit, "ledger", *blocked)
+    assert not halt.exists() and json.loads(run(kit, "next", "--json").stdout)["ready"]
+    run(kit, "ledger", *blocked)
+    assert halt.exists() and not json.loads(run(kit, "next", "--json").stdout)["ready"]
+    assert run(kit, "ledger", "clear-halt", "x").returncode != 0 and halt.exists()
+    assert run(kit, "ledger", "clear-halt", "x", terminal=True).returncode == 0 and not halt.exists()
+    run(kit, "ledger", *blocked)                                        # the count begins again
+    assert not halt.exists()
+
+
+def test_a_turn_whose_pins_moved_is_no_failed_attempt_and_comes_before_any_other(kit):
+    with open(kit / "turns.toml", "a") as f:
+        f.write(TURN % ("X1", "identical") + TURN % ("X2", "identical"))
+    row = ("add", "--turn", "X2", "--verdict")
+    for findings in ("E1 03_priority[A]", "pins moved: r_alone", "E1 03_priority[A]"):
+        run(kit, "ledger", *row, "BLOCKED", "--findings", findings)
+    assert not (kit / "learn/HALT").exists() and json.loads(run(kit, "next", "--json").stdout)["id"] == "X2"
+    run(kit, "ledger", *row, "BUILT", "--evaluate", EVALUATED)
+    assert json.loads(run(kit, "next", "--json").stdout)["id"] == "X1"
+
+
+def test_a_turn_is_built_on_a_clean_evaluator_and_accepted_by_a_person_only(kit):
+    built = ("add", "--turn", "X1", "--verdict", "BUILT", "--evaluate")
+    before = (kit / "ledger.jsonl").read_text()
+    for said in ("", "all well", EVALUATED.replace("0 fail", "1 fail")):
+        assert run(kit, "ledger", *built, said).returncode != 0
+    accepted = ("add", "--turn", "X1", "--verdict", "ACCEPTED")
+    assert run(kit, "ledger", *accepted).returncode != 0 and (kit / "ledger.jsonl").read_text() == before
+    assert run(kit, "ledger", *built, EVALUATED).returncode == 0
+    assert run(kit, "ledger", *accepted, terminal=True).returncode == 0
+    assert run(kit, "ledger", "add", "--turn", "X2", "--verdict", "ACCEPTED", terminal=True).returncode == 0      # never BUILT
+    assert "turns built: 3 | blocked rows: 0" in run(kit, "ledger", "summary").stdout
 
 
 def test_no_agent_file_names_another_agent():
-    builder = open(os.path.join(ROOT, ".claude", "agents", "builder.md")).read()
-    skeptic = open(os.path.join(ROOT, ".claude", "agents", "skeptic.md")).read()
-    assert "skeptic" not in builder.split("---", 2)[2].lower()
-    assert "builder" not in skeptic.split("---", 2)[2].lower()
-
-
-def test_gantt_figures_build(tmp_path):
-    sys.path.insert(0, os.path.join(ROOT, "viewer"))
-    try:
-        from gantt import super_gantt, time_account_bars
-    except ModuleNotFoundError:
-        import pytest
-        pytest.skip("plotly not installed")
-    rows, _ = standin_rows(tmp_path)
-    fig = super_gantt(rows, [("A", "table", "working", 1, 0, 150), ("A", "table", "working", 1, 0, 99)])
-    red = [t for t in fig.data if t.marker.line.color == "#b00020"]
-    assert len(fig.data) == len(rows) + 2 and len(red) == 1          # the wrong planned row is outlined in red
-    assert len(time_account_bars(J.shares(rows, {"table": 1}, 480)).data) >= 2   # a class and the free share
-
-
-def test_names_line_fails_then_passes(tmp_path):
-    """E7 holds a turn to its `gone` list only while it is being built or once it is built."""
-    kit = copy_kit(tmp_path)
-    os.makedirs(os.path.join(kit, "probe"))
-    src = os.path.join(kit, "probe", "x.py")
-    open(src, "w").write('"""A zebra crossing."""\nstripes = "zebra"\nokapi = 1  # zebra in a comment does not count\n'
-                         'seen = f"a zebra {okapi}"\n')       # the text of an f-string, and a name in its braces
-    open(os.path.join(kit, "turns.toml"), "w").write(
-        '[[turn]]\nid = "X1"\ntitle = "t"\nmechanism = "m"\nrule = "identical"\nfiles = ["probe/x.py"]\n'
-        'gone = ["okapi"]\ngone_strings = ["zebra"]\n')
-    quiet = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)
-    assert "E7" not in quiet.stdout
-    building = run("scripts/evaluate.py", "--cases", "01_110", "--building", "X1", cwd=kit)
-    assert building.returncode == 1 and "FAIL    E7  X1: 5 listed words still written" in building.stdout
-    assert "probe/x.py:4 zebra" in building.stdout and "probe/x.py:4 okapi" in building.stdout
-    os.makedirs(os.path.join(kit, "scratch", "X1"))                               # the loop has started the turn
-    assert "FAIL    E7  X1" in run("scripts/evaluate.py", "--cases", "01_110", cwd=kit).stdout
-    shutil.rmtree(os.path.join(kit, "scratch"))
-    open(src, "w").write('"""A crossing."""\nstripes = 2  # zebra, okapi\n')
-    assert "PASS    E7  X1" in run("scripts/evaluate.py", "--cases", "01_110", "--building", "X1", cwd=kit).stdout
-    run("scripts/ledger.py", "add", "--turn", "X1", "--verdict", "BUILT", cwd=kit)
-    open(src, "a").write('okapi = 3\n')
-    held = run("scripts/evaluate.py", "--cases", "01_110", cwd=kit)                # built: held from now on
-    assert held.returncode == 1 and "FAIL    E7  X1" in held.stdout
-
-
-def test_pin_holds_every_event(tmp_path):
-    kit = copy_kit(tmp_path)
-    assert run("scripts/evaluate.py", "--pin", "01_110", "--cases", "01_110", cwd=kit).returncode == 0
-    pins = json.load(open(os.path.join(kit, "cases", "01_110.pin.json")))
-    assert any(k.endswith("#record") for k in pins)
-    assert "every event matches the pin" in run("scripts/evaluate.py", "--cases", "01_110", cwd=kit).stdout
-
-
-def toml_of(world):
-    """A world, the engine's input, written as TOML with every table inline."""
-    def value(v):
-        if isinstance(v, dict):
-            return "{ " + ", ".join("%s = %s" % (json.dumps(k), value(x)) for k, x in v.items()) + " }"
-        return "[" + ", ".join(value(x) for x in v) + "]" if isinstance(v, list) else json.dumps(v)
-    return "".join("%s = %s\n" % (json.dumps(k), value(v)) for k, v in world.items())
-
-
-@pytest.fixture(scope="module")
-def cut_records(tmp_path_factory):
-    """Three records saved by `python3 -m engine run` from case 01's world: (a) as the case is written, cut at minute
-    300 with B and C still waiting; (b) with two bays and one nurse, cut at minute 1,440, locked; (c) with two bays
-    and two nurses, run to its end at minute 990. They are played in a copy where staff limit, as before ruling R18,
-    because (b) locks only there; (a) and (c) are the same either way."""
-    tmp = tmp_path_factory.mktemp("cut")
-    played = staff_limit(copy_kit(tmp))
-    engine = [sys.executable, "-B", "-m"]
-    assert subprocess.run(engine + ["engine.case", "cases/01_110.toml", "--save", str(tmp / "01.json")],
-                          cwd=played).returncode == 0
-    out = {}
-    for name, until, bays, nurses in (("a", 300, None, None), ("b", 1440, 2, 1), ("c", 990, 2, 2)):
-        world = json.load(open(tmp / "01.json"))["input"]
-        bay = next(m for m in world["facility"]["module"] if m["kind"] == "critical_care")
-        bay["places"], bay["staff"]["nurse"] = bays or bay["places"], nurses or bay["staff"]["nurse"]
-        (tmp / (name + ".toml")).write_text(toml_of(world))
-        out[name] = str(tmp / (name + ".json"))
-        done = subprocess.run(engine + ["engine", "run", str(tmp / (name + ".toml")), "--until", str(until),
-                                        "--save", out[name]], cwd=played, capture_output=True, text=True)
-        assert done.returncode == 0, done.stderr
-    return out
-
-
-SHOW_PAGE = r"""// Run a page's own script against a stand-in document, press End, and print the text of each element.
-const fs = require("fs"), vm = require("vm"), html = fs.readFileSync(process.argv[1], "utf8"), els = {};
-const el = id => els[id] || (els[id] = {html: "", className: "", value: "", hidden: false, style: {}, attrs: {},
-  get innerHTML() { return this.html }, set innerHTML(v) { this.html = String(v) },
-  get textContent() { return this.html.replace(/<[^>]+>/g, "") }, set textContent(v) { this.html = String(v) },
-  setAttribute(k, v) { this.attrs[k] = v }});
-vm.runInNewContext(html.slice(html.lastIndexOf("<script>") + 8, html.lastIndexOf("</script>")),
-                   {document: {getElementById: el}});
-els.end.onclick();
-const out = {};
-for (const id in els) out[id] = els[id].hidden ? "" : els[id].html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-out.bars = (els.pools.html.match(/<div class="track".*?<\/div>/g) || []).map(t =>
-  [...t.matchAll(/width:([\d.e+-]+)%/g)].reduce((a, m) => a + Number(m[1]), 0));
-console.log(JSON.stringify(out));
-"""
-
-
-def test_page_measures_to_the_cutoff_and_shares_against_the_records_facility(cut_records, tmp_path):
-    """The page's window is the record's own cutoff. A wait still open there is measured to it and marked open; a
-    locked record says so first, with what each waiting casualty is short of; and each resource's share is of what
-    the record's own facility gives, so no bar comes to more than the whole."""
-    sys.path.insert(0, os.path.join(ROOT, "viewer"))
-    import page
-    a, b, c = (page.build(cut_records[n], kit_path=os.path.join(ROOT, "kit.toml")) for n in "abc")
-    assert (a["until"], a["status"], a["waited"]) == (300, "pending", {"by": {"B": 270, "C": 240}, "total": 510})
-    assert sorted((w["who"], w["end"]) for w in a["waits"] if w["open"]) == [("B", 300), ("C", 300)]
-    assert (b["until"], b["status"], b["waited"]["total"]) == (1440, "locked", 2100)
-    assert [(x["who"], x["short"].split(",")[0]) for x in b["locked"]] == [("C", "nurse: needs 30"),
-                                                                           ("B", "nurse: needs 30")]
-    assert c["capacity"]["bay"] == 2 and "%.2f" % c["shares"]["bay"]["share"] == "65.15"
-    if not shutil.which("node"):
-        pytest.skip("node is not installed: the page's own script was not run")
-    shown = {}
-    for name in "abc":
-        html = str(tmp_path / (name + ".html"))
-        assert run("viewer/page.py", cut_records[name], "--out", html).returncode == 0
-        done = subprocess.run(["node", "-e", SHOW_PAGE, html], capture_output=True, text=True)
-        assert done.returncode == 0, done.stderr
-        shown[name] = json.loads(done.stdout)
-    assert "cut at minute 300" in shown["a"]["cut"] and "510 minutes waited in all: B 270, C 240" in shown["a"]["facts"]
-    assert shown["b"]["cut"].startswith("LOCKED at minute 1440") and "2100 minutes waited" in shown["b"]["facts"]
-    assert "C has waited since minute 690 for “package”, short of nurse: needs 30, 0 free" in shown["b"]["cut"]
-    assert "held 1290 of 1980, 65.15%" in shown["c"]["pools"]
-    assert all(0 < bar <= 100 + 1e-9 for name in "abc" for bar in shown[name]["bars"])
-
-
-def test_app_measures_to_the_cutoff_and_shares_against_the_records_facility(cut_records, tmp_path):
-    """The Streamlit viewer gives the same figures as the page for the same records."""
-    testing = pytest.importorskip("streamlit.testing.v1")
-    kit = copy_kit(tmp_path)
-    shown = {}
-    for name in "abc":
-        shutil.copy(cut_records[name], os.path.join(kit, "viewer", "records", "zz_%s.json" % name))
-        at = testing.AppTest.from_file(os.path.join(kit, "viewer", "app.py"), default_timeout=60).run()
-        at.selectbox(key="journal_pick").select("viewer/records/zz_%s.json" % name).run()
-        assert not at.exception
-        tables = [d.value for d in at.dataframe]
-        charts = [json.loads(chart.proto.spec) for chart in at.get("plotly_chart")]
-        shown[name] = dict(text=[m.value for m in at.markdown] + [e.value for e in list(at.info) + list(at.error)],
-                           waits=next(t for t in tables if "short of" in t.columns).to_dict("records"),
-                           time=next(t for t in tables if "held, per cent" in t.columns).to_dict("records"),
-                           bars=[sum(t["x"][i] for t in f["data"] if t.get("type") == "bar" and "base" not in t)
-                                 for f in charts if f["layout"]["xaxis"].get("range") == [0, 100]
-                                 for i in range(len(f["data"][0]["y"]))])
-    assert "**510 minutes waited in all**: B 270, C 240" in shown["a"]["text"]
-    assert any("cut at minute 300" in t for t in shown["a"]["text"])
-    assert [(w["casualty"], w["to"], w["minutes"], w["still open at the cutoff"]) for w in shown["a"]["waits"]] == [
-        ("B", 300, 270, True), ("C", 300, 240, True)]
-    assert "**2100 minutes waited in all**: B 1110, C 990" in shown["b"]["text"]
-    assert any(t.startswith("**LOCKED** at minute 1440") and "- **C** has waited since minute 690 for “package”, "
-               "short of nurse: needs 30, 0 free" in t for t in shown["b"]["text"])
-    assert next(r for r in shown["c"]["time"] if r["pool"] == "bay")["held, per cent"] == "65.15"
-    assert shown["c"]["bars"] and all(0 < bar <= 100 + 1e-9 for name in "abc" for bar in shown[name]["bars"])
-
-
-def test_both_viewers_name_the_chain_of_a_lock_and_only_of_a_lock(tmp_path):
-    """A locked record names who waits on whom, from the record alone, in both viewers: in l1 (two bays, one nurse)
-    B and C each hold half the nurse and wait for the other half. A record that is not locked names no chain. The
-    records are played in a copy where staff limit, as before ruling R18: l1 locks only there."""
-    records, played = {}, staff_limit(copy_kit(tmp_path / "played"))
-    for name, case in (("l1", "cases/l1_two_bays_one_nurse.toml"), ("one", "cases/01_110.toml")):
-        records[name] = str(tmp_path / (name + ".json"))
-        assert subprocess.run([sys.executable, "-B", "-m", "engine.case", case, "--save", records[name]],
-                              cwd=played).returncode == 0
-    sys.path.insert(0, os.path.join(ROOT, "viewer"))
-    import page
-    built = {n: page.build(records[n], kit_path=os.path.join(ROOT, "kit.toml")) for n in records}
-    chain = "C waits for nurse points held by B; B waits for nurse points held by C. The chain closes."
-    assert (built["l1"]["status"], built["l1"]["chain"]) == ("locked", chain)
-    assert (built["one"]["status"], built["one"]["chain"]) == ("drained", None)
-    if shutil.which("node"):
-        for n in records:
-            html = str(tmp_path / (n + ".html"))
-            assert run("viewer/page.py", records[n], "--out", html).returncode == 0
-            done = subprocess.run(["node", "-e", SHOW_PAGE, html], capture_output=True, text=True)
-            assert done.returncode == 0, done.stderr
-            shown = json.loads(done.stdout)
-            assert ("Who waits on whom: " + chain in shown["cut"]) if n == "l1" else not shown["cut"]
-    testing = pytest.importorskip("streamlit.testing.v1")
-    kit = copy_kit(tmp_path)
-    for n in records:
-        shutil.copy(records[n], os.path.join(kit, "viewer", "records", "zz_%s.json" % n))
-        at = testing.AppTest.from_file(os.path.join(kit, "viewer", "app.py"), default_timeout=60).run()
-        at.selectbox(key="journal_pick").select("viewer/records/zz_%s.json" % n).run()
-        assert not at.exception
-        said = [e.value for e in at.error]
-        if n == "l1":
-            assert any(t.startswith("**LOCKED**") and t.endswith("**Who waits on whom:** " + chain) for t in said)
-        else:
-            assert not said and not any("waits on whom" in m.value for m in at.markdown)
-
-
-def test_e9_holds_a_turn_to_its_short_list(tmp_path):
-    """A turn may list `short`: while it is being built, and once built, each named engine function is 40 lines or fewer."""
-    kit = copy_kit(tmp_path)
-    pad(kit, 41, listed=41)                                 # a listed long function, so E9's first line passes
-    turn = ('[[turn]]\nid = "X1"\ntitle = "t"\nmechanism = "m"\nrule = "identical"\nshort = ["%s"]\n')
-    open(os.path.join(kit, "turns.toml"), "w").write(turn % "engine/allocation.py padded")
-    assert "E9  X1" not in run("scripts/evaluate.py", "--cases", "01_110", cwd=kit).stdout
-    building = run("scripts/evaluate.py", "--cases", "01_110", "--building", "X1", cwd=kit)
-    assert "PASS    E9  1 functions over 40 lines: padded 41" in building.stdout
-    assert building.returncode == 1 and "FAIL    E9  X1: engine/allocation.py padded is 41 lines" in building.stdout
-    assert "must be 40 or fewer" in building.stdout
-    open(os.path.join(kit, "turns.toml"), "w").write(turn % "engine/allocation.py no_such_function")
-    assert "PASS    E9  X1" in run("scripts/evaluate.py", "--cases", "01_110", "--building", "X1", cwd=kit).stdout
-
-
-def test_a_turn_that_moves_pins_is_held_for_the_owners_repin(tmp_path):
-    """moves_pins: a pin that differs reads MOVED while the turn is built or being built, the next turn waits, and
-    once the owner records REPINNED a pin that still differs fails again."""
-    kit = copy_kit(tmp_path)
-    open(os.path.join(kit, "turns.toml"), "w").write(
-        '[[turn]]\nid = "X1"\ntitle = "t"\nmechanism = "m"\nrule = "identical"\nmoves_pins = true\n'
-        '[[turn]]\nid = "X2"\ntitle = "t"\nmechanism = "m"\nrule = "identical"\n')
-    p = os.path.join(kit, "cases", "r_alone.toml")
-    text = open(p).read()
-    changed = re.sub(r"surgery_min = (\d+)", lambda m: "surgery_min = %d" % (int(m.group(1)) + 7), text, count=1)
-    assert changed != text
-    open(p, "w").write(changed)
-    plain = run("scripts/evaluate.py", "--cases", "r_alone", cwd=kit)
-    assert plain.returncode == 1 and "FAIL    E2" in plain.stdout
-    building = run("scripts/evaluate.py", "--cases", "r_alone", "--building", "X1", cwd=kit)
-    assert building.returncode == 0 and "MOVED   E2" in building.stdout and "pins moved" in building.stdout
-    run("scripts/ledger.py", "add", "--turn", "X1", "--verdict", "BUILT", cwd=kit)
-    nxt = json.loads(run("scripts/next.py", "--json", cwd=kit).stdout)
-    assert nxt["id"] == "X2" and nxt["ready"] is False and any("REPINNED" in w for w in nxt["waiting_on"])
-    assert run("scripts/ledger.py", "add", "--turn", "X1", "--verdict", "REPINNED", cwd=kit).returncode != 0   # not a human
-    assert run("scripts/ledger.py", "add", "--turn", "X1", "--verdict", "REPINNED", "--by", "human", cwd=kit).returncode == 0
-    assert json.loads(run("scripts/next.py", "--json", cwd=kit).stdout)["ready"] is True
-    assert "FAIL    E2" in run("scripts/evaluate.py", "--cases", "r_alone", cwd=kit).stdout
+    builder, skeptic = ((ROOT / ".claude" / "agents" / f"{name}.md").read_text() for name in ("builder", "skeptic"))
+    assert "skeptic" not in builder.split("---", 2)[2].lower() and "builder" not in skeptic.split("---", 2)[2].lower()
