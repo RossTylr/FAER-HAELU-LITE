@@ -10,6 +10,9 @@
 #              tables (the facility's modules, its platform, its casualties) is put into every table of the list that
 #              has the setting, and a list given takes the place of the list. The casualties are all changed alike, so
 #              the first casualty the case writes is the one refused.
+#   out        optional. Settings of the facility that are taken out of it first, so that it is one without them.
+#   ready      optional. true where the input is read and it is on being made ready to play that it is refused.
+#              Without it the refusal must come as the input is read: that is all the app asks as a laydown is written.
 #   says       the words the refusal ends with. A refusal of one casualty begins with its id.
 #              A list of words: the refusal ends with any one of them.
 
@@ -104,3 +107,15 @@ put.facility.platform = { places = { stretcher = 0 } }
 put.facility.policy = { fit_to_move_min = 1 }
 put.casualty = { ventilated_after_surgery = false, critical_care_need_min = 0, ward_need_min = 2 }
 says = "no suitable transport"
+
+# A kind of place the facility holds and its route takes nobody to (turn W2). The facility's own route is taken out, so that
+# it goes by the standard one, which never uses a ward.
+[[refusal]]
+out = ["route"]
+ready = true
+put.facility.module = [
+    { kind = "theatre", places = 1, staff = { surgical_team = 1 }, turnaround_min = 30 },
+    { kind = "critical_care", name = "itu bay", places = 1, ventilators = 1, staff = { nurse = 1, doctor = 1 }, patients_per = { nurse_ventilated = 1, nurse_not_ventilated = 2, doctor_cover = 4, doctor_packaging = 2 }, stands_in_for = ["ward"], turnaround_min = 30 },
+    { kind = "ward", name = "ward", beds = 1, surge_places = 1, turnaround_min = 30, step_down_after_min = 240 },
+]
+says = "The route takes nobody to these kinds of place the facility holds: ['ward']"

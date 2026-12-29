@@ -49,6 +49,7 @@ sys.path.insert(0, ROOT)
 from engine.__main__ import summary  # noqa: E402
 from engine.case import play, world  # noqa: E402
 from engine.contract import Person, Plan, label, read, require, resolve  # noqa: E402
+from engine.engine import prepare  # noqa: E402
 from engine.flow import Chart, read_route, route  # noqa: E402
 try:  # ruling R21: once the laws hold general rules only, engine/laws.py is gone and the two checks below change
     from engine.laws import check_action, request  # noqa: E402
@@ -192,8 +193,13 @@ def refused(raw: dict) -> None:
     """With what each row of scripts/refusals.toml puts in place, the world is refused in the words that row gives."""
     for row in read(REFUSALS)["refusal"]:
         put(changed := copy.deepcopy(raw), row["put"])
+        for name in row.get("out", ()):
+            changed["facility"].pop(name, None)
         try:
-            said = f"nothing: {resolve(changed).title} is played"
+            plan = resolve(changed)
+            if row.get("ready"):
+                prepare(plan)
+            said = f"nothing: {plan.title} is played"
         except ValueError as e:
             said = str(e)
         says = row["says"] if isinstance(row["says"], list) else [row["says"]]    # a list: any one of them will do

@@ -210,7 +210,7 @@ gave one. Where a paper in `design/` and a ruling differ, the ruling stands.
   is played by it. A route is the planner's by way of the app's composer, never written by hand in the app. The plan
   carries the route it is played by as `plan.route`. [E3, A13; cases 12, 13]
 - A facility that holds a kind of place its route takes nobody to is refused, and the kind is named: a silent wrong
-  answer is worse than a refusal (the owner, 27 December 2026). [W2; held by no case]
+  answer is worse than a refusal (the owner, 27 December 2026). [W2; held by the self-checks]
 
 ### Review and checks
 

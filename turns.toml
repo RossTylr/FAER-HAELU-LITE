@@ -355,6 +355,15 @@ title = "Planner app: any laydown"
 mechanism = "Follows W1. Laydown offers every kind of place data/facility.toml declares, generated from that table and data/pools.toml: the planner adds or removes a ward and sets its beds, surge places, turnaround and step-down time, in the ruled tables of R34. A laydown without a ward is never refused for lacking one, and the three worked examples open and read exactly as before. The planner writes no route: the app composes it, choosing among the routes in data/routes/ and the standard route by the kinds of place the laydown holds, and says on Laydown in one line which route plays it and why; a laydown no route can play is refused in words that name the kind. Read draws the ward as a lane, marks time above the bed count as surge (R25) in the lanes and the account, and shows a bay blocked by a full ward in its chain. Compare, on one bed against one bed and a surge place with the casualties of case 12, states the differences the two hand cases sign (bay blocked 165 and 0 minutes; the run ends at 1,260 and 1,095). A fourth worked example opens with a ward. Each of these has a test. Pages use only planner/ui/ blocks. Nothing outside planner/ changes."
 rule = "identical"
 
+# ---- After A13 (owner, 27 December): yes to the two questions its report asked.
+
+[[turn]]
+id = "W2"
+title = "A kind of place the route never uses is refused, and a long name cuts no figure off"
+mechanism = "The owner's yes of 27 December to the two questions of the A13 report. (1) The engine refuses to play a facility that holds a kind of place its route takes nobody to, and names the kind. Before this turn a facility with a ward that names no route is played by data/route.toml with the ward empty for the whole run and nothing said (learn/digest.md, W1, U1): a silent wrong answer is worse than a refusal. It is said in general words, with no kind, pool or route named in code. (2) The heads of the columns in the app's tables wrap, so that long names cut no figure off at the edge of the page; a table that fits today looks as it does today (R34)."
+rule = "identical"
+needs_engine = true
+
 # ---- Parked by the owner on 24 December, no date: T06, T07 and the rules of care behind case 02.
 
 [[turn]]
