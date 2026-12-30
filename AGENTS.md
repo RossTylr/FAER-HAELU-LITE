@@ -111,6 +111,9 @@ gave one. Where a paper in `design/` and a ruling differ, the ruling stands.
   met in full is treated. Priority orders each queue (HC-12); it does not hold resources idle for a request that cannot
   yet be met. The bay reservation stands (R10, R16). Reason: held-back resources idle the facility for nobody's benefit
   and the rule does not scale to a larger laydown. [R22; case 08]
+- **R44.** Ties. Of two casualties of the same priority who ask for the same thing in the same minute, the one who
+  arrived at the facility first is served first; if they arrived in the same minute, the one written first in the list.
+  [Q1]
 - **R24.** A planner may keep bays for the highest priority. A critical care module may carry a count of bays kept for
   priority T1; a bay is given to any other priority only while more than that count stay free. The planner sets the
   count; the default is nought, which changes nothing. The engine never looks at who is waiting to decide this, so it
@@ -174,14 +177,16 @@ gave one. Where a paper in `design/` and a ruling differ, the ruling stands.
   else, is marked so on the page and counted in the account as part of Free, so the states still sum. It is derived
   from the record outside the engine; the engine records as R8 says. It is how a blocked chain is seen when R8 and R10
   leave the table recorded as free. [A1]
-- **R26.** (Provisional: the owner may revise it. Adopted so that the app can stop saying something untrue.) "Capacity
-  exceeded" is said of a run when more casualties are waiting just before the last arrival, which is not counted
-  against the run it joins, than were waiting at the minute halfway between the first and the last arrival. The run is
-  then marked exceeded from the last minute at which nobody was waiting; the status line says so in place of "run
-  complete"; and figures after that minute are labelled: the page says beside them that arrivals outran the facility
-  from that minute, which is all the test shows. A list of fewer than ten casualties, or one whose casualties all arrive
-  in one minute, is called too short to judge. A run that locks is reported as locked and is not also judged. Worked out
-  from the record, outside the engine. [A5, A8]
+- **R43.** No verdict on capacity is given from one run. R26 is withdrawn: played on 200 lists drawn from one
+  specification it gave opposite verdicts for the same laydown in 26% to 49% of pairs, and it marked about a quarter of
+  runs well short of saturation (`design/reviews/2026-12-29/data_science.md`). A run's status line says how it ended
+  (complete, locked, cut short) and no more. Every page that shows one run says beside the status that it is one list.
+  [B1]
+- **R45.** Many lists, shown as a range. A laydown is played against many casualty lists drawn from one specification
+  at each of several rates, and every laydown compared is played against the same lists. For each rate the page gives
+  the median and the 5th to 95th percentile of each figure, and for two laydowns the share of lists on which each had
+  the lower figure. It gives no single capacity number, no rate a laydown "copes with", and no ranking; the planner
+  reads the range. Lists of fewer than ten casualties are counted and shown, not hidden. [B1]
 - **R28.** What a chain shows belongs to the casualty it is drawn for: the units "free and unusable" in a chain are those
   that casualty asked for. A figure for every waiting casualty together is a different figure and is labelled as one.
   [A6]
@@ -297,3 +302,4 @@ R1 and R2 are the two rulings given for turns T01 to T05, and NR1 to NR5 the fiv
 | R12 | H01 to H04 close the debt on HC-10, each with at most 15 lines more | They are built; no function is over 40 lines |
 | R17 | A lower priority may not take what a waiting higher priority has also asked for | Withdrawn by R22 on the day it was built |
 | R42 | W1 may add two general capabilities to the engine | It is built, and both names are accepted |
+| R26 | "Capacity exceeded" judged from two counts of the queue in one run | Withdrawn by R43 on 30 December: the verdict changed with the draw |
